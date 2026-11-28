@@ -1325,7 +1325,7 @@ describe('UI Components', () => {
       openSpy.mockRestore();
     });
 
-    it('画像ボタンから「新しくアップロード」を押したとき showOpenFilePicker 対応環境では showOpenFilePicker が呼ばれ、非対応環境では fileInput.click にフォールバックすること', async () => {
+    it('画像ボタンから「新しくアップロード」を押したとき accept 属性なしの fileInput.click が呼ばれること', async () => {
       await db.account.clear();
       const id1 = await db.account.add({
         token: 'token_img',
@@ -1345,35 +1345,17 @@ describe('UI Components', () => {
 
       await screen.findByText('Image User');
 
-      // 1. showOpenFilePicker 対応環境
-      const mockFile = new File(['dummy'], 'picked_via_fsa.png', { type: 'image/png' });
-      const showOpenFilePickerMock = vi.fn().mockResolvedValue([
-        { getFile: async () => mockFile },
-      ]);
-      (window as any).showOpenFilePicker = showOpenFilePickerMock;
-
       const picBtn = document.getElementById('select_picture_button') as HTMLButtonElement;
       fireEvent.click(picBtn);
       flush();
 
-      const uploadChoice1 = await screen.findByText(/(新しくアップロード|Upload New Image)/i);
-      fireEvent.click(uploadChoice1.closest('button')!);
-
-      await vi.waitFor(() => {
-        expect(showOpenFilePickerMock).toHaveBeenCalledTimes(1);
-      });
-      expect(await screen.findByAltText('picked_via_fsa.png')).toBeInTheDocument();
-
-      // 2. showOpenFilePicker 非対応環境（フォールバック）
-      delete (window as any).showOpenFilePicker;
-      fireEvent.click(picBtn);
-      flush();
-
-      const uploadChoice2 = await screen.findByText(/(新しくアップロード|Upload New Image)/i);
+      const uploadChoice = await screen.findByText(/(新しくアップロード|Upload New Image)/i);
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      expect(fileInput.hasAttribute('accept')).toBe(false);
+
       const clickSpy = vi.spyOn(fileInput, 'click').mockImplementation(() => {});
 
-      fireEvent.click(uploadChoice2.closest('button')!);
+      fireEvent.click(uploadChoice.closest('button')!);
       expect(clickSpy).toHaveBeenCalledTimes(1);
 
       clickSpy.mockRestore();

@@ -1854,13 +1854,13 @@ export function NoteView() {
           </div>
         </Show>
 
+        {/* Android Chrome で Photo Picker ではなく「カメラ / ファイル」選択シートを出すため accept は指定しない */}
         <input
           ref={fileInputRef}
           type="file"
           multiple
           id="fileInput"
           name="image"
-          accept="image/*"
           style="display: none;"
           disabled={!isImageSupported()}
           onChange={(e) => {
@@ -2450,47 +2450,7 @@ export function NoteView() {
       <DriveImagePickerModal
         isOpen={isDrivePickerOpen()}
         onClose={() => setIsDrivePickerOpen(false)}
-        onOpenLocalFilePicker={async () => {
-          const pickerWindow = window as Window & {
-            showOpenFilePicker?: (options?: {
-              multiple?: boolean;
-              excludeAcceptAllOption?: boolean;
-              types?: Array<{
-                description?: string;
-                accept: Record<string, string[]>;
-              }>;
-            }) => Promise<Array<{ getFile: () => Promise<File> }>>;
-          };
-
-          if (typeof pickerWindow.showOpenFilePicker === 'function') {
-            try {
-              const handles = await pickerWindow.showOpenFilePicker({
-                multiple: true,
-                excludeAcceptAllOption: false,
-                types: [
-                  {
-                    description: 'Images',
-                    accept: {
-                      'image/*': ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.bmp', '.svg'],
-                    },
-                  },
-                ],
-              });
-              const files = await Promise.all(handles.map((handle) => handle.getFile()));
-              if (files.length > 0) {
-                addAttachedFiles(files);
-              }
-              return;
-            } catch (err: any) {
-              if (err?.name === 'AbortError') {
-                return;
-              }
-              console.warn('showOpenFilePicker failed, falling back to input[type="file"]:', err);
-            }
-          }
-
-          fileInputRef?.click();
-        }}
+        onOpenLocalFilePicker={() => fileInputRef?.click()}
       />
 
       {/* カスタム絵文字ピッカーモーダル */}
