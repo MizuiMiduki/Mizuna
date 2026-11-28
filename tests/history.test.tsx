@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@solidjs/testing-library';
-import { flush } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { AppProvider, useApp } from '../src/store/appStore';
 import { clearHistoryCache, getHistoryCache, setHistoryCache } from '../src/store/historyStore';
 import { HistoryView } from '../src/components/HistoryView';
 import { NoteView } from '../src/components/NoteView';
+import { DriveImagePickerModal } from '../src/components/DriveImagePickerModal';
 import { DialogHost } from '../src/components/DialogHost';
 import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
 import type { MisskeyNote } from '../src/services/misskeyApi';
@@ -472,25 +473,30 @@ describe('HistoryView & Reply Features (#129, #130, #131)', () => {
     });
   });
 
-  it('NoteViewの画像ボタンからまず追加方法を選択し、アップロード済み画像を選択した後にのみライブラリを取得して添付できること', async () => {
+  it('DriveImagePickerModalでまず追加方法を選択し、アップロード済み画像を選択した後にのみライブラリを取得して添付できること', async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockClear();
 
+    const [isOpen, setIsOpen] = createSignal(true);
     render(() => (
       <AppProvider>
+        <DriveImagePickerModal
+          isOpen={isOpen()}
+          onClose={() => setIsOpen(false)}
+          onOpenLocalFilePicker={() => {}}
+        />
         <NoteView />
       </AppProvider>
     ));
-
-    // 画像ボタンをクリックして選択モーダルを開く
-    const selectPicBtn = await screen.findByRole('button', { name: /^(画像|Image)$/ });
-    fireEvent.click(selectPicBtn);
 
     // ステップ1（選択肢表示）の時点では /api/drive/files がまだ呼ばれていないこと
     const driveCallsBeforeChoice = fetchMock.mock.calls.filter(
       (call) => typeof call[0] === 'string' && call[0].includes('/api/drive/files')
     );
     expect(driveCallsBeforeChoice.length).toBe(0);
+
+    // アカウント読み込み完了を待つ
+    await screen.findByText('テストユーザー');
 
     // 「アップロード済みの画像から選択」をクリック
     const chooseDriveBtn = await screen.findByRole('button', {

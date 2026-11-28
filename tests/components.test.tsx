@@ -1325,7 +1325,7 @@ describe('UI Components', () => {
       openSpy.mockRestore();
     });
 
-    it('画像ボタンをクリックすると即座に画像追加モーダルが開き、端末からアップロード選択で fileInput.click が呼ばれること', async () => {
+    it('画像ボタンをクリックすると直接 fileInput.click が呼ばれること', async () => {
       await db.account.clear();
       const id1 = await db.account.add({
         token: 'token_img',
@@ -1347,16 +1347,11 @@ describe('UI Components', () => {
 
       const picBtn = document.getElementById('select_picture_button') as HTMLButtonElement;
       expect(picBtn).not.toBeDisabled();
-      fireEvent.click(picBtn);
-      flush();
-
-      const uploadChoice = await screen.findByText(/(新しくアップロード|Upload New Image)/i);
-      expect(uploadChoice).toBeInTheDocument();
 
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
       const clickSpy = vi.spyOn(fileInput, 'click').mockImplementation(() => {});
 
-      fireEvent.click(uploadChoice.closest('button')!);
+      fireEvent.click(picBtn);
       expect(clickSpy).toHaveBeenCalledTimes(1);
 
       clickSpy.mockRestore();
