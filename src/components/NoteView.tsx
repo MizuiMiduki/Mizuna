@@ -39,6 +39,7 @@ import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ImageEditorModal } from './ImageEditorModal';
 import { DraftsModal } from './DraftsModal';
+import { DriveImagePickerModal } from './DriveImagePickerModal';
 import { CustomEmojiPickerModal } from './CustomEmojiPickerModal';
 
 export function NoteView() {
@@ -81,6 +82,7 @@ export function NoteView() {
   } = useApp();
 
   const [isDraftsModalOpen, setIsDraftsModalOpen] = createSignal(false);
+  const [isDrivePickerOpen, setIsDrivePickerOpen] = createSignal(false);
   const [isCustomEmojiPickerOpen, setIsCustomEmojiPickerOpen] = createSignal(false);
   const [isInputFocused, setIsInputFocused] = createSignal(false);
   const [isSending, setIsSending] = createSignal(false);
@@ -1907,36 +1909,41 @@ export function NoteView() {
               </button>
             </HoldHoverTip>
 
-            {/* 画像選択ボタン（直接ファイル選択を開く） */}
-            <button
-              type="button"
-              id="select_picture_button"
-              class={`mizuna-tool-chip ${attachedImages().length > 0 ? 'has-badge' : ''} ${!isImageSupported() ? 'is-disabled' : ''}`}
-              disabled={!isImageSupported()}
-              onClick={() => {
-                if (!isImageSupported()) {
-                  showToast(
-                    'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
-                    'warning',
-                    'このアカウントでは画像付きノートが出来ません'
-                  );
-                  return;
-                }
-                fileInputRef?.click();
-              }}
-              aria-label={isImageSupported() ? t('note.attach_image_label') : '画像添付非対応'}
-              title={
+            {/* 画像選択ボタン */}
+            <HoldHoverTip
+              label={isImageSupported() ? t('note.attach_image_tip') : '画像添付非対応'}
+              sublabel={
                 isImageSupported()
-                  ? `${t('note.attach_image_tip')} (${t('note.attach_image_tip_sub')})`
+                  ? t('note.attach_image_tip_sub')
                   : 'v3.5.0未満で追加されたため画像添付権限がありません。アカウント管理から再認証してください。'
               }
+              placement="top"
             >
-              <i>image</i>
-              <span>{t('note.attach_image_label')}</span>
-              <Show when={attachedImages().length > 0}>
-                <span class="mizuna-chip-count">{attachedImages().length}</span>
-              </Show>
-            </button>
+              <button
+                type="button"
+                id="select_picture_button"
+                class={`mizuna-tool-chip ${attachedImages().length > 0 ? 'has-badge' : ''} ${!isImageSupported() ? 'is-disabled' : ''}`}
+                disabled={!isImageSupported()}
+                onClick={() => {
+                  if (!isImageSupported()) {
+                    showToast(
+                      'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
+                      'warning',
+                      'このアカウントでは画像付きノートが出来ません'
+                    );
+                    return;
+                  }
+                  setIsDrivePickerOpen(true);
+                }}
+                aria-label={isImageSupported() ? t('note.attach_image_label') : '画像添付非対応'}
+              >
+                <i>image</i>
+                <span>{t('note.attach_image_label')}</span>
+                <Show when={attachedImages().length > 0}>
+                  <span class="mizuna-chip-count">{attachedImages().length}</span>
+                </Show>
+              </button>
+            </HoldHoverTip>
 
             {/* カスタム絵文字選択ボタン */}
             <HoldHoverTip
@@ -2437,6 +2444,53 @@ export function NoteView() {
       <DraftsModal
         isOpen={isDraftsModalOpen()}
         onClose={() => setIsDraftsModalOpen(false)}
+      />
+
+      {/* 画像追加・Misskeyドライブ選択モーダル */}
+      <DriveImagePickerModal
+        isOpen={isDrivePickerOpen()}
+        onClose={() => setIsDrivePickerOpen(false)}
+        onOpenLocalFilePicker={async () => {
+          const pickerWindow = window as Window & {
+            showOpenFilePicker?: (options?: {
+              multiple?: boolean;
+              excludeAcceptAllOption?: boolean;
+              types?: Array<{
+                description?: string;
+                accept: Record<string, string[]>;
+              }>;
+            }) => Promise<Array<{ getFile: () => Promise<File> }>>;
+          };
+
+          if (typeof pickerWindow.showOpenFilePicker === 'function') {
+            try {
+              const handles = await pickerWindow.showOpenFilePicker({
+                multiple: true,
+                excludeAcceptAllOption: false,
+                types: [
+                  {
+                    description: 'Images',
+                    accept: {
+                      'image/*': ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.bmp', '.svg'],
+                    },
+                  },
+                ],
+              });
+              const files = await Promise.all(handles.map((handle) => handle.getFile()));
+              if (files.length > 0) {
+                addAttachedFiles(files);
+              }
+              return;
+            } catch (err: any) {
+              if (err?.name === 'AbortError') {
+                return;
+              }
+              console.warn('showOpenFilePicker failed, falling back to input[type="file"]:', err);
+            }
+          }
+
+          fileInputRef?.click();
+        }}
       />
 
       {/* カスタム絵文字ピッカーモーダル */}
