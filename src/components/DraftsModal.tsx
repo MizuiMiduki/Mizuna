@@ -132,17 +132,19 @@ export function DraftsModal(props: DraftsModalProps) {
               backdropRef = el;
             }}
             class="mizuna-modal-backdrop"
-            style={{ opacity: 0 }}
             onClick={props.onClose}
           />
 
           <div
             ref={(el) => {
               cardRef = el;
-              animateModalEnter(cardRef, backdropRef);
+              if (el) {
+                requestAnimationFrame(() => {
+                  animateModalEnter(cardRef, backdropRef);
+                });
+              }
             }}
             class="mizuna-drafts-modal"
-            style={{ opacity: 0 }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* モーダルヘッダー */}

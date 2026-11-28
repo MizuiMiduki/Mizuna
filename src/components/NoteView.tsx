@@ -2073,17 +2073,19 @@ export function NoteView() {
                 pickerBackdropRef = el;
               }}
               class="mizuna-modal-backdrop"
-              style={{ opacity: 0 }}
               onClick={closeAccountPicker}
             />
 
             <div
               ref={(el) => {
                 pickerCardRef = el;
-                animateModalEnter(pickerCardRef, pickerBackdropRef);
+                if (el) {
+                  requestAnimationFrame(() => {
+                    animateModalEnter(pickerCardRef, pickerBackdropRef);
+                  });
+                }
               }}
               class="mizuna-picker-modal"
-              style={{ opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
             >
             <div class="mizuna-picker-header">
