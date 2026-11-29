@@ -54,6 +54,7 @@ import {
   extractHashtagsFromText,
 } from '../utils/hashtagAutocomplete';
 import { getRecentHashtags, addRecentHashtag } from '../utils/hashtagStorage';
+import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmojiStorage';
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ImageEditorModal } from './ImageEditorModal';
@@ -595,6 +596,19 @@ export function NoteView() {
     }
     if (currentUser()?.address === address) {
       setRecentHashtags(latest);
+    }
+  };
+
+  const recordUsedCustomEmojis = (address: string, noteBody: string, cwBody: string | null) => {
+    if (!address) return;
+    const emojis = [
+      ...extractCustomEmojisFromText(noteBody),
+      ...(cwBody ? extractCustomEmojisFromText(cwBody) : []),
+    ];
+    if (emojis.length === 0) return;
+
+    for (const name of [...new Set(emojis)]) {
+      addRecentEmoji(address, name);
     }
   };
 
@@ -1291,6 +1305,9 @@ export function NoteView() {
         // fetch を行わずに投稿履歴の先頭にそのまま反映する
         prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
         recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+        if (!isBlueskyAccount(targetAcc)) {
+          recordUsedCustomEmojis(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+        }
 
         showToast(t('note.sent'), 'success');
         clearNoteForm(false);
@@ -1376,6 +1393,7 @@ export function NoteView() {
             );
             prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
             recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+            recordUsedCustomEmojis(targetAcc.address, misskeyNoteText, misskeyCwText);
             return targetAcc;
           })
         );

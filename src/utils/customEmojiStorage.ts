@@ -80,3 +80,28 @@ export function clearRecentEmojis(address: string): void {
     // storage error ignored
   }
 }
+
+const CUSTOM_EMOJI_SHORTCODE_RE = /:([a-zA-Z0-9_.-]+):/g;
+
+/**
+ * テキスト内のカスタム絵文字ショートコード (:name:) を抽出する
+ */
+export function extractCustomEmojisFromText(text: string): string[] {
+  if (!text) return [];
+  const result: string[] = [];
+  const seen = new Set<string>();
+  CUSTOM_EMOJI_SHORTCODE_RE.lastIndex = 0;
+
+  let match: RegExpExecArray | null;
+  while ((match = CUSTOM_EMOJI_SHORTCODE_RE.exec(text)) !== null) {
+    const name = match[1];
+    if (!name || /^\d+$/.test(name)) continue;
+    if (match.index > 0 && /\d/.test(text[match.index - 1])) continue;
+    if (!seen.has(name)) {
+      seen.add(name);
+      result.push(name);
+    }
+  }
+
+  return result;
+}

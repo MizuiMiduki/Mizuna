@@ -12,7 +12,6 @@ import {
 } from '../services/misskeyApi';
 import {
   getRecentEmojis,
-  addRecentEmoji,
   getPinnedEmojis,
   togglePinnedEmoji,
 } from '../utils/customEmojiStorage';
@@ -39,6 +38,7 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
   const [selectedCategory, setSelectedCategory] = createSignal<string>('all');
   const [displayLimit, setDisplayLimit] = createSignal(PAGE_SIZE);
   const [gridSize, setGridSize] = createSignal<EmojiGridSize>('sm');
+  const [inspectMode, setInspectMode] = createSignal(false);
   const [inspectedEmoji, setInspectedEmoji] = createSignal<CustomEmojiItem | null>(null);
   const [detailEmoji, setDetailEmoji] = createSignal<CustomEmojiItem | null>(null);
   const [copiedName, setCopiedName] = createSignal<string | null>(null);
@@ -50,6 +50,7 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
   let cardRef: HTMLDivElement | undefined;
   let searchInputRef: HTMLInputElement | undefined;
   let longPressTimer: number | undefined;
+  let longPressStart: { x: number; y: number } | null = null;
   let suppressNextClick = false;
 
   const currentAddress = () => currentUser()?.address || '';
@@ -217,13 +218,8 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
     }
   };
 
-  // 絵文字選択時
+  // 絵文字選択時（最近使った絵文字への登録は実際の送信成功時に行う）
   const handleSelect = (name: string) => {
-    const addr = currentAddress();
-    if (addr) {
-      const nextRecent = addRecentEmoji(addr, name);
-      setRecentNames(nextRecent);
-    }
     props.onSelectEmoji(name);
     props.onClose();
   };
@@ -266,6 +262,7 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
       window.clearTimeout(longPressTimer);
       longPressTimer = undefined;
     }
+    longPressStart = null;
   };
 
   // 絵文字セルコンポーネント（固定・最近・全一覧で再利用）
@@ -288,24 +285,40 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
             if (e.pointerType === 'touch') {
               clearLongPress();
               suppressNextClick = false;
+              longPressStart = { x: e.clientX, y: e.clientY };
               longPressTimer = window.setTimeout(() => {
                 suppressNextClick = true;
+                longPressStart = null;
                 openEmojiDetail(item);
-              }, 450);
+              }, 420);
             }
           }}
           onPointerUp={clearLongPress}
           onPointerCancel={clearLongPress}
-          onPointerMove={clearLongPress}
+          onPointerMove={(e) => {
+            if (!longPressStart) return;
+            const dx = e.clientX - longPressStart.x;
+            const dy = e.clientY - longPressStart.y;
+            if (Math.hypot(dx, dy) > 10) {
+              clearLongPress();
+            }
+          }}
           onClick={() => {
             if (suppressNextClick) {
               suppressNextClick = false;
+              return;
+            }
+            if (inspectMode()) {
+              openEmojiDetail(item);
               return;
             }
             handleSelect(item.name);
           }}
           onContextMenu={(e) => {
             e.preventDefault();
+            if (suppressNextClick) {
+              return;
+            }
             handleTogglePin(item.name);
           }}
           title={`:${item.name}: (右クリックで固定 / 長押し・虫眼鏡で拡大)`}
@@ -481,6 +494,17 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
                     </button>
                   ))}
                 </div>
+
+                <button
+                  type="button"
+                  class={`mizuna-emoji-inspect-mode-btn ${inspectMode() ? 'is-active' : ''}`}
+                  onClick={() => setInspectMode((prev) => !prev)}
+                  aria-pressed={inspectMode() ? 'true' : 'false'}
+                  title="オンにすると絵文字タップで拡大・詳細を表示します"
+                >
+                  <i>info</i>
+                  <span>詳細確認</span>
+                </button>
               </div>
             </div>
 

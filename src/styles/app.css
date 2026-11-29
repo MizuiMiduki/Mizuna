@@ -9161,6 +9161,36 @@ body.dark .mizuna-mfm-toolbar-divider {
   color: var(--on-primary);
 }
 
+.mizuna-emoji-inspect-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  background: var(--surface-container-low);
+  color: var(--on-surface-variant);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-emoji-inspect-mode-btn i {
+  font-size: 15px;
+}
+
+.mizuna-emoji-inspect-mode-btn:hover {
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+  color: var(--on-surface);
+}
+
+.mizuna-emoji-inspect-mode-btn.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
 .mizuna-category-icon {
   font-size: 1.1rem;
   color: var(--on-surface-variant);
@@ -9515,6 +9545,22 @@ body.dark .mizuna-mfm-toolbar-divider {
   align-items: center;
   justify-content: center;
   padding: 16px;
+  overflow-y: auto;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .mizuna-emoji-cell,
+  .mizuna-emoji-cell-img {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .mizuna-emoji-zoom-btn,
+  .mizuna-emoji-pin-btn {
+    opacity: 0.78;
+    width: 20px;
+    height: 20px;
+  }
 }
 
 .mizuna-emoji-detail-card {

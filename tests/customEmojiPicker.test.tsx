@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, fireEvent, waitFor } from '@solidjs/testing-library';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, fireEvent, waitFor, cleanup } from '@solidjs/testing-library';
 import { AppProvider } from '../src/store/appStore';
 import { CustomEmojiPickerModal } from '../src/components/CustomEmojiPickerModal';
 import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
@@ -7,6 +7,10 @@ import { clearServerEmojiCache } from '../src/services/misskeyApi';
 import { safeSessionStorage, safeLocalStorage } from '../src/utils/storage';
 
 describe('CustomEmojiPickerModal zoom and inspector', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(async () => {
     clearServerEmojiCache();
     safeSessionStorage.clear();
@@ -142,5 +146,47 @@ describe('CustomEmojiPickerModal zoom and inspector', () => {
 
     expect(onSelectEmoji).toHaveBeenCalledWith('mizuna_spicy');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens detail overlay on cell tap when inspect mode is enabled', async () => {
+    const onClose = vi.fn();
+    const onSelectEmoji = vi.fn();
+
+    render(() => (
+      <AppProvider>
+        <CustomEmojiPickerModal
+          isOpen={true}
+          onClose={onClose}
+          onSelectEmoji={onSelectEmoji}
+        />
+      </AppProvider>
+    ));
+
+    await waitFor(() => {
+      expect(document.querySelector('button[aria-label=":mizuna_happy:"]')).toBeTruthy();
+    });
+
+    const inspectToggle = document.querySelector(
+      '.mizuna-emoji-inspect-mode-btn'
+    ) as HTMLButtonElement;
+    fireEvent.click(inspectToggle);
+    await waitFor(() => {
+      expect(inspectToggle.classList.contains('is-active')).toBe(true);
+    });
+
+    const happyCell = document.querySelector(
+      'button[aria-label=":mizuna_happy:"]'
+    ) as HTMLButtonElement;
+    fireEvent.click(happyCell);
+
+    await waitFor(() => {
+      const detailOverlay = document.querySelector('.mizuna-emoji-detail-overlay');
+      expect(detailOverlay).toBeTruthy();
+      expect(detailOverlay?.textContent).toContain(':mizuna_happy:');
+      expect(detailOverlay?.textContent).toContain('CC BY 4.0');
+    });
+
+    expect(onSelectEmoji).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
