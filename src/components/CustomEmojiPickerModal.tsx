@@ -25,10 +25,12 @@ interface CustomEmojiPickerModalProps {
   onSelectEmoji: (emojiName: string) => void;
 }
 
+type EmojiGridSize = 'sm' | 'md' | 'lg';
+
 const PAGE_SIZE = 120;
 
 export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
-  const { currentUser, pushModalBackHandler, t } = useApp();
+  const { currentUser, pushModalBackHandler, showToast, t } = useApp();
 
   const [emojis, setEmojis] = createSignal<CustomEmojiItem[]>([]);
   const [isLoading, setIsLoading] = createSignal(false);
@@ -36,6 +38,10 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
   const [searchQuery, setSearchQuery] = createSignal('');
   const [selectedCategory, setSelectedCategory] = createSignal<string>('all');
   const [displayLimit, setDisplayLimit] = createSignal(PAGE_SIZE);
+  const [gridSize, setGridSize] = createSignal<EmojiGridSize>('sm');
+  const [inspectedEmoji, setInspectedEmoji] = createSignal<CustomEmojiItem | null>(null);
+  const [detailEmoji, setDetailEmoji] = createSignal<CustomEmojiItem | null>(null);
+  const [copiedName, setCopiedName] = createSignal<string | null>(null);
 
   const [pinnedNames, setPinnedNames] = createSignal<string[]>([]);
   const [recentNames, setRecentNames] = createSignal<string[]>([]);
@@ -43,6 +49,8 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
   let backdropRef: HTMLDivElement | undefined;
   let cardRef: HTMLDivElement | undefined;
   let searchInputRef: HTMLInputElement | undefined;
+  let longPressTimer: number | undefined;
+  let suppressNextClick = false;
 
   const currentAddress = () => currentUser()?.address || '';
 
@@ -74,6 +82,9 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
         setSearchQuery('');
         setSelectedCategory('all');
         setDisplayLimit(PAGE_SIZE);
+        setInspectedEmoji(null);
+        setDetailEmoji(null);
+        setCopiedName(null);
 
         const addr = user?.address || '';
         if (addr) {
@@ -84,10 +95,20 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
           setErrorMessage(t('note.custom_emoji_no_account'));
         }
 
-        const cleanupBack = pushModalBackHandler(() => props.onClose());
+        const cleanupBack = pushModalBackHandler(() => {
+          if (detailEmoji()) {
+            setDetailEmoji(null);
+            return;
+          }
+          props.onClose();
+        });
         const handleKeyDown = (e: KeyboardEvent) => {
           if (e.key === 'Escape') {
             e.stopPropagation();
+            if (detailEmoji()) {
+              setDetailEmoji(null);
+              return;
+            }
             props.onClose();
           }
         };
@@ -217,22 +238,77 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
 
   const isPinned = (name: string) => pinnedNames().includes(name);
 
+  const handleCopyShortcode = async (name: string) => {
+    const shortcode = `:${name}:`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shortcode);
+        setCopiedName(name);
+        showToast(`${shortcode} をコピーしました`, 'success');
+        window.setTimeout(() => {
+          if (copiedName() === name) {
+            setCopiedName(null);
+          }
+        }, 1600);
+      }
+    } catch {
+      showToast('コピーに失敗しました', 'error');
+    }
+  };
+
+  const openEmojiDetail = (item: CustomEmojiItem) => {
+    setInspectedEmoji(item);
+    setDetailEmoji(item);
+  };
+
+  const clearLongPress = () => {
+    if (longPressTimer !== undefined) {
+      window.clearTimeout(longPressTimer);
+      longPressTimer = undefined;
+    }
+  };
+
   // 絵文字セルコンポーネント（固定・最近・全一覧で再利用）
   const renderEmojiCell = (item: CustomEmojiItem) => {
     const pinned = () => isPinned(item.name);
 
     return (
-      <div class={`mizuna-emoji-cell-wrap ${pinned() ? 'is-pinned' : ''}`}>
+      <div
+        class={`mizuna-emoji-cell-wrap ${pinned() ? 'is-pinned' : ''} ${
+          inspectedEmoji()?.name === item.name ? 'is-inspected' : ''
+        }`}
+      >
         <button
           type="button"
           class="mizuna-emoji-cell"
           role="listitem"
-          onClick={() => handleSelect(item.name)}
+          onMouseEnter={() => setInspectedEmoji(item)}
+          onFocus={() => setInspectedEmoji(item)}
+          onPointerDown={(e) => {
+            if (e.pointerType === 'touch') {
+              clearLongPress();
+              suppressNextClick = false;
+              longPressTimer = window.setTimeout(() => {
+                suppressNextClick = true;
+                openEmojiDetail(item);
+              }, 450);
+            }
+          }}
+          onPointerUp={clearLongPress}
+          onPointerCancel={clearLongPress}
+          onPointerMove={clearLongPress}
+          onClick={() => {
+            if (suppressNextClick) {
+              suppressNextClick = false;
+              return;
+            }
+            handleSelect(item.name);
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             handleTogglePin(item.name);
           }}
-          title={`:${item.name}: (右クリック/ピンで固定)`}
+          title={`:${item.name}: (右クリックで固定 / 長押し・虫眼鏡で拡大)`}
           aria-label={`:${item.name}:`}
         >
           <img
@@ -242,6 +318,18 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
             loading="lazy"
             decoding="async"
           />
+        </button>
+        <button
+          type="button"
+          class="mizuna-emoji-zoom-btn"
+          title="拡大・詳細情報"
+          aria-label={`${item.name} を拡大表示`}
+          onClick={(e) => {
+            e.stopPropagation();
+            openEmojiDetail(item);
+          }}
+        >
+          <i>zoom_in</i>
         </button>
         <button
           type="button"
@@ -347,31 +435,53 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
                 </Show>
               </div>
 
-              {/* カテゴリー選択ドロップダウン */}
-              <Show when={!isLoading() && categories().length > 0}>
-                <div class="mizuna-emoji-category-select-wrap">
-                  <i class="mizuna-category-icon">folder</i>
-                  <select
-                    class="mizuna-emoji-category-select"
-                    value={selectedCategory()}
-                    onChange={(e) => {
-                      setSelectedCategory(e.currentTarget.value);
-                      setDisplayLimit(PAGE_SIZE);
-                    }}
-                  >
-                    <option value="all">
-                      {t('emoji_picker.category_all')} ({emojis().length})
-                    </option>
-                    <For each={categories()}>
-                      {(cat) => (
-                        <option value={cat.name}>
-                          {cat.name} ({cat.count})
-                        </option>
-                      )}
-                    </For>
-                  </select>
+              {/* カテゴリー選択 & 表示サイズ切り替え */}
+              <div class="mizuna-emoji-picker-filter-row">
+                <Show when={!isLoading() && categories().length > 0}>
+                  <div class="mizuna-emoji-category-select-wrap">
+                    <i class="mizuna-category-icon">folder</i>
+                    <select
+                      class="mizuna-emoji-category-select"
+                      value={selectedCategory()}
+                      onChange={(e) => {
+                        setSelectedCategory(e.currentTarget.value);
+                        setDisplayLimit(PAGE_SIZE);
+                      }}
+                    >
+                      <option value="all">
+                        {t('emoji_picker.category_all')} ({emojis().length})
+                      </option>
+                      <For each={categories()}>
+                        {(cat) => (
+                          <option value={cat.name}>
+                            {cat.name} ({cat.count})
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                  </div>
+                </Show>
+
+                <div class="mizuna-emoji-size-toggle" role="group" aria-label="表示サイズ">
+                  <i class="mizuna-emoji-size-icon">zoom_in</i>
+                  {(
+                    [
+                      ['sm', '標準'],
+                      ['md', '大'],
+                      ['lg', '特大'],
+                    ] as const
+                  ).map(([size, label]) => (
+                    <button
+                      type="button"
+                      class={`mizuna-emoji-size-btn ${gridSize() === size ? 'is-active' : ''}`}
+                      onClick={() => setGridSize(size)}
+                      aria-pressed={gridSize() === size ? 'true' : 'false'}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              </Show>
+              </div>
             </div>
 
             {/* 絵文字グリッドコンテンツ */}
@@ -418,7 +528,7 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
                           <span>{t('emoji_picker.section_pinned')}</span>
                           <span class="mizuna-section-count">({pinnedEmojiItems().length})</span>
                         </div>
-                        <div class="mizuna-emoji-grid" role="list">
+                        <div class={`mizuna-emoji-grid size-${gridSize()}`} role="list">
                           <For each={pinnedEmojiItems()}>
                             {(item) => renderEmojiCell(item)}
                           </For>
@@ -434,7 +544,7 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
                           <span>{t('emoji_picker.section_recent')}</span>
                           <span class="mizuna-section-count">({recentEmojiItems().length})</span>
                         </div>
-                        <div class="mizuna-emoji-grid" role="list">
+                        <div class={`mizuna-emoji-grid size-${gridSize()}`} role="list">
                           <For each={recentEmojiItems()}>
                             {(item) => renderEmojiCell(item)}
                           </For>
@@ -450,7 +560,7 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
                   </Show>
 
                   {/* メインの絵文字グリッド */}
-                  <div class="mizuna-emoji-grid" role="list">
+                  <div class={`mizuna-emoji-grid size-${gridSize()}`} role="list">
                     <For each={displayedEmojis()}>
                       {(item) => renderEmojiCell(item)}
                     </For>
@@ -472,6 +582,160 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
                 </Show>
               </Show>
             </div>
+
+            {/* 絵文字インスペクタバー（ホバー/フォーカス時の拡大＆情報表示） */}
+            <div class="mizuna-emoji-inspector-bar">
+              <Show
+                when={inspectedEmoji()}
+                fallback={
+                  <div class="mizuna-emoji-inspector-placeholder">
+                    <i>info</i>
+                    <span>絵文字にカーソルを合わせるか虫眼鏡ボタンで拡大・情報を表示できます</span>
+                  </div>
+                }
+              >
+                {(item) => (
+                  <>
+                    <button
+                      type="button"
+                      class="mizuna-emoji-inspector-thumb"
+                      onClick={() => openEmojiDetail(item())}
+                      title="クリックしてさらに拡大"
+                      aria-label={`${item().name} を拡大プレビュー`}
+                    >
+                      <img src={item().url} alt={item().name} />
+                    </button>
+                    <div class="mizuna-emoji-inspector-meta">
+                      <div class="mizuna-emoji-inspector-name-row">
+                        <code class="mizuna-emoji-inspector-shortcode">:{item().name}:</code>
+                        <span class="mizuna-emoji-inspector-badge">{item().category}</span>
+                        <Show when={item().isSensitive}>
+                          <span class="mizuna-emoji-inspector-badge is-sensitive">センシティブ</span>
+                        </Show>
+                      </div>
+                      <Show when={item().aliases.length > 0 || item().license}>
+                        <div class="mizuna-emoji-inspector-sub">
+                          <Show when={item().aliases.length > 0}>
+                            <span>別名: {item().aliases.join(', ')}</span>
+                          </Show>
+                          <Show when={item().license}>
+                            <span>ライセンス: {item().license}</span>
+                          </Show>
+                        </div>
+                      </Show>
+                    </div>
+                    <div class="mizuna-emoji-inspector-actions">
+                      <button
+                        type="button"
+                        class="mizuna-icon-btn-sm"
+                        onClick={() => handleCopyShortcode(item().name)}
+                        title={`:${item().name}: をコピー`}
+                        aria-label={`:${item().name}: をコピー`}
+                      >
+                        <i>{copiedName() === item().name ? 'check' : 'content_copy'}</i>
+                      </button>
+                      <button
+                        type="button"
+                        class="mizuna-icon-btn-sm"
+                        onClick={() => openEmojiDetail(item())}
+                        title="拡大・詳細表示"
+                        aria-label="拡大・詳細表示"
+                      >
+                        <i>zoom_in</i>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </Show>
+            </div>
+
+            {/* 特大拡大＆詳細オーバーレイ */}
+            <Show when={detailEmoji()}>
+              {(item) => (
+                <div
+                  class="mizuna-emoji-detail-overlay"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`:${item().name}: の詳細`}
+                  onClick={() => setDetailEmoji(null)}
+                >
+                  <div
+                    class="mizuna-emoji-detail-card"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div class="mizuna-emoji-detail-header">
+                      <code class="mizuna-emoji-detail-shortcode">:{item().name}:</code>
+                      <button
+                        type="button"
+                        class="mizuna-icon-btn-sm"
+                        onClick={() => setDetailEmoji(null)}
+                        aria-label="詳細を閉じる"
+                      >
+                        <i>close</i>
+                      </button>
+                    </div>
+
+                    <div class="mizuna-emoji-detail-preview">
+                      <img src={item().url} alt={item().name} />
+                    </div>
+
+                    <div class="mizuna-emoji-detail-info">
+                      <div class="mizuna-emoji-detail-row">
+                        <span class="mizuna-emoji-detail-label">カテゴリ</span>
+                        <span class="mizuna-emoji-detail-value">{item().category}</span>
+                      </div>
+                      <Show when={item().aliases.length > 0}>
+                        <div class="mizuna-emoji-detail-row">
+                          <span class="mizuna-emoji-detail-label">別名</span>
+                          <span class="mizuna-emoji-detail-value">
+                            {item().aliases.join(', ')}
+                          </span>
+                        </div>
+                      </Show>
+                      <Show when={item().license}>
+                        <div class="mizuna-emoji-detail-row">
+                          <span class="mizuna-emoji-detail-label">ライセンス</span>
+                          <span class="mizuna-emoji-detail-value">{item().license}</span>
+                        </div>
+                      </Show>
+                      <Show when={item().isSensitive}>
+                        <div class="mizuna-emoji-detail-row">
+                          <span class="mizuna-emoji-detail-label">属性</span>
+                          <span class="mizuna-emoji-inspector-badge is-sensitive">センシティブ</span>
+                        </div>
+                      </Show>
+                    </div>
+
+                    <div class="mizuna-emoji-detail-actions">
+                      <button
+                        type="button"
+                        class="mizuna-btn mizuna-btn-outline"
+                        onClick={() => handleCopyShortcode(item().name)}
+                      >
+                        <i>{copiedName() === item().name ? 'check' : 'content_copy'}</i>
+                        <span>コピー</span>
+                      </button>
+                      <button
+                        type="button"
+                        class={`mizuna-btn mizuna-btn-outline ${isPinned(item().name) ? 'is-active' : ''}`}
+                        onClick={() => handleTogglePin(item().name)}
+                      >
+                        <i>push_pin</i>
+                        <span>{isPinned(item().name) ? '固定解除' : 'ピン留め'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="mizuna-btn mizuna-btn-primary"
+                        onClick={() => handleSelect(item().name)}
+                      >
+                        <i>add_reaction</i>
+                        <span>挿入</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </Show>
           </div>
         </div>
       </Portal>

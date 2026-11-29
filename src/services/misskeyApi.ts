@@ -76,6 +76,8 @@ export interface MisskeyCustomEmoji {
   category?: string | null;
   host?: string | null;
   aliases?: string[];
+  license?: string | null;
+  isSensitive?: boolean;
 }
 
 export interface CustomEmojiItem {
@@ -83,6 +85,8 @@ export interface CustomEmojiItem {
   url: string;
   category: string;
   aliases: string[];
+  license?: string | null;
+  isSensitive?: boolean;
 }
 
 export interface HashtagItem {
@@ -318,6 +322,8 @@ export async function fetchServerCustomEmojiList(rawAddress: string): Promise<Cu
             url: item.url,
             category: item.category?.trim() || 'その他',
             aliases: Array.isArray(item.aliases) ? item.aliases.filter(Boolean) : [],
+            ...(item.license ? { license: item.license } : {}),
+            ...(item.isSensitive ? { isSensitive: true } : {}),
           });
         }
       }
