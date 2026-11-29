@@ -491,13 +491,48 @@ export function NoteView() {
   const [recentHashtags, setRecentHashtags] = createSignal<string[]>([]);
   const [isLoadingHashtags, setIsLoadingHashtags] = createSignal(false);
   let lastHashtagFetchAddress = '';
+  let isPopupInteracting = false;
+  let popupBlurTimer: number | undefined;
+  let popupInteractResetTimer: number | undefined;
+
+  const markPopupInteracting = () => {
+    isPopupInteracting = true;
+    if (popupBlurTimer) {
+      window.clearTimeout(popupBlurTimer);
+      popupBlurTimer = undefined;
+    }
+    if (popupInteractResetTimer) {
+      window.clearTimeout(popupInteractResetTimer);
+      popupInteractResetTimer = undefined;
+    }
+  };
+
+  const releasePopupInteracting = () => {
+    if (popupInteractResetTimer) {
+      window.clearTimeout(popupInteractResetTimer);
+    }
+    popupInteractResetTimer = window.setTimeout(() => {
+      isPopupInteracting = false;
+    }, 250);
+  };
+
+  const scheduleClosePopupsOnBlur = () => {
+    if (popupBlurTimer) {
+      window.clearTimeout(popupBlurTimer);
+    }
+    popupBlurTimer = window.setTimeout(() => {
+      if (isPopupInteracting) return;
+      setAcActive(false);
+      setHtActive(false);
+    }, 200);
+  };
 
   const htSuggestions = createMemo(() =>
     filterHashtagSuggestions(
       settings().is_enable_hashtag ? serverHashtags() : [],
       recentHashtags(),
       htQuery(),
-      10
+      20
     )
   );
 
@@ -1574,6 +1609,9 @@ export function NoteView() {
               top: `${acPos().top}px`,
               left: `${acPos().left}px`,
             }}
+            onTouchStart={markPopupInteracting}
+            onTouchEnd={releasePopupInteracting}
+            onTouchCancel={releasePopupInteracting}
           >
             <div class="mizuna-mfm-ac-list">
               <For each={acSuggestions()}>
@@ -1585,11 +1623,11 @@ export function NoteView() {
                     title={item.desc}
                     onMouseDown={(e) => {
                       e.preventDefault();
+                      markPopupInteracting();
                     }}
-                    onTouchStart={(e) => {
-                      e.preventDefault();
-                    }}
+                    onMouseUp={releasePopupInteracting}
                     onClick={() => {
+                      releasePopupInteracting();
                       const targetRef = acField() === 'cw' ? cwInputRef : noteInputRef;
                       const text = acField() === 'cw' ? cwText() : noteText();
                       const setText = acField() === 'cw' ? setCwText : setNoteText;
@@ -1621,6 +1659,9 @@ export function NoteView() {
               top: `${htPos().top}px`,
               left: `${htPos().left}px`,
             }}
+            onTouchStart={markPopupInteracting}
+            onTouchEnd={releasePopupInteracting}
+            onTouchCancel={releasePopupInteracting}
           >
             <div class="mizuna-mfm-ac-list">
               <Show when={isLoadingHashtags() && htSuggestions().length === 0}>
@@ -1638,11 +1679,11 @@ export function NoteView() {
                     aria-selected={index() === htIndex() ? 'true' : 'false'}
                     onMouseDown={(e) => {
                       e.preventDefault();
+                      markPopupInteracting();
                     }}
-                    onTouchStart={(e) => {
-                      e.preventDefault();
-                    }}
+                    onMouseUp={releasePopupInteracting}
                     onClick={() => {
+                      releasePopupInteracting();
                       const targetRef = htField() === 'cw' ? cwInputRef : noteInputRef;
                       const text = htField() === 'cw' ? cwText() : noteText();
                       const setText = htField() === 'cw' ? setCwText : setNoteText;
@@ -1959,10 +2000,7 @@ export function NoteView() {
                 }}
                 onBlur={() => {
                   setIsInputFocused(false);
-                  setTimeout(() => {
-                    setAcActive(false);
-                    setHtActive(false);
-                  }, 200);
+                  scheduleClosePopupsOnBlur();
                 }}
                 onScroll={() => {
                   if (acActive() && cwInputRef) {
@@ -2010,10 +2048,7 @@ export function NoteView() {
             }}
             onBlur={() => {
               setIsInputFocused(false);
-              setTimeout(() => {
-                setAcActive(false);
-                setHtActive(false);
-              }, 200);
+              scheduleClosePopupsOnBlur();
             }}
             onPaste={handlePaste}
           />

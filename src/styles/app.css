@@ -1093,17 +1093,22 @@ body {
 
 .mizuna-mfm-ac-list {
   overflow-y: auto;
+  min-height: 0;
   padding: 3px;
   display: flex;
   flex-direction: column;
   gap: 1px;
   max-height: 124px;
   scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .mizuna-mfm-ac-item {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 6px;
   padding: 4px 8px;
   border-radius: 6px;
@@ -1137,6 +1142,11 @@ body {
 .mizuna-hashtag-autocomplete-popup {
   min-width: 150px;
   max-width: min(260px, calc(100% - 24px));
+  max-height: 180px;
+}
+
+.mizuna-hashtag-autocomplete-popup .mizuna-mfm-ac-list {
+  max-height: 172px;
 }
 
 .mizuna-hashtag-ac-item {
