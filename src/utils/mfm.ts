@@ -4,6 +4,7 @@
  */
 
 import * as mfm from 'mfm-js';
+import { detectUrlsInText } from './urlLinks';
 
 const HTML_ESCAPE_RE = /[&<>"']/g;
 const HTML_ESCAPE_TEST_RE = /[&<>"']/;
@@ -74,6 +75,7 @@ export type EmojiSource =
 export interface RenderMfmOptions {
   serverAddress?: string;
   serverEmojiMap?: Map<string, string>;
+  linkifySchemelessUrls?: boolean;
 }
 
 /**
@@ -187,8 +189,29 @@ function renderNode(
 ): string {
   switch (node.type) {
     case 'text': {
-      const text = escapeHtml(node.props.text);
-      return text.replace(/\n/g, '<br>');
+      const rawText = node.props.text;
+      if (!options?.linkifySchemelessUrls) {
+        return escapeHtml(rawText).replace(/\n/g, '<br>');
+      }
+      const matches = detectUrlsInText(rawText).filter((m) => !m.hasScheme);
+      if (matches.length === 0) {
+        return escapeHtml(rawText).replace(/\n/g, '<br>');
+      }
+      let html = '';
+      let cursor = 0;
+      for (const m of matches) {
+        if (m.start > cursor) {
+          html += escapeHtml(rawText.slice(cursor, m.start)).replace(/\n/g, '<br>');
+        }
+        const safeHref = escapeHtml(m.uri);
+        const label = escapeHtml(m.text);
+        html += `<a href="${safeHref}" target="_blank" rel="nofollow noopener noreferrer" class="mfm-link">${label}</a>`;
+        cursor = m.end;
+      }
+      if (cursor < rawText.length) {
+        html += escapeHtml(rawText.slice(cursor)).replace(/\n/g, '<br>');
+      }
+      return html;
     }
 
     case 'bold':

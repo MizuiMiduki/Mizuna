@@ -1,6 +1,7 @@
 import { db, type AccountRecord } from '../db/database';
 import { createDpopProof, refreshBlueskyOAuthToken } from './blueskyOAuth';
 import type { MisskeyFile, MisskeyNote } from './misskeyApi';
+import { detectUrlsInText } from '../utils/urlLinks';
 
 export interface BlueskySessionResult {
   accessJwt: string;
@@ -90,24 +91,18 @@ export async function detectBlueskyFacets(
 
   const toByteIndex = (charIndex: number): number => encoder.encode(text.slice(0, charIndex)).length;
 
-  // 1. URLs
-  const urlRegex = /https?:\/\/[^\s\u3000<>()[\]{}"'「」『』（）]+/g;
-  let match: RegExpExecArray | null;
-  while ((match = urlRegex.exec(text)) !== null) {
-    let url = match[0];
-    // Trim trailing punctuation commonly attached in prose
-    url = url.replace(/[.,!?;:、。！？]+$/, '');
-    if (!url) continue;
-    const start = match.index;
-    const end = start + url.length;
+  // 1. URLs (http(s):// 付き、およびスキーム無しドメイン URL)
+  for (const urlMatch of detectUrlsInText(text)) {
     facets.push({
       index: {
-        byteStart: toByteIndex(start),
-        byteEnd: toByteIndex(end),
+        byteStart: toByteIndex(urlMatch.start),
+        byteEnd: toByteIndex(urlMatch.end),
       },
-      features: [{ $type: 'app.bsky.richtext.facet#link', uri: url }],
+      features: [{ $type: 'app.bsky.richtext.facet#link', uri: urlMatch.uri }],
     });
   }
+
+  let match: RegExpExecArray | null;
 
   // 2. Hashtags
   const tagRegex = /(?:^|[\s\u3000(（[「『])(#([^\s\u3000#.,!?。、！？()（）[\]「」『』]+))/g;

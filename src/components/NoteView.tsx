@@ -31,6 +31,7 @@ import { getDisplayAvatarUrl } from '../utils/image';
 import { type ImageEditState } from '../utils/imageEditor';
 import { comparisonVersion, hasDrivePermission } from '../utils/version';
 import { renderMfm, insertMfmTag } from '../utils/mfm';
+import { prependHttpsToSchemelessUrls } from '../utils/urlLinks';
 import {
   animateModalEnter,
   animateModalLeave,
@@ -668,11 +669,27 @@ export function NoteView() {
 
   const renderedNoteHtml = createMemo(() => {
     if (!showPreview()) return '';
-    return renderMfm(previewNoteText(), null, { serverAddress: currentUser()?.address });
+    const isMainBluesky = isBlueskyAccount(currentUser());
+    const text =
+      !isMainBluesky && hasBlueskyTarget()
+        ? prependHttpsToSchemelessUrls(previewNoteText())
+        : previewNoteText();
+    return renderMfm(text, null, {
+      serverAddress: currentUser()?.address,
+      linkifySchemelessUrls: isMainBluesky,
+    });
   });
   const renderedCwHtml = createMemo(() => {
     if (!showPreview()) return '';
-    return renderMfm(cwText(), null, { serverAddress: currentUser()?.address });
+    const isMainBluesky = isBlueskyAccount(currentUser());
+    const text =
+      !isMainBluesky && hasBlueskyTarget()
+        ? prependHttpsToSchemelessUrls(cwText())
+        : cwText();
+    return renderMfm(text, null, {
+      serverAddress: currentUser()?.address,
+      linkifySchemelessUrls: isMainBluesky,
+    });
   });
 
   const handleInsertMfm = (prefix: string, suffix: string, placeholder = '') => {
@@ -1285,6 +1302,15 @@ export function NoteView() {
         }
       } else {
         setSendingStatus(t('note.submitting'));
+        const includesBluesky = targets.some((acc) => isBlueskyAccount(acc));
+        const misskeyNoteText = includesBluesky
+          ? prependHttpsToSchemelessUrls(rawNote)
+          : rawNote;
+        const misskeyCwText = cwEnabled()
+          ? includesBluesky && rawCw
+            ? prependHttpsToSchemelessUrls(rawCw)
+            : rawCw
+          : null;
         const results = await Promise.allSettled(
           targets.map(async (targetAcc) => {
             if (isBlueskyAccount(targetAcc)) {
@@ -1336,8 +1362,8 @@ export function NoteView() {
 
             const createdNote = await createMisskeyNote(
               targetAcc,
-              rawNote,
-              cwEnabled() ? rawCw : null,
+              misskeyNoteText,
+              misskeyCwText,
               visibility(),
               endMizuna(),
               accFileIds,

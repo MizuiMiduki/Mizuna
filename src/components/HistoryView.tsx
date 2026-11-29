@@ -310,6 +310,7 @@ export function HistoryView() {
   const mfmOptions = createMemo<RenderMfmOptions>(() => ({
     serverAddress: currentUser()?.address,
     serverEmojiMap: serverEmojiMap(),
+    linkifySchemelessUrls: isBlueskyAccount(currentUser()),
   }));
 
   const getAccountKey = () => getAccountCacheKey(currentUser());
