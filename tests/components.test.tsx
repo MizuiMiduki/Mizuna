@@ -385,7 +385,7 @@ describe('UI Components', () => {
       ));
 
       expect(screen.getByText('Mizunaについて')).toBeInTheDocument();
-      expect(screen.getByText('Open Source Licenses')).toBeInTheDocument();
+      expect(screen.getByText('Licenses & Brand Assets')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /(更新を確認|Check)/i })).toBeInTheDocument();
     });
 
