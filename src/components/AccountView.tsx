@@ -358,7 +358,9 @@ export function AccountView() {
                   </div>
                   <div class="mizuna-acc-handle">
                     @{account.username}
-                    <span class="mizuna-acc-host">@{account.address}</span>
+                    <Show when={!isBlueskyAccount(account)}>
+                      <span class="mizuna-acc-host">@{account.address}</span>
+                    </Show>
                   </div>
                 </div>
 

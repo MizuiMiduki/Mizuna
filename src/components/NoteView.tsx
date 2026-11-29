@@ -1813,7 +1813,11 @@ export function NoteView() {
                   />
                   <div class="mizuna-author-info">
                     <span class="mizuna-author-name">{currentUser()?.name ?? 'User'}</span>
-                    <span class="mizuna-author-instance">{currentUser()?.address}</span>
+                    <span class="mizuna-author-instance">
+                      {isBlueskyAccount(currentUser())
+                        ? `@${currentUser()?.username ?? ''}`
+                        : currentUser()?.address}
+                    </span>
                   </div>
                 </>
               }
@@ -2813,7 +2817,8 @@ export function NoteView() {
                             </span>
                           </div>
                           <span class="mizuna-picker-handle">
-                            @{acc.username}@{acc.address}
+                            @{acc.username}
+                            <Show when={!isBlueskyAccount(acc)}>@{acc.address}</Show>
                           </span>
                         </div>
                       </button>
