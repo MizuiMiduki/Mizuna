@@ -352,7 +352,16 @@ export async function startBlueskyOAuthLogin(identifierOrHost?: string): Promise
     dpopNonce = parResult.nonce;
 
     if (!parResult.res.ok) {
-      throw new Error(`OAuth PAR failed (HTTP ${parResult.res.status})`);
+      let detail = `HTTP ${parResult.res.status}`;
+      try {
+        const errData = await parResult.res.json();
+        if (errData?.error_description || errData?.error) {
+          detail = `${errData.error || 'error'}: ${errData.error_description || detail}`;
+        }
+      } catch {
+        // Ignore parse error
+      }
+      throw new Error(`OAuth PAR failed (${detail})`);
     }
     const parData = await parResult.res.json();
     const requestUri = String(parData?.request_uri || '');
@@ -444,7 +453,16 @@ export async function completeBlueskyOAuthCallback(
   );
 
   if (!tokenResult.res.ok) {
-    throw new Error(`OAuth token exchange failed (HTTP ${tokenResult.res.status})`);
+    let detail = `HTTP ${tokenResult.res.status}`;
+    try {
+      const errData = await tokenResult.res.json();
+      if (errData?.error_description || errData?.error) {
+        detail = `${errData.error || 'error'}: ${errData.error_description || detail}`;
+      }
+    } catch {
+      // Ignore parse error
+    }
+    throw new Error(`OAuth token exchange failed (${detail})`);
   }
 
   const tokenData = await tokenResult.res.json();
