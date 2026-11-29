@@ -97,7 +97,7 @@ export const ru = {
     poll_unit_hours: 'ч',
     poll_unit_days: 'дн.',
     poll_invalid_expiration: 'Некорректный срок опроса',
-    poll_invalid_duration_desc: 'Введите число не меньше 1',
+    poll_invalid_duration_desc: 'Укажите срок не менее 1 минуты',
     poll_invalid_datetime_desc: 'Выберите дату и время в будущем',
     submit: 'Отправить',
     submitting: 'Отправка...',

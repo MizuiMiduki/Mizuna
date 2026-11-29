@@ -45,6 +45,9 @@ export interface DraftPollData {
   multiple: boolean;
   expiredAfter: number | null;
   expirationMode?: PollExpirationMode;
+  customDays?: number;
+  customHours?: number;
+  customMinutes?: number;
   customValue?: number;
   customUnit?: PollDurationUnit;
   expiresAtLocal?: string;

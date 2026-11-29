@@ -97,7 +97,7 @@ export const de = {
     poll_unit_hours: 'Std.',
     poll_unit_days: 'Tage',
     poll_invalid_expiration: 'Ungültige Umfragedauer',
-    poll_invalid_duration_desc: 'Bitte eine Zahl ab 1 eingeben',
+    poll_invalid_duration_desc: 'Bitte mindestens 1 Minute angeben',
     poll_invalid_datetime_desc: 'Bitte ein zukünftiges Datum wählen',
     submit: 'Senden',
     submitting: 'Wird gesendet...',

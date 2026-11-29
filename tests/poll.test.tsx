@@ -264,7 +264,7 @@ describe('Poll Feature (v4.4.0)', () => {
       });
       flush();
 
-      // 1) Custom duration: 45 minutes
+      // 1) Custom duration: 1 day 2 hours 45 minutes
       fireEvent.click(document.getElementById('poll_toggle_button')!);
       flush();
 
@@ -279,13 +279,17 @@ describe('Poll Feature (v4.4.0)', () => {
       fireEvent.change(modeSelect);
       flush();
 
-      const customValInput = document.getElementById('poll_custom_value_input') as HTMLInputElement;
-      customValInput.value = '45';
-      fireEvent.input(customValInput);
+      const customDaysInput = document.getElementById('poll_custom_days_input') as HTMLInputElement;
+      customDaysInput.value = '1';
+      fireEvent.input(customDaysInput);
 
-      const customUnitSelect = document.getElementById('poll_custom_unit_select') as HTMLSelectElement;
-      customUnitSelect.value = 'minutes';
-      fireEvent.change(customUnitSelect);
+      const customHoursInput = document.getElementById('poll_custom_hours_input') as HTMLInputElement;
+      customHoursInput.value = '2';
+      fireEvent.input(customHoursInput);
+
+      const customMinutesInput = document.getElementById('poll_custom_minutes_input') as HTMLInputElement;
+      customMinutesInput.value = '45';
+      fireEvent.input(customMinutesInput);
       flush();
 
       fireEvent.click(document.querySelector('.note_submit')!);
@@ -297,7 +301,7 @@ describe('Poll Feature (v4.4.0)', () => {
       expect(submittedBodies[0].poll).toEqual({
         choices: ['A', 'B'],
         multiple: false,
-        expiredAfter: 45 * 60_000,
+        expiredAfter: ((1 * 24 + 2) * 60 + 45) * 60_000,
       });
 
       // 2) Specific datetime mode

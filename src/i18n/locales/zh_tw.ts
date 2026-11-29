@@ -97,7 +97,7 @@ export const zhTw = {
     poll_unit_hours: '小時',
     poll_unit_days: '天',
     poll_invalid_expiration: '投票期限無效',
-    poll_invalid_duration_desc: '請輸入大於或等於1的數字',
+    poll_invalid_duration_desc: '請指定至少1分鐘的時長',
     poll_invalid_datetime_desc: '請選擇未來的日期與時間',
     submit: '發佈貼文',
     submitting: '發佈中...',

@@ -80,10 +80,12 @@ export function NoteView() {
     setPollExpiredAfter,
     pollExpirationMode,
     setPollExpirationMode,
-    pollCustomValue,
-    setPollCustomValue,
-    pollCustomUnit,
-    setPollCustomUnit,
+    pollCustomDays,
+    setPollCustomDays,
+    pollCustomHours,
+    setPollCustomHours,
+    pollCustomMinutes,
+    setPollCustomMinutes,
     pollExpiresAtLocal,
     setPollExpiresAtLocal,
     visibility,
@@ -1097,17 +1099,18 @@ export function NoteView() {
 
       const mode = pollExpirationMode();
       if (mode === 'custom_duration') {
-        const val = Number(pollCustomValue());
-        if (!Number.isFinite(val) || val < 1) {
+        const days = Math.max(0, Number(pollCustomDays()) || 0);
+        const hours = Math.max(0, Number(pollCustomHours()) || 0);
+        const minutes = Math.max(0, Number(pollCustomMinutes()) || 0);
+        const totalMs = ((days * 24 + hours) * 60 + minutes) * 60_000;
+        if (!Number.isFinite(totalMs) || totalMs < 60_000) {
           showToast(t('note.poll_invalid_duration_desc'), 'warning', t('note.poll_invalid_expiration'));
           return;
         }
-        const unit = pollCustomUnit();
-        const unitMs = unit === 'minutes' ? 60_000 : unit === 'hours' ? 3_600_000 : 86_400_000;
         pollParam = {
           choices: validChoices.slice(0, 10),
           multiple: pollMultiple(),
-          expiredAfter: Math.round(val * unitMs),
+          expiredAfter: Math.round(totalMs),
         };
       } else if (mode === 'datetime') {
         const localStr = pollExpiresAtLocal();
@@ -2236,30 +2239,51 @@ export function NoteView() {
 
                 <Show when={pollExpirationMode() === 'custom_duration'}>
                   <div class="mizuna-poll-custom-duration">
-                    <input
-                      type="number"
-                      id="poll_custom_value_input"
-                      class="mizuna-poll-custom-value-input"
-                      min={1}
-                      max={999}
-                      value={pollCustomValue()}
-                      onInput={(e) => {
-                        const num = Number(e.currentTarget.value);
-                        setPollCustomValue(Number.isFinite(num) ? num : 1);
-                      }}
-                    />
-                    <select
-                      id="poll_custom_unit_select"
-                      class="mizuna-poll-expires-select"
-                      value={pollCustomUnit()}
-                      onChange={(e) =>
-                        setPollCustomUnit(e.currentTarget.value as 'minutes' | 'hours' | 'days')
-                      }
-                    >
-                      <option value="minutes">{t('note.poll_unit_minutes')}</option>
-                      <option value="hours">{t('note.poll_unit_hours')}</option>
-                      <option value="days">{t('note.poll_unit_days')}</option>
-                    </select>
+                    <label class="mizuna-poll-duration-part">
+                      <input
+                        type="number"
+                        id="poll_custom_days_input"
+                        class="mizuna-poll-custom-value-input"
+                        min={0}
+                        max={365}
+                        value={pollCustomDays()}
+                        onInput={(e) => {
+                          const num = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0));
+                          setPollCustomDays(num);
+                        }}
+                      />
+                      <span>{t('note.poll_unit_days')}</span>
+                    </label>
+                    <label class="mizuna-poll-duration-part">
+                      <input
+                        type="number"
+                        id="poll_custom_hours_input"
+                        class="mizuna-poll-custom-value-input"
+                        min={0}
+                        max={23}
+                        value={pollCustomHours()}
+                        onInput={(e) => {
+                          const num = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0));
+                          setPollCustomHours(num);
+                        }}
+                      />
+                      <span>{t('note.poll_unit_hours')}</span>
+                    </label>
+                    <label class="mizuna-poll-duration-part">
+                      <input
+                        type="number"
+                        id="poll_custom_minutes_input"
+                        class="mizuna-poll-custom-value-input"
+                        min={0}
+                        max={59}
+                        value={pollCustomMinutes()}
+                        onInput={(e) => {
+                          const num = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0));
+                          setPollCustomMinutes(num);
+                        }}
+                      />
+                      <span>{t('note.poll_unit_minutes')}</span>
+                    </label>
                   </div>
                 </Show>
 

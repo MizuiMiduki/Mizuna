@@ -97,7 +97,7 @@ export const zh = {
     poll_unit_hours: '小时',
     poll_unit_days: '天',
     poll_invalid_expiration: '投票期限无效',
-    poll_invalid_duration_desc: '请输入大于或等于1的数字',
+    poll_invalid_duration_desc: '请指定至少1分钟的时长',
     poll_invalid_datetime_desc: '请选择未来的日期和时间',
     submit: '发送便签',
     submitting: '发送中...',

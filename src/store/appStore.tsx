@@ -24,7 +24,6 @@ import {
   type SettingRecord,
   type DraftRecord,
   type DraftAttachedImage,
-  type PollDurationUnit,
   type PollExpirationMode,
 } from '../db/database';
 import {
@@ -155,10 +154,12 @@ interface AppContextValue {
   setPollExpiredAfter: Setter<number | null>;
   pollExpirationMode: Accessor<PollExpirationMode>;
   setPollExpirationMode: Setter<PollExpirationMode>;
-  pollCustomValue: Accessor<number>;
-  setPollCustomValue: Setter<number>;
-  pollCustomUnit: Accessor<PollDurationUnit>;
-  setPollCustomUnit: Setter<PollDurationUnit>;
+  pollCustomDays: Accessor<number>;
+  setPollCustomDays: Setter<number>;
+  pollCustomHours: Accessor<number>;
+  setPollCustomHours: Setter<number>;
+  pollCustomMinutes: Accessor<number>;
+  setPollCustomMinutes: Setter<number>;
   pollExpiresAtLocal: Accessor<string>;
   setPollExpiresAtLocal: Setter<string>;
   resetPollState: () => void;
@@ -283,8 +284,9 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [pollMultiple, setPollMultiple] = createSignal(false);
   const [pollExpiredAfter, setPollExpiredAfter] = createSignal<number | null>(86400000);
   const [pollExpirationMode, setPollExpirationMode] = createSignal<PollExpirationMode>('preset');
-  const [pollCustomValue, setPollCustomValue] = createSignal<number>(2);
-  const [pollCustomUnit, setPollCustomUnit] = createSignal<PollDurationUnit>('hours');
+  const [pollCustomDays, setPollCustomDays] = createSignal<number>(0);
+  const [pollCustomHours, setPollCustomHours] = createSignal<number>(1);
+  const [pollCustomMinutes, setPollCustomMinutes] = createSignal<number>(0);
   const [pollExpiresAtLocal, setPollExpiresAtLocal] = createSignal<string>('');
 
   const resetPollState = () => {
@@ -293,8 +295,9 @@ export function AppProvider(props: { children: JSX.Element }) {
     setPollMultiple(false);
     setPollExpiredAfter(86400000);
     setPollExpirationMode('preset');
-    setPollCustomValue(2);
-    setPollCustomUnit('hours');
+    setPollCustomDays(0);
+    setPollCustomHours(1);
+    setPollCustomMinutes(0);
     setPollExpiresAtLocal('');
   };
   const [visibility, setVisibility] = createSignal<VisibilityType>('public');
@@ -1543,8 +1546,9 @@ export function AppProvider(props: { children: JSX.Element }) {
               multiple: pollMultiple(),
               expiredAfter: pollExpiredAfter(),
               expirationMode: pollExpirationMode(),
-              customValue: pollCustomValue(),
-              customUnit: pollCustomUnit(),
+              customDays: pollCustomDays(),
+              customHours: pollCustomHours(),
+              customMinutes: pollCustomMinutes(),
               expiresAtLocal: pollExpiresAtLocal(),
             }
           : undefined,
@@ -1592,12 +1596,27 @@ export function AppProvider(props: { children: JSX.Element }) {
             : 86400000
         );
         setPollExpirationMode(draft.poll.expirationMode || 'preset');
-        setPollCustomValue(
-          typeof draft.poll.customValue === 'number' && draft.poll.customValue > 0
+        setPollCustomDays(
+          typeof draft.poll.customDays === 'number' && draft.poll.customDays >= 0
+            ? draft.poll.customDays
+            : draft.poll.customUnit === 'days' && typeof draft.poll.customValue === 'number'
             ? draft.poll.customValue
-            : 2
+            : 0
         );
-        setPollCustomUnit(draft.poll.customUnit || 'hours');
+        setPollCustomHours(
+          typeof draft.poll.customHours === 'number' && draft.poll.customHours >= 0
+            ? draft.poll.customHours
+            : draft.poll.customUnit === 'hours' && typeof draft.poll.customValue === 'number'
+            ? draft.poll.customValue
+            : 1
+        );
+        setPollCustomMinutes(
+          typeof draft.poll.customMinutes === 'number' && draft.poll.customMinutes >= 0
+            ? draft.poll.customMinutes
+            : draft.poll.customUnit === 'minutes' && typeof draft.poll.customValue === 'number'
+            ? draft.poll.customValue
+            : 0
+        );
         setPollExpiresAtLocal(draft.poll.expiresAtLocal || '');
       } else {
         resetPollState();
@@ -2170,10 +2189,12 @@ export function AppProvider(props: { children: JSX.Element }) {
     setPollExpiredAfter,
     pollExpirationMode,
     setPollExpirationMode,
-    pollCustomValue,
-    setPollCustomValue,
-    pollCustomUnit,
-    setPollCustomUnit,
+    pollCustomDays,
+    setPollCustomDays,
+    pollCustomHours,
+    setPollCustomHours,
+    pollCustomMinutes,
+    setPollCustomMinutes,
     pollExpiresAtLocal,
     setPollExpiresAtLocal,
     resetPollState,

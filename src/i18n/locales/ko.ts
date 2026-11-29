@@ -97,7 +97,7 @@ export const ko = {
     poll_unit_hours: '시간',
     poll_unit_days: '일',
     poll_invalid_expiration: '투표 기한이 올바르지 않습니다',
-    poll_invalid_duration_desc: '1 이상의 숫자를 입력해 주세요',
+    poll_invalid_duration_desc: '1분 이상의 기간을 지정해 주세요',
     poll_invalid_datetime_desc: '현재보다 이후의 날짜와 시간을 지정해 주세요',
     submit: '노트하기',
     submitting: '전송 중...',

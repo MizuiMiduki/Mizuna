@@ -97,7 +97,7 @@ export const ptBr = {
     poll_unit_hours: 'horas',
     poll_unit_days: 'dias',
     poll_invalid_expiration: 'Duração da enquete inválida',
-    poll_invalid_duration_desc: 'Digite um número maior ou igual a 1',
+    poll_invalid_duration_desc: 'Informe uma duração de pelo menos 1 minuto',
     poll_invalid_datetime_desc: 'Selecione uma data e hora futura',
     submit: 'Publicar',
     submitting: 'Enviando...',

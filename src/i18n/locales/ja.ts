@@ -97,7 +97,7 @@ export const ja = {
     poll_unit_hours: '時間',
     poll_unit_days: '日',
     poll_invalid_expiration: 'アンケートの期限が不正です',
-    poll_invalid_duration_desc: '1以上の数値を入力してください',
+    poll_invalid_duration_desc: '1分以上の期間を指定してください',
     poll_invalid_datetime_desc: '現在より後の日時を指定してください',
     submit: 'ノートする',
     submitting: '送信中...',
