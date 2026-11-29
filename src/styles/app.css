@@ -9410,6 +9410,22 @@ body.dark .mizuna-mfm-toolbar-divider {
   min-width: 0;
 }
 
+.mizuna-picker-multi-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mizuna-picker-multi-btn i {
+  font-size: 16px;
+}
+
+.mizuna-picker-multi-btn.is-active {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 16%, transparent);
+  color: var(--primary, #2b8cbe);
+  border-color: var(--primary, #2b8cbe);
+}
+
 
 
 

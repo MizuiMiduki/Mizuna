@@ -644,9 +644,6 @@ export function NoteView() {
   let pickerBackdropRef: HTMLDivElement | undefined;
 
   const hasBlueskyTarget = createMemo(() => targetAccounts().some((acc) => isBlueskyAccount(acc)));
-  const isAllBlueskyTargets = createMemo(
-    () => targetAccounts().length > 0 && targetAccounts().every((acc) => isBlueskyAccount(acc))
-  );
 
   const maxCharCount = createMemo(() => {
     if (hasBlueskyTarget()) {
@@ -884,16 +881,18 @@ export function NoteView() {
 
   const handleCheckAutocomplete = (field: 'note' | 'cw', text: string, targetEl: HTMLTextAreaElement) => {
     const cursorPos = targetEl.selectionStart ?? text.length;
-    const { active, query, startPos } = getMfmTriggerInfo(text, cursorPos);
-    if (active) {
-      setAcActive(true);
-      setAcQuery(query);
-      setAcStartPos(startPos);
-      setAcIndex(0);
-      setAcField(field);
-      setHtActive(false);
-      updateAutocompletePosition(targetEl, startPos, setAcPos);
-      return;
+    if (!hasBlueskyTarget()) {
+      const { active, query, startPos } = getMfmTriggerInfo(text, cursorPos);
+      if (active) {
+        setAcActive(true);
+        setAcQuery(query);
+        setAcStartPos(startPos);
+        setAcIndex(0);
+        setAcField(field);
+        setHtActive(false);
+        updateAutocompletePosition(targetEl, startPos, setAcPos);
+        return;
+      }
     }
 
     setAcActive(false);
@@ -1083,8 +1082,10 @@ export function NoteView() {
     const rawNote = noteText();
     const rawCw = cwText();
 
+    const includeCw = !hasBlueskyTarget() && cwEnabled();
+
     // CWバリデーション
-    if (cwEnabled()) {
+    if (includeCw) {
       const trimmedCw = rawCw.replace(/[\s\u3000]/g, '');
       if (trimmedCw.length === 0) {
         showToast(t('note.empty_desc'), 'warning', t('note.cw_empty'));
@@ -1097,15 +1098,16 @@ export function NoteView() {
     }
 
     // ノート本文バリデーション（アンケート有効時は本文なしでも送信可）
+    const includePoll = !hasBlueskyTarget() && pollEnabled();
     const trimmedNote = rawNote.replace(/[\s\u3000]/g, '');
-    if (trimmedNote.length === 0 && !pollEnabled()) {
+    if (trimmedNote.length === 0 && !includePoll) {
       showToast(t('note.empty_desc'), 'warning', t('note.empty'));
       return;
     }
 
     // アンケートバリデーション
     let pollParam: MisskeyPollParam | undefined;
-    if (pollEnabled()) {
+    if (includePoll) {
       const validChoices = pollChoices()
         .map((c) => c.trim())
         .filter((c) => c.length > 0);
@@ -1559,7 +1561,10 @@ export function NoteView() {
     setVisibility(val);
   };
 
+  const [isMultiSelectMode, setIsMultiSelectMode] = createSignal(false);
+
   const openAccountPicker = () => {
+    setIsMultiSelectMode(multiAccountIds().length > 0);
     setIsAccountPickerOpen(true);
   };
 
@@ -1608,11 +1613,23 @@ export function NoteView() {
 
   const clearMultiAccounts = () => {
     setMultiAccountIds([]);
+    setIsMultiSelectMode(false);
+  };
+
+  const toggleMultiSelectMode = () => {
+    if (isMultiSelectMode()) {
+      clearMultiAccounts();
+      return;
+    }
+    if (multiAccountIds().length === 0 && currentUser()?.id !== undefined) {
+      setMultiAccountIds([currentUser()!.id!]);
+    }
+    setIsMultiSelectMode(true);
   };
 
   const handleSelectAccountFromPopup = async (accountId: number | undefined) => {
     if (accountId === undefined) return;
-    if (multiAccountIds().length > 0) {
+    if (isMultiSelectMode() || multiAccountIds().length > 0) {
       toggleMultiAccount(accountId);
       return;
     }
@@ -1834,7 +1851,7 @@ export function NoteView() {
           {/* 右側グループ：公開範囲ピル ＆ 連合トグル ＆ 下書き統合ボタン */}
           <div class="mizuna-composer-header-right">
             <Show
-              when={!isAllBlueskyTargets()}
+              when={!hasBlueskyTarget()}
               fallback={<span class="mizuna-platform-badge is-bluesky">Bluesky</span>}
             >
               {/* モダンなピル型公開範囲セレクター */}
@@ -1929,23 +1946,9 @@ export function NoteView() {
         </Show>
 
         {/* MFM ツールバー */}
-        <Show when={!isAllBlueskyTargets()}>
+        <Show when={!hasBlueskyTarget()}>
         <div class="mizuna-composer-subbar">
           <div class="mizuna-mfm-toolbar" role="toolbar" aria-label="MFM Insertion Toolbar">
-            <button
-              type="button"
-              id="mfm_custom_emoji_button"
-              class={`mizuna-mfm-chip ${isCustomEmojiPickerOpen() ? 'is-active' : ''}`}
-              onClick={handleOpenCustomEmoji}
-              title={
-                settings().is_enable_custom_emoji
-                  ? t('note.custom_emoji_tip')
-                  : t('note.custom_emoji_disabled_tip')
-              }
-            >
-              <i>add_reaction</i>
-              <span>{t('note.custom_emoji_label')}</span>
-            </button>
             <button
               type="button"
               class="mizuna-mfm-chip"
@@ -2055,7 +2058,7 @@ export function NoteView() {
         </Show>
 
         {/* CW（閲覧注意）折りたたみ入力欄 */}
-        <Show when={cwEnabled()}>
+        <Show when={!hasBlueskyTarget() && cwEnabled()}>
           <div ref={cwSectionRef} class="mizuna-cw-box">
             <div class="mizuna-cw-inner">
               <i class="mizuna-cw-icon">visibility_off</i>
@@ -2187,7 +2190,7 @@ export function NoteView() {
         </Show>
 
         {/* アンケート作成パネル */}
-        <Show when={pollEnabled()}>
+        <Show when={!hasBlueskyTarget() && pollEnabled()}>
           <div class="mizuna-poll-editor" aria-label={t('note.poll_title')}>
             <div class="mizuna-poll-editor-header">
               <div class="mizuna-poll-editor-title">
@@ -2482,6 +2485,7 @@ export function NoteView() {
         <div class="mizuna-composer-footer">
           <div class="mizuna-tool-group">
             {/* CWトグル */}
+            <Show when={!hasBlueskyTarget()}>
             <HoldHoverTip label={t('note.cw_tip')} sublabel={t('note.cw_tip_sub')} placement="top">
               <button
                 type="button"
@@ -2493,6 +2497,7 @@ export function NoteView() {
                 <span>CW</span>
               </button>
             </HoldHoverTip>
+            </Show>
 
             {/* (from Mizuna) トグル */}
             <HoldHoverTip label={t('note.mizuna_tip')} sublabel={t('note.mizuna_tip_sub')} placement="top">
@@ -2531,7 +2536,7 @@ export function NoteView() {
                     );
                     return;
                   }
-                  if (isBlueskyAccount(currentUser())) {
+                  if (hasBlueskyTarget()) {
                     fileInputRef?.click();
                     return;
                   }
@@ -2548,7 +2553,7 @@ export function NoteView() {
             </HoldHoverTip>
 
             {/* カスタム絵文字選択ボタン */}
-            <Show when={!isAllBlueskyTargets()}>
+            <Show when={!hasBlueskyTarget()}>
             <HoldHoverTip
               label={
                 settings().is_enable_custom_emoji
@@ -2576,7 +2581,7 @@ export function NoteView() {
             </Show>
 
             {/* アンケートトグル */}
-            <Show when={!isAllBlueskyTargets()}>
+            <Show when={!hasBlueskyTarget()}>
             <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
               <button
                 type="button"
@@ -2730,20 +2735,25 @@ export function NoteView() {
 
             <Show when={accounts().length > 1 && !replyTargetNote()}>
               <div class="mizuna-picker-multi-bar">
-                <span class="mizuna-picker-multi-status">
-                  {multiAccountIds().length > 0
-                    ? t('note.multi_selected_count', { count: multiAccountIds().length })
-                    : t('note.multi_hint')}
-                </span>
-                <div class="mizuna-picker-multi-actions">
-                  <button
-                    type="button"
-                    class="mizuna-picker-multi-btn"
-                    onClick={selectAllMultiAccounts}
-                  >
-                    {t('note.multi_select_all')}
-                  </button>
-                  <Show when={multiAccountIds().length > 0}>
+                <button
+                  type="button"
+                  id="multi_select_mode_toggle"
+                  class={`mizuna-picker-multi-btn ${isMultiSelectMode() ? 'is-active' : ''}`}
+                  aria-pressed={isMultiSelectMode() ? 'true' : 'false'}
+                  onClick={toggleMultiSelectMode}
+                >
+                  <i>group_add</i>
+                  <span>{t('note.multi_toggle')}</span>
+                </button>
+                <Show when={isMultiSelectMode()}>
+                  <div class="mizuna-picker-multi-actions">
+                    <button
+                      type="button"
+                      class="mizuna-picker-multi-btn"
+                      onClick={selectAllMultiAccounts}
+                    >
+                      {t('note.multi_select_all')}
+                    </button>
                     <button
                       type="button"
                       class="mizuna-picker-multi-btn"
@@ -2751,8 +2761,8 @@ export function NoteView() {
                     >
                       {t('note.multi_clear')}
                     </button>
-                  </Show>
-                </div>
+                  </div>
+                </Show>
               </div>
             </Show>
 
@@ -2809,7 +2819,7 @@ export function NoteView() {
                       </button>
 
                       <Show
-                        when={accounts().length > 1 && !replyTargetNote()}
+                        when={accounts().length > 1 && !replyTargetNote() && isMultiSelectMode()}
                         fallback={
                           <Show when={isCurrent()}>
                             <span class="mizuna-picker-active-badge">
@@ -2830,13 +2840,7 @@ export function NoteView() {
                           }}
                         >
                           <i>
-                            {multiAccountIds().length > 0
-                              ? isMultiChecked()
-                                ? 'check_box'
-                                : 'check_box_outline_blank'
-                              : isCurrent()
-                              ? 'check_circle'
-                              : 'check_box_outline_blank'}
+                            {isMultiChecked() ? 'check_box' : 'check_box_outline_blank'}
                           </i>
                         </button>
                       </Show>
@@ -2846,15 +2850,15 @@ export function NoteView() {
               </For>
             </div>
 
-            <Show when={multiAccountIds().length > 0}>
+            <Show when={isMultiSelectMode() && multiAccountIds().length > 0}>
               <div class="mizuna-picker-footer">
                 <button
                   type="button"
                   class="mizuna-btn-primary mizuna-picker-confirm-btn"
                   onClick={confirmMultiAccounts}
                 >
-                  <i>send</i>
-                  <span>{t('note.multi_confirm', { count: multiAccountIds().length })}</span>
+                  <i>check</i>
+                  <span>{t('note.multi_confirm')}</span>
                 </button>
               </div>
             </Show>

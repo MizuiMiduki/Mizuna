@@ -531,6 +531,69 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
 
       fetchSpy.mockRestore();
     });
+
+    it('hides Misskey-only features (CW, Poll, Custom Emoji, Visibility, MFM) when Bluesky is included in multi-post', async () => {
+      await db.account.add({
+        id: 1,
+        platform: 'misskey',
+        token: 'misskey_tok',
+        name: 'Misskeyテスト',
+        username: 'mkuser',
+        address: 'misskey.io',
+        avatarurl: '',
+        add_mizuna_versinon: '5.0.0',
+      });
+      await db.account.add({
+        id: 2,
+        platform: 'bluesky',
+        token: 'bsky_jwt',
+        refreshToken: 'bsky_ref',
+        did: 'did:plc:bsky1',
+        name: 'Blueskyテスト',
+        username: 'bskytest.bsky.social',
+        address: 'bsky.social',
+        avatarurl: '',
+        add_mizuna_versinon: '5.0.0',
+      });
+
+      render(() => (
+        <AppProvider>
+          <NoteView />
+        </AppProvider>
+      ));
+
+      await vi.waitFor(() => {
+        expect(screen.getByText('Misskeyテスト')).toBeInTheDocument();
+      });
+      flush();
+
+      // Initially Misskey-only: CW, Poll, Custom Emoji, Visibility, MFM are visible
+      expect(document.getElementById('cw')).toBeInTheDocument();
+      expect(document.getElementById('poll_toggle_button')).toBeInTheDocument();
+      expect(document.getElementById('select_custom_emoji_button')).toBeInTheDocument();
+      expect(document.getElementById('visibility_public')).toBeInTheDocument();
+      expect(document.querySelector('.mizuna-composer-subbar')).toBeInTheDocument();
+
+      // Open account picker, click 同時送信, select all, confirm
+      fireEvent.click(document.querySelector('.mizuna-author-chip')!);
+      flush();
+      fireEvent.click(document.getElementById('multi_select_mode_toggle')!);
+      flush();
+      fireEvent.click(await screen.findByRole('button', { name: /すべて選択|Select all/i }));
+      flush();
+      fireEvent.click(await screen.findByRole('button', { name: /(確定|Confirm)/i }));
+      flush();
+
+      // Now Bluesky is included -> Misskey-only features are hidden, 300-char limit & image button remain
+      expect(document.getElementById('max_charCount')?.textContent).toBe('300');
+      expect(document.getElementById('cw')).toBeNull();
+      expect(document.getElementById('poll_toggle_button')).toBeNull();
+      expect(document.getElementById('select_custom_emoji_button')).toBeNull();
+      expect(document.getElementById('visibility_public')).toBeNull();
+      expect(document.querySelector('.mizuna-composer-subbar')).toBeNull();
+      expect(document.getElementById('select_picture_button')).toBeInTheDocument();
+      expect(document.getElementById('note_end_mizuna_checkbox')).toBeInTheDocument();
+    });
   });
 
   describe('HistoryView: Bluesky Feed', () => {

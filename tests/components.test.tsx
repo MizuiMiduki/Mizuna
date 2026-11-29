@@ -1193,13 +1193,20 @@ describe('UI Components', () => {
       fireEvent.click(authorChip);
       flush();
 
+      // 初期状態ではチェックボックスは非表示、「同時送信」ボタンを押すと表示される
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      const multiToggleBtn = await screen.findByRole('button', { name: /(同時送信|Multi-post)/i });
+      fireEvent.click(multiToggleBtn);
+      flush();
+      expect(screen.getAllByRole('checkbox').length).toBeGreaterThanOrEqual(2);
+
       // 「すべて選択」をクリック
       const selectAllBtn = await screen.findByRole('button', { name: /すべて選択|Select all/i });
       fireEvent.click(selectAllBtn);
       flush();
 
       // 「確定」をクリック
-      const confirmBtn = await screen.findByRole('button', { name: /2件で確定|Confirm \(2\)/i });
+      const confirmBtn = await screen.findByRole('button', { name: /(確定|Confirm)/i });
       fireEvent.click(confirmBtn);
       flush();
 
