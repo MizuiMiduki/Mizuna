@@ -5,7 +5,6 @@
 # 公式サーバー
 
 - [安定版(推奨)](https://mizuna.blossomsarchive.com/)
-- [開発版(Canary)](https://mizuna-canary.blossomsarchive.com/)
 
 # リリースノート
 
