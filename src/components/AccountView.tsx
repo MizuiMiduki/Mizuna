@@ -3,7 +3,7 @@ import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { escapeHtml } from '../utils/mfm';
 import { hasDrivePermission, hasHistoryPermission, getMissingPermissions } from '../utils/version';
-import type { AccountRecord } from '../db/database';
+import { isBlueskyAccount, type AccountRecord } from '../db/database';
 import { EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
 
 export function AccountView() {
@@ -342,6 +342,13 @@ export function AccountView() {
                 <div class="mizuna-acc-body">
                   <div class="mizuna-acc-toprow">
                     <span class="mizuna-acc-name">{account.name}</span>
+                    <span
+                      class={`mizuna-platform-badge ${
+                        isBlueskyAccount(account) ? 'is-bluesky' : 'is-misskey'
+                      }`}
+                    >
+                      {isBlueskyAccount(account) ? 'Bluesky' : 'Misskey'}
+                    </span>
                     <Show when={isActive()}>
                       <span class="mizuna-active-pill">ACTIVE</span>
                     </Show>
@@ -365,7 +372,7 @@ export function AccountView() {
 
                 <Show when={!isReorderMode()}>
                   <div class="mizuna-acc-meta">
-                    <Show when={!hasDrivePermission(account.add_mizuna_versinon)}>
+                    <Show when={!isBlueskyAccount(account) && !hasDrivePermission(account.add_mizuna_versinon)}>
                       <button
                         type="button"
                         class="mizuna-perm-warning-badge drive"
@@ -379,7 +386,7 @@ export function AccountView() {
                         <span>画像非対応</span>
                       </button>
                     </Show>
-                    <Show when={!hasHistoryPermission(account.add_mizuna_versinon)}>
+                    <Show when={!isBlueskyAccount(account) && !hasHistoryPermission(account.add_mizuna_versinon)}>
                       <button
                         type="button"
                         class="mizuna-perm-warning-badge history"

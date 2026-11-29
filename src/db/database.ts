@@ -2,18 +2,31 @@ import Dexie, { type Table } from 'dexie';
 import { detectBrowserLanguage } from '../i18n';
 import type { ImageEditState } from '../utils/imageEditor';
 
+export type AccountPlatform = 'misskey' | 'bluesky';
+
 /**
  * アカウント情報レコード
  * ※過去バージョンとの互換性のため `add_mizuna_versinon` のスペルを維持しています
  */
 export interface AccountRecord {
   id?: number;
+  platform?: AccountPlatform;
   token: string;
+  refreshToken?: string;
+  did?: string;
   name: string;
   username: string;
   address: string;
   avatarurl: string;
   add_mizuna_versinon: string;
+}
+
+export function getAccountPlatform(account?: Pick<AccountRecord, 'platform'> | null): AccountPlatform {
+  return account?.platform === 'bluesky' ? 'bluesky' : 'misskey';
+}
+
+export function isBlueskyAccount(account?: Pick<AccountRecord, 'platform'> | null): boolean {
+  return getAccountPlatform(account) === 'bluesky';
 }
 
 export type AutoWatermarkPosition = 'none' | 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';

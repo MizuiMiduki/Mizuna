@@ -8,9 +8,14 @@ import { animateViewEnter } from '../utils/animation';
 const SUGGESTED_SERVERS = ['misskey.io', 'misskey.systems'];
 
 export function AddAccountView() {
-  const { accounts, setCurrentView, importAccountsFromFile, showToast } = useApp();
+  const { accounts, setCurrentView, addBlueskyAccount, importAccountsFromFile, showToast } = useApp();
+  const [selectedPlatform, setSelectedPlatform] = createSignal<'misskey' | 'bluesky'>('misskey');
   const [serverAddress, setServerAddress] = createSignal('');
   const [isCheckingServer, setIsCheckingServer] = createSignal(false);
+  const [bskyIdentifier, setBskyIdentifier] = createSignal('');
+  const [bskyPassword, setBskyPassword] = createSignal('');
+  const [bskyServiceHost, setBskyServiceHost] = createSignal('bsky.social');
+  const [isLoggingInBsky, setIsLoggingInBsky] = createSignal(false);
   const [selectedJsonFile, setSelectedJsonFile] = createSignal<File | null>(null);
 
   let containerRef: HTMLDivElement | undefined;
@@ -68,6 +73,21 @@ export function AddAccountView() {
     }
   };
 
+  const handleBlueskySubmit = async (e?: Event) => {
+    e?.preventDefault();
+    if (isLoggingInBsky()) return;
+    if (!bskyIdentifier().trim() || !bskyPassword().trim()) {
+      showToast('ハンドルとアプリパスワードを入力してください', 'warning');
+      return;
+    }
+    setIsLoggingInBsky(true);
+    try {
+      await addBlueskyAccount(bskyIdentifier(), bskyPassword(), bskyServiceHost());
+    } finally {
+      setIsLoggingInBsky(false);
+    }
+  };
+
   const handleImportSubmit = async (e?: Event) => {
     e?.preventDefault();
     const file = selectedJsonFile();
@@ -100,18 +120,44 @@ export function AddAccountView() {
         </div>
       </Show>
 
-      {/* カード1: サーバーアドレスからMiAuth連携 */}
+      {/* カード1: Misskey / Bluesky アカウント連携 */}
       <section class="mizuna-glass-card">
         <div class="mizuna-card-head">
           <div class="mizuna-card-icon-badge">
-            <i>dns</i>
+            <i>{selectedPlatform() === 'bluesky' ? 'cloud' : 'dns'}</i>
           </div>
           <div>
-            <h3 class="mizuna-card-title">サーバーアドレスから追加</h3>
+            <h3 class="mizuna-card-title">アカウントを連携して追加</h3>
           </div>
         </div>
 
-        <form onSubmit={handleAddServerSubmit} class="mizuna-add-form">
+        <div class="mizuna-platform-tabs" role="tablist">
+          <button
+            type="button"
+            id="platform_tab_misskey"
+            role="tab"
+            aria-selected={selectedPlatform() === 'misskey' ? 'true' : 'false'}
+            class={`mizuna-platform-tab ${selectedPlatform() === 'misskey' ? 'is-active' : ''}`}
+            onClick={() => setSelectedPlatform('misskey')}
+          >
+            <i>dns</i>
+            <span>Misskey</span>
+          </button>
+          <button
+            type="button"
+            id="platform_tab_bluesky"
+            role="tab"
+            aria-selected={selectedPlatform() === 'bluesky' ? 'true' : 'false'}
+            class={`mizuna-platform-tab ${selectedPlatform() === 'bluesky' ? 'is-active' : ''}`}
+            onClick={() => setSelectedPlatform('bluesky')}
+          >
+            <i>cloud</i>
+            <span>Bluesky</span>
+          </button>
+        </div>
+
+        <Show when={selectedPlatform() === 'misskey'}>
+          <form onSubmit={handleAddServerSubmit} class="mizuna-add-form">
           <div class="mizuna-input-group">
             <span class="mizuna-input-prefix">https://</span>
             <input
@@ -164,6 +210,80 @@ export function AddAccountView() {
             </For>
           </div>
         </form>
+        </Show>
+
+        <Show when={selectedPlatform() === 'bluesky'}>
+          <form onSubmit={handleBlueskySubmit} class="mizuna-add-form mizuna-bsky-form">
+            <div class="mizuna-bsky-field">
+              <label for="bsky_identifier_input" class="mizuna-bsky-label">
+                ハンドルまたはメールアドレス
+              </label>
+              <input
+                id="bsky_identifier_input"
+                type="text"
+                autocomplete="username"
+                class="mizuna-modern-input"
+                placeholder="user.bsky.social"
+                value={bskyIdentifier()}
+                onInput={(e) => setBskyIdentifier(e.currentTarget.value)}
+              />
+            </div>
+
+            <div class="mizuna-bsky-field">
+              <label for="bsky_password_input" class="mizuna-bsky-label">
+                アプリパスワード
+              </label>
+              <input
+                id="bsky_password_input"
+                type="password"
+                autocomplete="current-password"
+                class="mizuna-modern-input"
+                placeholder="xxxx-xxxx-xxxx-xxxx"
+                value={bskyPassword()}
+                onInput={(e) => setBskyPassword(e.currentTarget.value)}
+              />
+            </div>
+
+            <div class="mizuna-bsky-field">
+              <label for="bsky_service_input" class="mizuna-bsky-label">
+                サーバー (PDS)
+              </label>
+              <input
+                id="bsky_service_input"
+                type="text"
+                autocomplete="off"
+                class="mizuna-modern-input"
+                placeholder="bsky.social"
+                value={bskyServiceHost()}
+                onInput={(e) => setBskyServiceHost(e.currentTarget.value)}
+              />
+            </div>
+
+            <p class="mizuna-bsky-hint">
+              ※ 安全のためメインパスワードではなく、Bluesky の「設定 → プライバシーとセキュリティ → アプリパスワード」から発行したパスワードをご利用ください。
+            </p>
+
+            <button
+              id="add_bluesky_account_button"
+              type="submit"
+              class="mizuna-btn mizuna-btn-primary"
+              disabled={isLoggingInBsky()}
+            >
+              <Show
+                when={!isLoggingInBsky()}
+                fallback={
+                  <>
+                    <div class="mizuna-spinner small" />
+                    <span>ログイン中...</span>
+                  </>
+                }
+              >
+                <span>Bluesky でログイン</span>
+                <i>arrow_forward</i>
+              </Show>
+            </button>
+          </form>
+        </Show>
       </section>
 
       {/* カード2: JSONバックアップからインポート */}

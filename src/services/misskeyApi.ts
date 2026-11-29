@@ -107,6 +107,11 @@ export interface MisskeyNote {
   reactions?: Record<string, number>;
   reactionEmojis?: Record<string, string>;
   emojis?: MisskeyCustomEmoji[] | Record<string, string>;
+  /** Bluesky AT Protocol metadata (when note originates from Bluesky) */
+  bskyUri?: string;
+  bskyCid?: string;
+  bskyRootUri?: string;
+  bskyRootCid?: string;
 }
 
 // ユーザーIDのインメモリキャッシュ (token -> userId)

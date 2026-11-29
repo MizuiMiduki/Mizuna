@@ -8990,6 +8990,90 @@ body.dark .mizuna-mfm-toolbar-divider {
   color: var(--error);
 }
 
+/* Bluesky プラットフォームバッジ・ログインフォーム */
+.mizuna-platform-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.mizuna-platform-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-platform-tab.is-active {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  color: var(--primary, #2b8cbe);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-platform-tab i {
+  font-size: 17px;
+}
+
+.mizuna-bsky-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mizuna-bsky-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mizuna-bsky-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-bsky-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-platform-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.mizuna-platform-badge.is-bluesky {
+  background: color-mix(in srgb, #1185fe 16%, transparent);
+  color: #1185fe;
+}
+
+.mizuna-platform-badge.is-misskey {
+  background: color-mix(in srgb, #86b300 18%, transparent);
+  color: #6b9100;
+}
+
+.mizuna-picker-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 
 
 
