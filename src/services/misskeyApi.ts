@@ -56,6 +56,7 @@ export interface MisskeyPollParam {
   choices: string[];
   multiple?: boolean;
   expiredAfter?: number | null;
+  expiresAt?: number | null;
 }
 
 export interface NoteParam {
@@ -788,7 +789,9 @@ export async function createMisskeyNote(
         ? {
             multiple: Boolean(extra.poll.multiple),
             expiresAt:
-              typeof extra.poll.expiredAfter === 'number'
+              typeof extra.poll.expiresAt === 'number'
+                ? new Date(extra.poll.expiresAt).toISOString()
+                : typeof extra.poll.expiredAfter === 'number'
                 ? new Date(Date.now() + extra.poll.expiredAfter).toISOString()
                 : null,
             choices: extra.poll.choices.map((choiceText) => ({

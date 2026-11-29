@@ -24,6 +24,8 @@ import {
   type SettingRecord,
   type DraftRecord,
   type DraftAttachedImage,
+  type PollDurationUnit,
+  type PollExpirationMode,
 } from '../db/database';
 import {
   checkMiAuthSession,
@@ -151,6 +153,14 @@ interface AppContextValue {
   setPollMultiple: Setter<boolean>;
   pollExpiredAfter: Accessor<number | null>;
   setPollExpiredAfter: Setter<number | null>;
+  pollExpirationMode: Accessor<PollExpirationMode>;
+  setPollExpirationMode: Setter<PollExpirationMode>;
+  pollCustomValue: Accessor<number>;
+  setPollCustomValue: Setter<number>;
+  pollCustomUnit: Accessor<PollDurationUnit>;
+  setPollCustomUnit: Setter<PollDurationUnit>;
+  pollExpiresAtLocal: Accessor<string>;
+  setPollExpiresAtLocal: Setter<string>;
   resetPollState: () => void;
   visibility: Accessor<VisibilityType>;
   setVisibility: Setter<VisibilityType>;
@@ -272,12 +282,20 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [pollChoices, setPollChoices] = createSignal<string[]>(['', '']);
   const [pollMultiple, setPollMultiple] = createSignal(false);
   const [pollExpiredAfter, setPollExpiredAfter] = createSignal<number | null>(86400000);
+  const [pollExpirationMode, setPollExpirationMode] = createSignal<PollExpirationMode>('preset');
+  const [pollCustomValue, setPollCustomValue] = createSignal<number>(2);
+  const [pollCustomUnit, setPollCustomUnit] = createSignal<PollDurationUnit>('hours');
+  const [pollExpiresAtLocal, setPollExpiresAtLocal] = createSignal<string>('');
 
   const resetPollState = () => {
     setPollEnabled(false);
     setPollChoices(['', '']);
     setPollMultiple(false);
     setPollExpiredAfter(86400000);
+    setPollExpirationMode('preset');
+    setPollCustomValue(2);
+    setPollCustomUnit('hours');
+    setPollExpiresAtLocal('');
   };
   const [visibility, setVisibility] = createSignal<VisibilityType>('public');
   const [localOnly, setLocalOnly] = createSignal(false);
@@ -1524,6 +1542,10 @@ export function AppProvider(props: { children: JSX.Element }) {
               choices: [...pollChoices()],
               multiple: pollMultiple(),
               expiredAfter: pollExpiredAfter(),
+              expirationMode: pollExpirationMode(),
+              customValue: pollCustomValue(),
+              customUnit: pollCustomUnit(),
+              expiresAtLocal: pollExpiresAtLocal(),
             }
           : undefined,
       });
@@ -1569,6 +1591,14 @@ export function AppProvider(props: { children: JSX.Element }) {
             ? draft.poll.expiredAfter
             : 86400000
         );
+        setPollExpirationMode(draft.poll.expirationMode || 'preset');
+        setPollCustomValue(
+          typeof draft.poll.customValue === 'number' && draft.poll.customValue > 0
+            ? draft.poll.customValue
+            : 2
+        );
+        setPollCustomUnit(draft.poll.customUnit || 'hours');
+        setPollExpiresAtLocal(draft.poll.expiresAtLocal || '');
       } else {
         resetPollState();
       }
@@ -2138,6 +2168,14 @@ export function AppProvider(props: { children: JSX.Element }) {
     setPollMultiple,
     pollExpiredAfter,
     setPollExpiredAfter,
+    pollExpirationMode,
+    setPollExpirationMode,
+    pollCustomValue,
+    setPollCustomValue,
+    pollCustomUnit,
+    setPollCustomUnit,
+    pollExpiresAtLocal,
+    setPollExpiresAtLocal,
     resetPollState,
     visibility,
     setVisibility,

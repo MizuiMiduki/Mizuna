@@ -228,6 +228,116 @@ describe('Poll Feature (v4.4.0)', () => {
 
       fetchSpy.mockRestore();
     });
+
+    it('supports custom duration and specific datetime expiration modes', async () => {
+      const submittedBodies: any[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init: any) => {
+        if (String(url).includes('/api/notes/create')) {
+          const body = JSON.parse(String(init?.body || '{}'));
+          submittedBodies.push(body);
+          return {
+            ok: true,
+            json: async () => ({
+              createdNote: {
+                id: `created_poll_${submittedBodies.length}`,
+                createdAt: new Date().toISOString(),
+                text: body.text ?? null,
+                cw: null,
+                userId: 'u1',
+                user: { id: 'u1', username: 'poll_user' },
+                visibility: 'public',
+              },
+            }),
+          } as any;
+        }
+        return { ok: false } as any;
+      });
+
+      render(() => (
+        <AppProvider>
+          <NoteView />
+        </AppProvider>
+      ));
+
+      await vi.waitFor(() => {
+        expect(screen.getByText('テストユーザー')).toBeInTheDocument();
+      });
+      flush();
+
+      // 1) Custom duration: 45 minutes
+      fireEvent.click(document.getElementById('poll_toggle_button')!);
+      flush();
+
+      let choiceInputs = document.querySelectorAll('.mizuna-poll-choice-input') as NodeListOf<HTMLInputElement>;
+      choiceInputs[0].value = 'A';
+      fireEvent.input(choiceInputs[0]);
+      choiceInputs[1].value = 'B';
+      fireEvent.input(choiceInputs[1]);
+
+      const modeSelect = document.getElementById('poll_expiration_mode_select') as HTMLSelectElement;
+      modeSelect.value = 'custom_duration';
+      fireEvent.change(modeSelect);
+      flush();
+
+      const customValInput = document.getElementById('poll_custom_value_input') as HTMLInputElement;
+      customValInput.value = '45';
+      fireEvent.input(customValInput);
+
+      const customUnitSelect = document.getElementById('poll_custom_unit_select') as HTMLSelectElement;
+      customUnitSelect.value = 'minutes';
+      fireEvent.change(customUnitSelect);
+      flush();
+
+      fireEvent.click(document.querySelector('.note_submit')!);
+      await vi.waitFor(() => {
+        expect(submittedBodies.length).toBe(1);
+        expect(document.querySelector('.mizuna-poll-editor')).toBeNull();
+      });
+      flush();
+      expect(submittedBodies[0].poll).toEqual({
+        choices: ['A', 'B'],
+        multiple: false,
+        expiredAfter: 45 * 60_000,
+      });
+
+      // 2) Specific datetime mode
+      fireEvent.click(document.getElementById('poll_toggle_button')!);
+      flush();
+
+      choiceInputs = document.querySelectorAll('.mizuna-poll-choice-input') as NodeListOf<HTMLInputElement>;
+      choiceInputs[0].value = 'X';
+      fireEvent.input(choiceInputs[0]);
+      choiceInputs[1].value = 'Y';
+      fireEvent.input(choiceInputs[1]);
+
+      const modeSelect2 = document.getElementById('poll_expiration_mode_select') as HTMLSelectElement;
+      modeSelect2.value = 'datetime';
+      fireEvent.change(modeSelect2);
+      flush();
+
+      const futureDate = new Date(Date.now() + 7200_000);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const localVal = `${futureDate.getFullYear()}-${pad(futureDate.getMonth() + 1)}-${pad(
+        futureDate.getDate()
+      )}T${pad(futureDate.getHours())}:${pad(futureDate.getMinutes())}`;
+
+      const dtInput = document.getElementById('poll_expires_datetime_input') as HTMLInputElement;
+      dtInput.value = localVal;
+      fireEvent.input(dtInput);
+      flush();
+
+      fireEvent.click(document.querySelector('.note_submit')!);
+      await vi.waitFor(() => {
+        expect(submittedBodies.length).toBe(2);
+      });
+      expect(submittedBodies[1].poll).toEqual({
+        choices: ['X', 'Y'],
+        multiple: false,
+        expiresAt: new Date(localVal).getTime(),
+      });
+
+      fetchSpy.mockRestore();
+    });
   });
 
   describe('HistoryView: Poll Display & Voting', () => {

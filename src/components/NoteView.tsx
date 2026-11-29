@@ -78,6 +78,14 @@ export function NoteView() {
     setPollMultiple,
     pollExpiredAfter,
     setPollExpiredAfter,
+    pollExpirationMode,
+    setPollExpirationMode,
+    pollCustomValue,
+    setPollCustomValue,
+    pollCustomUnit,
+    setPollCustomUnit,
+    pollExpiresAtLocal,
+    setPollExpiresAtLocal,
     visibility,
     setVisibility,
     localOnly,
@@ -1051,11 +1059,40 @@ export function NoteView() {
         showToast(t('note.poll_min_choices_desc'), 'warning', t('note.poll_min_choices'));
         return;
       }
-      pollParam = {
-        choices: validChoices.slice(0, 10),
-        multiple: pollMultiple(),
-        expiredAfter: pollExpiredAfter(),
-      };
+
+      const mode = pollExpirationMode();
+      if (mode === 'custom_duration') {
+        const val = Number(pollCustomValue());
+        if (!Number.isFinite(val) || val < 1) {
+          showToast(t('note.poll_invalid_duration_desc'), 'warning', t('note.poll_invalid_expiration'));
+          return;
+        }
+        const unit = pollCustomUnit();
+        const unitMs = unit === 'minutes' ? 60_000 : unit === 'hours' ? 3_600_000 : 86_400_000;
+        pollParam = {
+          choices: validChoices.slice(0, 10),
+          multiple: pollMultiple(),
+          expiredAfter: Math.round(val * unitMs),
+        };
+      } else if (mode === 'datetime') {
+        const localStr = pollExpiresAtLocal();
+        const ts = localStr ? new Date(localStr).getTime() : NaN;
+        if (!Number.isFinite(ts) || ts <= Date.now()) {
+          showToast(t('note.poll_invalid_datetime_desc'), 'warning', t('note.poll_invalid_expiration'));
+          return;
+        }
+        pollParam = {
+          choices: validChoices.slice(0, 10),
+          multiple: pollMultiple(),
+          expiresAt: ts,
+        };
+      } else {
+        pollParam = {
+          choices: validChoices.slice(0, 10),
+          multiple: pollMultiple(),
+          expiredAfter: pollExpiredAfter(),
+        };
+      }
     }
 
     if (noteLength() > maxCharCount()) {
@@ -2115,8 +2152,34 @@ export function NoteView() {
                 <label class="mizuna-poll-expires-label">
                   <span>{t('note.poll_expires')}</span>
                   <select
+                    id="poll_expiration_mode_select"
+                    class="mizuna-poll-expires-select"
+                    value={pollExpirationMode()}
+                    onChange={(e) => {
+                      const nextMode = e.currentTarget.value as 'preset' | 'custom_duration' | 'datetime';
+                      setPollExpirationMode(nextMode);
+                      if (nextMode === 'datetime' && !pollExpiresAtLocal()) {
+                        const d = new Date(Date.now() + 86_400_000);
+                        const pad = (n: number) => String(n).padStart(2, '0');
+                        setPollExpiresAtLocal(
+                          `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+                            d.getHours()
+                          )}:${pad(d.getMinutes())}`
+                        );
+                      }
+                    }}
+                  >
+                    <option value="preset">{t('note.poll_exp_mode_preset')}</option>
+                    <option value="custom_duration">{t('note.poll_exp_mode_custom')}</option>
+                    <option value="datetime">{t('note.poll_exp_mode_datetime')}</option>
+                  </select>
+                </label>
+
+                <Show when={pollExpirationMode() === 'preset'}>
+                  <select
                     id="poll_expires_select"
                     class="mizuna-poll-expires-select"
+                    aria-label={t('note.poll_expires')}
                     value={pollExpiredAfter() === null ? 'unlimited' : String(pollExpiredAfter())}
                     onChange={(e) => {
                       const val = e.currentTarget.value;
@@ -2134,7 +2197,46 @@ export function NoteView() {
                     <option value="604800000">{t('note.poll_exp_7d')}</option>
                     <option value="unlimited">{t('note.poll_exp_unlimited')}</option>
                   </select>
-                </label>
+                </Show>
+
+                <Show when={pollExpirationMode() === 'custom_duration'}>
+                  <div class="mizuna-poll-custom-duration">
+                    <input
+                      type="number"
+                      id="poll_custom_value_input"
+                      class="mizuna-poll-custom-value-input"
+                      min={1}
+                      max={999}
+                      value={pollCustomValue()}
+                      onInput={(e) => {
+                        const num = Number(e.currentTarget.value);
+                        setPollCustomValue(Number.isFinite(num) ? num : 1);
+                      }}
+                    />
+                    <select
+                      id="poll_custom_unit_select"
+                      class="mizuna-poll-expires-select"
+                      value={pollCustomUnit()}
+                      onChange={(e) =>
+                        setPollCustomUnit(e.currentTarget.value as 'minutes' | 'hours' | 'days')
+                      }
+                    >
+                      <option value="minutes">{t('note.poll_unit_minutes')}</option>
+                      <option value="hours">{t('note.poll_unit_hours')}</option>
+                      <option value="days">{t('note.poll_unit_days')}</option>
+                    </select>
+                  </div>
+                </Show>
+
+                <Show when={pollExpirationMode() === 'datetime'}>
+                  <input
+                    type="datetime-local"
+                    id="poll_expires_datetime_input"
+                    class="mizuna-poll-datetime-input"
+                    value={pollExpiresAtLocal()}
+                    onInput={(e) => setPollExpiresAtLocal(e.currentTarget.value)}
+                  />
+                </Show>
               </div>
             </div>
           </div>

@@ -1317,13 +1317,26 @@ body {
   cursor: pointer;
 }
 
-.mizuna-poll-expires-select {
+.mizuna-poll-expires-select,
+.mizuna-poll-custom-value-input,
+.mizuna-poll-datetime-input {
   padding: 4px 8px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
   background: var(--surface, #ffffff);
   color: var(--on-surface);
   font-size: 0.8rem;
+}
+
+.mizuna-poll-custom-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mizuna-poll-custom-value-input {
+  width: 64px;
+  text-align: right;
 }
 
 /* 投稿履歴のアンケート表示 */

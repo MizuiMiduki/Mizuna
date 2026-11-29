@@ -37,10 +37,17 @@ export interface DraftAttachedImage {
 /**
  * 下書きレコード
  */
+export type PollExpirationMode = 'preset' | 'custom_duration' | 'datetime';
+export type PollDurationUnit = 'minutes' | 'hours' | 'days';
+
 export interface DraftPollData {
   choices: string[];
   multiple: boolean;
   expiredAfter: number | null;
+  expirationMode?: PollExpirationMode;
+  customValue?: number;
+  customUnit?: PollDurationUnit;
+  expiresAtLocal?: string;
 }
 
 export interface DraftRecord {
