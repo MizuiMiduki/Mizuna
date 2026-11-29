@@ -1,4 +1,5 @@
 import { db, type AccountRecord } from '../db/database';
+import { createDpopProof, refreshBlueskyOAuthToken } from './blueskyOAuth';
 import type { MisskeyFile, MisskeyNote } from './misskeyApi';
 
 export interface BlueskySessionResult {
@@ -286,10 +287,68 @@ async function fetchBlueskyWithAuth(
   init: RequestInit = {}
 ): Promise<Response> {
   const serviceUrl = buildBlueskyServiceUrl(account.address);
+  const fullUrl = `${serviceUrl}${xrpcPath}`;
+  const isOAuth =
+    account.authMethod === 'oauth' && account.dpopPublicJwk && account.dpopPrivateJwk;
+
+  if (isOAuth) {
+    const makeOAuthRequest = async (accessToken: string, nonce?: string) => {
+      const headers = new Headers(init.headers || {});
+      const dpop = await createDpopProof({
+        htm: init.method || 'GET',
+        htu: fullUrl,
+        publicJwk: account.dpopPublicJwk!,
+        privateJwk: account.dpopPrivateJwk!,
+        nonce,
+        accessToken,
+      });
+      headers.set('Authorization', `DPoP ${accessToken}`);
+      headers.set('DPoP', dpop);
+      return fetch(fullUrl, {
+        ...init,
+        headers,
+      });
+    };
+
+    let res = await makeOAuthRequest(account.token, account.dpopNonce);
+    const nextNonce = res.headers?.get?.('DPoP-Nonce') || undefined;
+    if (nextNonce) {
+      account.dpopNonce = nextNonce;
+      if (typeof account.id === 'number') {
+        await db.account.update(account.id, { dpopNonce: nextNonce });
+      }
+    }
+
+    if ((res.status === 400 || res.status === 401) && nextNonce) {
+      let isNonceError = false;
+      try {
+        const errBody = await res.clone().json();
+        if (errBody?.error === 'use_dpop_nonce') {
+          isNonceError = true;
+        }
+      } catch {
+        // Ignore parse error
+      }
+      if (isNonceError) {
+        res = await makeOAuthRequest(account.token, nextNonce);
+      }
+    }
+
+    if (res.status === 401 && account.refreshToken) {
+      try {
+        const refreshed = await refreshBlueskyOAuthToken(account);
+        res = await makeOAuthRequest(refreshed.token, refreshed.dpopNonce);
+      } catch {
+        // Return original 401 response if refresh fails
+      }
+    }
+    return res;
+  }
+
   const makeRequest = (bearer: string) => {
     const headers = new Headers(init.headers || {});
     headers.set('Authorization', `Bearer ${bearer}`);
-    return fetch(`${serviceUrl}${xrpcPath}`, {
+    return fetch(fullUrl, {
       ...init,
       headers,
     });

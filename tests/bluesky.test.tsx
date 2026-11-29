@@ -16,6 +16,12 @@ import {
   detectBlueskyFacets,
   fetchBlueskyUserFeed,
 } from '../src/services/blueskyApi';
+import {
+  completeBlueskyOAuthCallback,
+  createDpopProof,
+  generateDpopKeyPair,
+  startBlueskyOAuthLogin,
+} from '../src/services/blueskyOAuth';
 
 describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
   beforeEach(async () => {
@@ -293,6 +299,9 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
       fireEvent.click(document.getElementById('platform_tab_bluesky')!);
       flush();
 
+      fireEvent.click(document.getElementById('bsky_auth_mode_app_password')!);
+      flush();
+
       const idInput = document.getElementById('bsky_identifier_input') as HTMLInputElement;
       const pwInput = document.getElementById('bsky_password_input') as HTMLInputElement;
       idInput.value = 'added.bsky.social';
@@ -310,6 +319,133 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
         expect(all[0].username).toBe('added.bsky.social');
         expect(all[0].did).toBe('did:plc:added');
       });
+
+      fetchSpy.mockRestore();
+    });
+
+    it('supports AT Protocol OAuth PKCE + DPoP + PAR flow and callback', async () => {
+      const { publicJwk, privateJwk } = await generateDpopKeyPair();
+      const dpopJwt = await createDpopProof({
+        htm: 'POST',
+        htu: 'https://bsky.social/oauth/par',
+        publicJwk,
+        privateJwk,
+        accessToken: 'tok_123',
+      });
+      expect(dpopJwt.split('.')).toHaveLength(3);
+
+      let capturedState = '';
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init: any) => {
+        const u = String(url);
+        if (u.includes('oauth-protected-resource')) {
+          return {
+            ok: true,
+            json: async () => ({ authorization_servers: ['https://bsky.social'] }),
+          } as any;
+        }
+        if (u.includes('oauth-authorization-server')) {
+          return {
+            ok: true,
+            json: async () => ({
+              issuer: 'https://bsky.social',
+              authorization_endpoint: 'https://bsky.social/oauth/authorize',
+              token_endpoint: 'https://bsky.social/oauth/token',
+              pushed_authorization_request_endpoint: 'https://bsky.social/oauth/par',
+            }),
+          } as any;
+        }
+        if (u.includes('/oauth/par')) {
+          const body = new URLSearchParams(String(init?.body || ''));
+          capturedState = body.get('state') || '';
+          expect(init?.headers?.DPoP).toBeTruthy();
+          return {
+            ok: true,
+            headers: new Headers({ 'DPoP-Nonce': 'nonce_1' }),
+            json: async () => ({ request_uri: 'urn:ietf:params:oauth:request_uri:req123' }),
+          } as any;
+        }
+        if (u.includes('/oauth/token')) {
+          return {
+            ok: true,
+            headers: new Headers({ 'DPoP-Nonce': 'nonce_2' }),
+            json: async () => ({
+              access_token: 'oauth_access_1',
+              refresh_token: 'oauth_refresh_1',
+              sub: 'did:plc:oauthuser',
+            }),
+          } as any;
+        }
+        if (u.includes('app.bsky.actor.getProfile')) {
+          expect(init?.headers?.Authorization).toBe('DPoP oauth_access_1');
+          expect(init?.headers?.DPoP).toBeTruthy();
+          return {
+            ok: true,
+            headers: new Headers(),
+            json: async () => ({
+              did: 'did:plc:oauthuser',
+              handle: 'oauth.bsky.social',
+              displayName: 'OAuth User',
+              avatar: 'https://cdn.bsky.app/oauth.jpg',
+            }),
+          } as any;
+        }
+        if (u.includes('com.atproto.repo.createRecord')) {
+          const authHeader =
+            init?.headers instanceof Headers
+              ? init.headers.get('Authorization')
+              : init?.headers?.Authorization;
+          const dpopHeader =
+            init?.headers instanceof Headers ? init.headers.get('DPoP') : init?.headers?.DPoP;
+          expect(authHeader).toBe('DPoP oauth_access_1');
+          expect(dpopHeader).toBeTruthy();
+          return {
+            ok: true,
+            headers: new Headers(),
+            json: async () => ({
+              uri: 'at://did:plc:oauthuser/app.bsky.feed.post/o1',
+              cid: 'cid_o1',
+            }),
+          } as any;
+        }
+        return { ok: false, headers: new Headers() } as any;
+      });
+
+      const authUrl = await startBlueskyOAuthLogin();
+      expect(authUrl).toContain('https://bsky.social/oauth/authorize');
+      expect(authUrl).toContain('request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3Areq123');
+      expect(capturedState).not.toBe('');
+
+      const result = await completeBlueskyOAuthCallback(
+        `?code=code_abc&state=${encodeURIComponent(capturedState)}&iss=${encodeURIComponent(
+          'https://bsky.social'
+        )}`
+      );
+      expect(result.handle).toBe('oauth.bsky.social');
+      expect(result.accessToken).toBe('oauth_access_1');
+      expect(result.dpopPrivateJwk).toBeDefined();
+
+      const oauthAcc: AccountRecord = {
+        id: 10,
+        platform: 'bluesky',
+        authMethod: 'oauth',
+        token: result.accessToken,
+        refreshToken: result.refreshToken,
+        did: result.did,
+        dpopPublicJwk: result.dpopPublicJwk,
+        dpopPrivateJwk: result.dpopPrivateJwk,
+        oauthTokenEndpoint: result.tokenEndpoint,
+        oauthIssuer: result.issuer,
+        oauthClientId: result.clientId,
+        dpopNonce: result.dpopNonce,
+        name: result.displayName,
+        username: result.handle,
+        address: result.pdsHost,
+        avatarurl: result.avatarUrl,
+        add_mizuna_versinon: '5.0.0',
+      };
+
+      const posted = await createBlueskyPost(oauthAcc, 'OAuth投稿テスト', null, false);
+      expect(posted.bskyUri).toBe('at://did:plc:oauthuser/app.bsky.feed.post/o1');
 
       fetchSpy.mockRestore();
     });

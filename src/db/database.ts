@@ -3,6 +3,7 @@ import { detectBrowserLanguage } from '../i18n';
 import type { ImageEditState } from '../utils/imageEditor';
 
 export type AccountPlatform = 'misskey' | 'bluesky';
+export type BlueskyAuthMethod = 'app_password' | 'oauth';
 
 /**
  * アカウント情報レコード
@@ -11,9 +12,16 @@ export type AccountPlatform = 'misskey' | 'bluesky';
 export interface AccountRecord {
   id?: number;
   platform?: AccountPlatform;
+  authMethod?: BlueskyAuthMethod;
   token: string;
   refreshToken?: string;
   did?: string;
+  dpopPublicJwk?: JsonWebKey;
+  dpopPrivateJwk?: JsonWebKey;
+  oauthTokenEndpoint?: string;
+  oauthIssuer?: string;
+  oauthClientId?: string;
+  dpopNonce?: string;
   name: string;
   username: string;
   address: string;

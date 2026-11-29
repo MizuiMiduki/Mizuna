@@ -9329,6 +9329,13 @@ body.dark .mizuna-mfm-toolbar-divider {
   gap: 12px;
 }
 
+.mizuna-bsky-auth-mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .mizuna-bsky-field {
   display: flex;
   flex-direction: column;
