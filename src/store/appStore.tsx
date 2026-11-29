@@ -143,6 +143,15 @@ interface AppContextValue {
   setCwText: Setter<string>;
   cwEnabled: Accessor<boolean>;
   setCwEnabled: Setter<boolean>;
+  pollEnabled: Accessor<boolean>;
+  setPollEnabled: Setter<boolean>;
+  pollChoices: Accessor<string[]>;
+  setPollChoices: Setter<string[]>;
+  pollMultiple: Accessor<boolean>;
+  setPollMultiple: Setter<boolean>;
+  pollExpiredAfter: Accessor<number | null>;
+  setPollExpiredAfter: Setter<number | null>;
+  resetPollState: () => void;
   visibility: Accessor<VisibilityType>;
   setVisibility: Setter<VisibilityType>;
   localOnly: Accessor<boolean>;
@@ -259,6 +268,17 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [noteText, setNoteText] = createSignal('');
   const [cwText, setCwText] = createSignal('');
   const [cwEnabled, setCwEnabled] = createSignal(false);
+  const [pollEnabled, setPollEnabled] = createSignal(false);
+  const [pollChoices, setPollChoices] = createSignal<string[]>(['', '']);
+  const [pollMultiple, setPollMultiple] = createSignal(false);
+  const [pollExpiredAfter, setPollExpiredAfter] = createSignal<number | null>(86400000);
+
+  const resetPollState = () => {
+    setPollEnabled(false);
+    setPollChoices(['', '']);
+    setPollMultiple(false);
+    setPollExpiredAfter(86400000);
+  };
   const [visibility, setVisibility] = createSignal<VisibilityType>('public');
   const [localOnly, setLocalOnly] = createSignal(false);
   const [endMizuna, setEndMizuna] = createSignal(false);
@@ -1400,6 +1420,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     setCwText('');
     setNoteText('');
     setReplyTargetNote(null);
+    resetPollState();
     setAttachedImages((prev) => {
       prev.forEach(revokeAttachedUrls);
       return [];
@@ -1457,7 +1478,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     const text = noteText().trim();
     const cw = cwText().trim();
     const images = attachedImages();
-    const hasContent = text.length > 0 || cw.length > 0 || images.length > 0;
+    const hasPollContent = pollEnabled() && pollChoices().some((c) => c.trim().length > 0);
+    const hasContent = text.length > 0 || cw.length > 0 || images.length > 0 || hasPollContent;
     if (!hasContent) {
       showToast(t('draft.empty_cannot_save'), 'warning');
       return false;
@@ -1496,6 +1518,14 @@ export function AppProvider(props: { children: JSX.Element }) {
         localOnly: localOnly(),
         endMizuna: endMizuna(),
         images: draftImages,
+        pollEnabled: pollEnabled(),
+        poll: pollEnabled()
+          ? {
+              choices: [...pollChoices()],
+              multiple: pollMultiple(),
+              expiredAfter: pollExpiredAfter(),
+            }
+          : undefined,
       });
       await loadDrafts();
       // 保存後はフォームをクリア（通知は「下書きを保存しました」のみ）
@@ -1525,6 +1555,23 @@ export function AppProvider(props: { children: JSX.Element }) {
       setVisibility(draft.visibility || 'public');
       setLocalOnly(Boolean(draft.localOnly));
       setEndMizuna(Boolean(draft.endMizuna));
+
+      if (draft.pollEnabled && draft.poll) {
+        const restoredChoices =
+          Array.isArray(draft.poll.choices) && draft.poll.choices.length >= 2
+            ? [...draft.poll.choices]
+            : ['', ''];
+        setPollEnabled(true);
+        setPollChoices(restoredChoices);
+        setPollMultiple(Boolean(draft.poll.multiple));
+        setPollExpiredAfter(
+          draft.poll.expiredAfter === null || typeof draft.poll.expiredAfter === 'number'
+            ? draft.poll.expiredAfter
+            : 86400000
+        );
+      } else {
+        resetPollState();
+      }
 
       setAttachedImages((prev) => {
         prev.forEach(revokeAttachedUrls);
@@ -1838,6 +1885,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       signature_text: current.signature_text ?? '',
       signature_position: current.signature_position ?? 'none',
       is_enable_custom_emoji: current.is_enable_custom_emoji ?? false,
+      is_enable_hashtag: current.is_enable_hashtag ?? false,
     };
     const fileName = generateSettingBackupFileName();
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
@@ -1939,6 +1987,9 @@ export function AppProvider(props: { children: JSX.Element }) {
               }
               if (typeof parsed.is_enable_custom_emoji === 'boolean') {
                 changes.is_enable_custom_emoji = parsed.is_enable_custom_emoji;
+              }
+              if (typeof parsed.is_enable_hashtag === 'boolean') {
+                changes.is_enable_hashtag = parsed.is_enable_hashtag;
               }
 
               // アカウント順序や選択ユーザーは、端末に存在するアカウントIDと照合して安全に復元
@@ -2079,6 +2130,15 @@ export function AppProvider(props: { children: JSX.Element }) {
     setCwText,
     cwEnabled,
     setCwEnabled,
+    pollEnabled,
+    setPollEnabled,
+    pollChoices,
+    setPollChoices,
+    pollMultiple,
+    setPollMultiple,
+    pollExpiredAfter,
+    setPollExpiredAfter,
+    resetPollState,
     visibility,
     setVisibility,
     localOnly,

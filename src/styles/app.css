@@ -1134,6 +1134,275 @@ body {
   white-space: nowrap;
 }
 
+.mizuna-hashtag-autocomplete-popup {
+  min-width: 150px;
+  max-width: min(260px, calc(100% - 24px));
+}
+
+.mizuna-hashtag-ac-item {
+  justify-content: flex-start;
+}
+
+.mizuna-hashtag-ac-hash {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary, #2b8cbe);
+  flex-shrink: 0;
+}
+
+.mizuna-hashtag-ac-tag {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-hashtag-ac-badge {
+  margin-left: auto;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--primary, #2b8cbe);
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 12%, transparent);
+  flex-shrink: 0;
+}
+
+.mizuna-hashtag-ac-loading {
+  padding: 6px 10px;
+  color: var(--on-surface-variant);
+  font-size: 0.74rem;
+}
+
+/* アンケート作成パネル */
+.mizuna-poll-editor {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: var(--mizuna-radius-lg, 14px);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low, #f6f8fa) 75%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mizuna-poll-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mizuna-poll-editor-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-poll-editor-title i {
+  font-size: 18px;
+}
+
+.mizuna-poll-close-btn,
+.mizuna-poll-remove-choice-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mizuna-poll-close-btn:hover,
+.mizuna-poll-remove-choice-btn:hover {
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+  color: var(--on-surface);
+}
+
+.mizuna-poll-choices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mizuna-poll-choice-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mizuna-poll-choice-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  color: var(--primary, #2b8cbe);
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mizuna-poll-choice-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 11px;
+  border-radius: var(--mizuna-radius-md, 10px);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: var(--surface, #ffffff);
+  color: var(--on-surface);
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.mizuna-poll-choice-input:focus {
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-poll-editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mizuna-poll-add-choice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--primary, #2b8cbe) 55%, transparent);
+  background: transparent;
+  color: var(--primary, #2b8cbe);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mizuna-poll-add-choice-btn i {
+  font-size: 16px;
+}
+
+.mizuna-poll-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.mizuna-poll-multiple-label,
+.mizuna-poll-expires-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--on-surface-variant);
+  cursor: pointer;
+}
+
+.mizuna-poll-expires-select {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: var(--surface, #ffffff);
+  color: var(--on-surface);
+  font-size: 0.8rem;
+}
+
+/* 投稿履歴のアンケート表示 */
+.mizuna-note-poll {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mizuna-note-poll-choice {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low, #f6f8fa) 65%, transparent);
+  color: var(--on-surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mizuna-note-poll-choice:disabled {
+  cursor: default;
+}
+
+.mizuna-note-poll-choice.is-voted {
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-note-poll-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  pointer-events: none;
+  transition: width 0.25s ease;
+}
+
+.mizuna-note-poll-choice.is-voted .mizuna-note-poll-bar {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 22%, transparent);
+}
+
+.mizuna-note-poll-choice-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.mizuna-note-poll-choice-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.mizuna-note-poll-voted-icon {
+  font-size: 16px;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-note-poll-choice-stats {
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+  flex-shrink: 0;
+}
+
+.mizuna-note-poll-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.74rem;
+  color: var(--on-surface-variant);
+}
+
 .mizuna-main-textarea {
   width: 100%;
   min-height: 168px;
