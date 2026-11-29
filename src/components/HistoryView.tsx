@@ -14,6 +14,7 @@ import {
   fetchServerEmojis,
   fetchUserMentions,
   fetchUserNotes,
+  voteMisskeyPoll,
   type MisskeyFile,
   type MisskeyNote,
 } from '../services/misskeyApi';
@@ -574,6 +575,39 @@ export function HistoryView() {
     window.open(`https://${user.address}/notes/${noteId}`, '_blank', 'noopener,noreferrer');
   };
 
+  const handleVotePoll = async (targetNote: MisskeyNote, choiceIndex: number) => {
+    const user = currentUser();
+    const poll = targetNote.poll;
+    if (!user || !poll) return;
+
+    const isExpired = poll.expiresAt ? new Date(poll.expiresAt).getTime() <= Date.now() : false;
+    if (isExpired) return;
+    const alreadyVotedAny = poll.choices.some((c) => c.isVoted);
+    if (!poll.multiple && alreadyVotedAny) return;
+    if (poll.choices[choiceIndex]?.isVoted) return;
+
+    try {
+      await voteMisskeyPoll(user, targetNote.id, choiceIndex);
+      const nextNotes = notes().map((n) => {
+        if (n.id !== targetNote.id || !n.poll) return n;
+        return {
+          ...n,
+          poll: {
+            ...n.poll,
+            choices: n.poll.choices.map((c, idx) =>
+              idx === choiceIndex ? { ...c, votes: c.votes + 1, isVoted: true } : c
+            ),
+          },
+        };
+      });
+      setNotes(nextNotes);
+      syncCache({ notes: nextNotes });
+    } catch (err) {
+      console.error('Poll vote failed:', err);
+      showToast(t('history.poll_vote_failed'), 'error');
+    }
+  };
+
   const isOwnNote = (target: MisskeyNote) => {
     const user = currentUser();
     if (!user) return false;
@@ -899,6 +933,70 @@ export function HistoryView() {
                                     innerHTML={renderInlineEmoji(excerpt(), rn.emojis, mfmOptions())}
                                   />
                                 </Show>
+                              </div>
+                            );
+                          }}
+                        </Show>
+
+                        {/* アンケート表示 */}
+                        <Show when={note.poll} keyed>
+                          {(poll) => {
+                            const totalVotes = () =>
+                              poll.choices.reduce((acc, c) => acc + (c.votes || 0), 0);
+                            const isExpired = () =>
+                              poll.expiresAt
+                                ? new Date(poll.expiresAt).getTime() <= Date.now()
+                                : false;
+                            const hasVoted = () => poll.choices.some((c) => c.isVoted);
+                            const canVote = (isVoted: boolean) =>
+                              !isExpired() && !isVoted && (poll.multiple || !hasVoted());
+
+                            return (
+                              <div class="mizuna-note-poll">
+                                <For each={poll.choices}>
+                                  {(choice, choiceIdx) => {
+                                    const pct = () => {
+                                      const total = totalVotes();
+                                      if (total === 0) return 0;
+                                      return Math.round((choice.votes / total) * 100);
+                                    };
+                                    return (
+                                      <button
+                                        type="button"
+                                        class={`mizuna-note-poll-choice ${
+                                          choice.isVoted ? 'is-voted' : ''
+                                        }`}
+                                        disabled={!canVote(choice.isVoted)}
+                                        onClick={() => handleVotePoll(note, choiceIdx())}
+                                      >
+                                        <span
+                                          class="mizuna-note-poll-bar"
+                                          style={{ width: `${pct()}%` }}
+                                        />
+                                        <span class="mizuna-note-poll-choice-content">
+                                          <span class="mizuna-note-poll-choice-text">
+                                            <Show when={choice.isVoted}>
+                                              <i class="mizuna-note-poll-voted-icon">check_circle</i>
+                                            </Show>
+                                            <span>{choice.text}</span>
+                                          </span>
+                                          <span class="mizuna-note-poll-choice-stats">
+                                            {choice.votes} ({pct()}%)
+                                          </span>
+                                        </span>
+                                      </button>
+                                    );
+                                  }}
+                                </For>
+                                <div class="mizuna-note-poll-meta">
+                                  <span>{t('history.poll_total_votes', { count: totalVotes() })}</span>
+                                  <Show when={poll.multiple}>
+                                    <span>· {t('note.poll_multiple')}</span>
+                                  </Show>
+                                  <Show when={isExpired()}>
+                                    <span>· {t('history.poll_closed')}</span>
+                                  </Show>
+                                </div>
                               </div>
                             );
                           }}

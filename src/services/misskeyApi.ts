@@ -40,14 +40,34 @@ export class MisskeyApiError extends Error {
   }
 }
 
+export interface MisskeyPollChoice {
+  text: string;
+  votes: number;
+  isVoted: boolean;
+}
+
+export interface MisskeyPoll {
+  multiple: boolean;
+  expiresAt: string | null;
+  choices: MisskeyPollChoice[];
+}
+
+export interface MisskeyPollParam {
+  choices: string[];
+  multiple?: boolean;
+  expiredAfter?: number | null;
+  expiresAt?: number | null;
+}
+
 export interface NoteParam {
   i: string;
-  text: string;
+  text?: string;
   visibility: 'public' | 'home' | 'followers';
   localOnly?: boolean;
   cw?: string;
   fileIds?: string[];
   replyId?: string;
+  poll?: MisskeyPollParam;
 }
 
 export interface MisskeyCustomEmoji {
@@ -63,6 +83,16 @@ export interface CustomEmojiItem {
   url: string;
   category: string;
   aliases: string[];
+}
+
+export interface HashtagItem {
+  tag: string;
+  chart?: number[];
+  usersCount?: number;
+  mentionedUsersCount?: number;
+  mentionedLocalUsersCount?: number;
+  attachedUsersCount?: number;
+  attachedLocalUsersCount?: number;
 }
 
 export interface MisskeyNoteUser {
@@ -107,6 +137,7 @@ export interface MisskeyNote {
   reactions?: Record<string, number>;
   reactionEmojis?: Record<string, string>;
   emojis?: MisskeyCustomEmoji[] | Record<string, string>;
+  poll?: MisskeyPoll | null;
 }
 
 // ユーザーIDのインメモリキャッシュ (token -> userId)
@@ -119,6 +150,10 @@ const EMOJI_CACHE_KEY_PREFIX = 'mizuna_emojis:';
 // サーバーカスタム絵文字リストのインメモリキャッシュ (address -> CustomEmojiItem[])
 const serverEmojiListCache = new Map<string, CustomEmojiItem[]>();
 const EMOJI_LIST_CACHE_KEY_PREFIX = 'mizuna_emoji_list:';
+
+// サーバーハッシュタグリストのインメモリキャッシュ (address -> HashtagItem[])
+const serverHashtagListCache = new Map<string, HashtagItem[]>();
+const HASHTAG_LIST_CACHE_KEY_PREFIX = 'mizuna_hashtag_list:';
 
 /**
  * インスタンスのカスタム絵文字一覧 (/api/emojis) を取得し、絵文字名からURLへのマップを返す
@@ -316,6 +351,150 @@ export async function fetchServerCustomEmojiList(rawAddress: string): Promise<Cu
     console.warn(`Failed to fetch custom emoji list from ${address}:`, err);
     throw err;
   }
+}
+
+function normalizeHashtagItem(raw: unknown): HashtagItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as Record<string, unknown>;
+  const rawTag = typeof record.tag === 'string' ? record.tag.trim() : '';
+  if (!rawTag) return null;
+  const tag = rawTag.startsWith('#') ? rawTag.slice(1) : rawTag;
+  if (!tag) return null;
+  return {
+    tag,
+    chart: Array.isArray(record.chart) ? record.chart.filter((v): v is number => typeof v === 'number') : undefined,
+    usersCount: typeof record.usersCount === 'number' ? record.usersCount : undefined,
+    mentionedUsersCount: typeof record.mentionedUsersCount === 'number' ? record.mentionedUsersCount : undefined,
+    mentionedLocalUsersCount: typeof record.mentionedLocalUsersCount === 'number' ? record.mentionedLocalUsersCount : undefined,
+    attachedUsersCount: typeof record.attachedUsersCount === 'number' ? record.attachedUsersCount : undefined,
+    attachedLocalUsersCount: typeof record.attachedLocalUsersCount === 'number' ? record.attachedLocalUsersCount : undefined,
+  };
+}
+
+function mergeHashtagItems(trendItems: HashtagItem[], listItems: HashtagItem[]): HashtagItem[] {
+  const seen = new Set<string>();
+  const merged: HashtagItem[] = [];
+  for (const item of [...trendItems, ...listItems]) {
+    const key = item.tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
+  return merged;
+}
+
+function normalizeHashtagAddress(rawAddress: string): string {
+  return rawAddress.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+}
+
+export function clearServerHashtagCache(address?: string): void {
+  if (address) {
+    const cleanAddress = normalizeHashtagAddress(address);
+    serverHashtagListCache.delete(cleanAddress);
+    try {
+      sessionStorage.removeItem(`${HASHTAG_LIST_CACHE_KEY_PREFIX}${cleanAddress}`);
+    } catch {
+      // Ignore storage error
+    }
+    return;
+  }
+
+  serverHashtagListCache.clear();
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith(HASHTAG_LIST_CACHE_KEY_PREFIX)) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Ignore storage error
+  }
+}
+
+/**
+ * 指定した Misskey インスタンスのトレンド / 人気ハッシュタグリストを取得する (インメモリ + セッションキャッシュ付き)
+ */
+export async function fetchServerHashtagList(
+  address: string,
+  forceRefresh = false
+): Promise<HashtagItem[]> {
+  const cleanAddress = normalizeHashtagAddress(address);
+  if (!cleanAddress || cleanAddress.includes(' ') || !cleanAddress.includes('.')) return [];
+
+  if (!forceRefresh) {
+    const memCached = serverHashtagListCache.get(cleanAddress);
+    if (memCached) return memCached;
+
+    try {
+      const sessionRaw = sessionStorage.getItem(`${HASHTAG_LIST_CACHE_KEY_PREFIX}${cleanAddress}`);
+      if (sessionRaw) {
+        const parsed = JSON.parse(sessionRaw) as HashtagItem[];
+        if (Array.isArray(parsed)) {
+          serverHashtagListCache.set(cleanAddress, parsed);
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore parse error
+    }
+  }
+
+  let trendItems: HashtagItem[] = [];
+  let listItems: HashtagItem[] = [];
+  let lastError: unknown = null;
+
+  try {
+    const trendRes = await fetch(`https://${cleanAddress}/api/hashtags/trend`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    if (trendRes.ok) {
+      const data = await trendRes.json();
+      if (Array.isArray(data)) {
+        trendItems = data.map(normalizeHashtagItem).filter((item): item is HashtagItem => item !== null);
+      }
+    }
+  } catch (err) {
+    lastError = err;
+  }
+
+  try {
+    const listRes = await fetch(`https://${cleanAddress}/api/hashtags/list`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        limit: 100,
+        sort: '+attachedUsers',
+      }),
+    });
+    if (listRes.ok) {
+      const data = await listRes.json();
+      if (Array.isArray(data)) {
+        listItems = data.map(normalizeHashtagItem).filter((item): item is HashtagItem => item !== null);
+      }
+    }
+  } catch (err) {
+    lastError = err;
+  }
+
+  const merged = mergeHashtagItems(trendItems, listItems);
+  if (merged.length === 0 && lastError) {
+    console.warn(`Failed to fetch hashtag list from ${address}:`, lastError);
+    throw lastError;
+  }
+
+  serverHashtagListCache.set(cleanAddress, merged);
+  try {
+    sessionStorage.setItem(
+      `${HASHTAG_LIST_CACHE_KEY_PREFIX}${cleanAddress}`,
+      JSON.stringify(merged)
+    );
+  } catch {
+    // Ignore storage quota error
+  }
+  return merged;
 }
 
 /**
@@ -522,15 +701,19 @@ export async function createMisskeyNote(
     replyNote?: MisskeyNote | null;
     files?: MisskeyFile[];
     localOnly?: boolean;
+    poll?: MisskeyPollParam;
   }
 ): Promise<MisskeyNote> {
   const suffix = appendFromMizuna ? '\n(from Mizuna)' : '';
-  const finalText = noteContent + suffix;
+  const finalText = noteContent ? noteContent + suffix : appendFromMizuna ? '(from Mizuna)' : '';
   const param: NoteParam = {
     i: account.token,
-    text: finalText,
     visibility,
   };
+
+  if (finalText.length > 0) {
+    param.text = finalText;
+  }
 
   if (extra?.localOnly !== undefined) {
     param.localOnly = extra.localOnly;
@@ -546,6 +729,10 @@ export async function createMisskeyNote(
 
   if (replyId && replyId.length > 0) {
     param.replyId = replyId;
+  }
+
+  if (extra?.poll && extra.poll.choices.length >= 2) {
+    param.poll = extra.poll;
   }
 
   const res = await fetch(`https://${account.address}/api/notes/create`, {
@@ -595,9 +782,51 @@ export async function createMisskeyNote(
         : extra?.files ?? [],
     repliesCount: rawCreated.repliesCount ?? 0,
     emojis: rawCreated.emojis,
+    poll:
+      rawCreated.poll !== undefined
+        ? rawCreated.poll
+        : extra?.poll
+        ? {
+            multiple: Boolean(extra.poll.multiple),
+            expiresAt:
+              typeof extra.poll.expiresAt === 'number'
+                ? new Date(extra.poll.expiresAt).toISOString()
+                : typeof extra.poll.expiredAfter === 'number'
+                ? new Date(Date.now() + extra.poll.expiredAfter).toISOString()
+                : null,
+            choices: extra.poll.choices.map((choiceText) => ({
+              text: choiceText,
+              votes: 0,
+              isVoted: false,
+            })),
+          }
+        : undefined,
   };
 
   return createdNote;
+}
+
+/**
+ * アンケートに投票する (/api/notes/polls/vote)
+ */
+export async function voteMisskeyPoll(
+  account: AccountRecord,
+  noteId: string,
+  choice: number
+): Promise<void> {
+  const res = await fetch(`https://${account.address}/api/notes/polls/vote`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      i: account.token,
+      noteId,
+      choice,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
 }
 
 const USER_ID_STORAGE_PREFIX = 'mizuna_uid:';

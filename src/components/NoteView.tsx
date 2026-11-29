@@ -7,7 +7,14 @@ import {
   onSettled,
   Show,
 } from 'solid-js';
-import { createMisskeyNote, uploadImagesToDrive, type MisskeyFile } from '../services/misskeyApi';
+import {
+  createMisskeyNote,
+  fetchServerHashtagList,
+  uploadImagesToDrive,
+  type HashtagItem,
+  type MisskeyFile,
+  type MisskeyPollParam,
+} from '../services/misskeyApi';
 import {
   useApp,
   type AttachedImageItem,
@@ -35,6 +42,14 @@ import {
   filterMfmSuggestions,
   applyMfmSuggestion,
 } from '../utils/mfmAutocomplete';
+import {
+  type HashtagSuggestion,
+  getHashtagTriggerInfo,
+  filterHashtagSuggestions,
+  applyHashtagSuggestion,
+  extractHashtagsFromText,
+} from '../utils/hashtagAutocomplete';
+import { getRecentHashtags, addRecentHashtag } from '../utils/hashtagStorage';
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ImageEditorModal } from './ImageEditorModal';
@@ -55,6 +70,24 @@ export function NoteView() {
     setCwText,
     cwEnabled,
     setCwEnabled,
+    pollEnabled,
+    setPollEnabled,
+    pollChoices,
+    setPollChoices,
+    pollMultiple,
+    setPollMultiple,
+    pollExpiredAfter,
+    setPollExpiredAfter,
+    pollExpirationMode,
+    setPollExpirationMode,
+    pollCustomDays,
+    setPollCustomDays,
+    pollCustomHours,
+    setPollCustomHours,
+    pollCustomMinutes,
+    setPollCustomMinutes,
+    pollExpiresAtLocal,
+    setPollExpiresAtLocal,
     visibility,
     setVisibility,
     localOnly,
@@ -449,6 +482,118 @@ export function NoteView() {
 
   const acSuggestions = createMemo(() => filterMfmSuggestions(acQuery()));
 
+  // ハッシュタグ予測変換（オートコンプリート）ステート
+  const [htActive, setHtActive] = createSignal(false);
+  const [htQuery, setHtQuery] = createSignal('');
+  const [htStartPos, setHtStartPos] = createSignal(-1);
+  const [htIndex, setHtIndex] = createSignal(0);
+  const [htField, setHtField] = createSignal<'note' | 'cw'>('note');
+  const [htPos, setHtPos] = createSignal<{ top: number; left: number }>({ top: 90, left: 16 });
+  const [serverHashtags, setServerHashtags] = createSignal<HashtagItem[]>([]);
+  const [recentHashtags, setRecentHashtags] = createSignal<string[]>([]);
+  const [isLoadingHashtags, setIsLoadingHashtags] = createSignal(false);
+  let lastHashtagFetchAddress = '';
+  let isPopupInteracting = false;
+  let popupBlurTimer: number | undefined;
+  let popupInteractResetTimer: number | undefined;
+
+  const markPopupInteracting = () => {
+    isPopupInteracting = true;
+    if (popupBlurTimer) {
+      window.clearTimeout(popupBlurTimer);
+      popupBlurTimer = undefined;
+    }
+    if (popupInteractResetTimer) {
+      window.clearTimeout(popupInteractResetTimer);
+      popupInteractResetTimer = undefined;
+    }
+  };
+
+  const releasePopupInteracting = () => {
+    if (popupInteractResetTimer) {
+      window.clearTimeout(popupInteractResetTimer);
+    }
+    popupInteractResetTimer = window.setTimeout(() => {
+      isPopupInteracting = false;
+    }, 250);
+  };
+
+  const scheduleClosePopupsOnBlur = () => {
+    if (popupBlurTimer) {
+      window.clearTimeout(popupBlurTimer);
+    }
+    popupBlurTimer = window.setTimeout(() => {
+      if (isPopupInteracting) return;
+      setAcActive(false);
+      setHtActive(false);
+    }, 200);
+  };
+
+  const htSuggestions = createMemo(() =>
+    filterHashtagSuggestions(
+      settings().is_enable_hashtag ? serverHashtags() : [],
+      recentHashtags(),
+      htQuery(),
+      20
+    )
+  );
+
+  createEffect(
+    () => currentUser()?.address ?? '',
+    (address) => {
+      if (!address) {
+        setServerHashtags([]);
+        setRecentHashtags([]);
+        lastHashtagFetchAddress = '';
+        return;
+      }
+      setRecentHashtags(getRecentHashtags(address));
+      if (lastHashtagFetchAddress !== address) {
+        setServerHashtags([]);
+        lastHashtagFetchAddress = '';
+      }
+    }
+  );
+
+  const ensureHashtagCandidatesLoaded = async () => {
+    const user = currentUser();
+    if (!user?.address) return;
+    setRecentHashtags(getRecentHashtags(user.address));
+
+    if (!settings().is_enable_hashtag) return;
+    if (lastHashtagFetchAddress === user.address || isLoadingHashtags()) return;
+
+    setIsLoadingHashtags(true);
+    try {
+      const items = await fetchServerHashtagList(user.address);
+      if (currentUser()?.address === user.address) {
+        setServerHashtags(items);
+        lastHashtagFetchAddress = user.address;
+      }
+    } catch (err) {
+      console.warn('Failed to load server hashtag list:', err);
+    } finally {
+      setIsLoadingHashtags(false);
+    }
+  };
+
+  const recordUsedHashtags = (address: string, noteBody: string, cwBody: string | null) => {
+    if (!address) return;
+    const tags = [
+      ...extractHashtagsFromText(noteBody),
+      ...(cwBody ? extractHashtagsFromText(cwBody) : []),
+    ];
+    if (tags.length === 0) return;
+
+    let latest = getRecentHashtags(address);
+    for (const tag of [...new Set(tags)]) {
+      latest = addRecentHashtag(address, tag);
+    }
+    if (currentUser()?.address === address) {
+      setRecentHashtags(latest);
+    }
+  };
+
   // Androidの戻るボタン対応：画像加工モーダル・プレビュー・アカウントピッカーを戻る操作で安全に閉じる
   createEffect(
     () => editingImageItem(),
@@ -675,7 +820,11 @@ export function NoteView() {
     });
   };
 
-  const updateAutocompletePosition = (targetEl: HTMLTextAreaElement, triggerPos: number) => {
+  const updateAutocompletePosition = (
+    targetEl: HTMLTextAreaElement,
+    triggerPos: number,
+    setPos: (pos: { top: number; left: number }) => void = setAcPos
+  ) => {
     if (!composerRef) return;
     try {
       const caret = getCaretCoordinates(targetEl, triggerPos);
@@ -683,7 +832,7 @@ export function NoteView() {
       const composerRect = composerRef.getBoundingClientRect();
 
       if (composerRect.width === 0 || composerRect.height === 0) {
-        setAcPos({ top: 90, left: 16 });
+        setPos({ top: 90, left: 16 });
         return;
       }
 
@@ -710,9 +859,9 @@ export function NoteView() {
       const maxLeft = Math.max(8, composerRect.width - popupWidth - 12);
       const left = Math.max(8, Math.min(caretLeftInComposer, maxLeft));
 
-      setAcPos({ top, left });
+      setPos({ top, left });
     } catch {
-      setAcPos({ top: 90, left: 16 });
+      setPos({ top: 90, left: 16 });
     }
   };
 
@@ -725,14 +874,29 @@ export function NoteView() {
       setAcStartPos(startPos);
       setAcIndex(0);
       setAcField(field);
-      updateAutocompletePosition(targetEl, startPos);
+      setHtActive(false);
+      updateAutocompletePosition(targetEl, startPos, setAcPos);
+      return;
+    }
+
+    setAcActive(false);
+
+    const ht = getHashtagTriggerInfo(text, cursorPos);
+    if (ht.active) {
+      setHtActive(true);
+      setHtQuery(ht.query);
+      setHtStartPos(ht.startPos);
+      setHtIndex(0);
+      setHtField(field);
+      updateAutocompletePosition(targetEl, ht.startPos, setHtPos);
+      void ensureHashtagCandidatesLoaded();
     } else {
-      setAcActive(false);
+      setHtActive(false);
     }
   };
 
   const handleApplySuggestion = (
-    field: 'note' | 'cw',
+    _field: 'note' | 'cw',
     suggestion: MfmSuggestion,
     targetRef: HTMLTextAreaElement,
     currentText: string,
@@ -754,6 +918,29 @@ export function NoteView() {
     }, 0);
   };
 
+  const handleApplyHashtagSuggestion = (
+    _field: 'note' | 'cw',
+    suggestion: HashtagSuggestion,
+    targetRef: HTMLTextAreaElement,
+    currentText: string,
+    setText: (v: string) => void
+  ) => {
+    const cursorPos = targetRef.selectionStart ?? currentText.length;
+    const { newText, newCursorPos } = applyHashtagSuggestion(
+      currentText,
+      htStartPos(),
+      cursorPos,
+      suggestion.tag
+    );
+    setText(newText);
+    setHtActive(false);
+
+    setTimeout(() => {
+      targetRef.focus();
+      targetRef.setSelectionRange(newCursorPos, newCursorPos);
+    }, 0);
+  };
+
   const handleTextareaKeyDown = (
     e: KeyboardEvent,
     field: 'note' | 'cw',
@@ -761,25 +948,54 @@ export function NoteView() {
     setText: (v: string) => void,
     targetRef: HTMLTextAreaElement | undefined
   ) => {
-    if (!acActive() || acField() !== field) return;
-    const list = acSuggestions();
-    if (list.length === 0) return;
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setAcIndex((prev) => (prev + 1) % list.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setAcIndex((prev) => (prev - 1 + list.length) % list.length);
-    } else if (e.key === 'Enter' || e.key === 'Tab') {
-      e.preventDefault();
-      const selected = list[acIndex()];
-      if (selected && targetRef) {
-        handleApplySuggestion(field, selected, targetRef, text, setText);
+    if (acActive() && acField() === field) {
+      const list = acSuggestions();
+      if (list.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setAcIndex((prev) => (prev + 1) % list.length);
+          return;
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setAcIndex((prev) => (prev - 1 + list.length) % list.length);
+          return;
+        } else if (e.key === 'Enter' || e.key === 'Tab') {
+          e.preventDefault();
+          const selected = list[acIndex()];
+          if (selected && targetRef) {
+            handleApplySuggestion(field, selected, targetRef, text, setText);
+          }
+          return;
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          setAcActive(false);
+          return;
+        }
       }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      setAcActive(false);
+    }
+
+    if (htActive() && htField() === field) {
+      const list = htSuggestions();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setHtActive(false);
+        return;
+      }
+      if (list.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setHtIndex((prev) => (prev + 1) % list.length);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setHtIndex((prev) => (prev - 1 + list.length) % list.length);
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        const selected = list[htIndex()];
+        if (selected && targetRef) {
+          handleApplyHashtagSuggestion(field, selected, targetRef, text, setText);
+        }
+      }
     }
   };
 
@@ -863,11 +1079,58 @@ export function NoteView() {
       }
     }
 
-    // ノート本文バリデーション
+    // ノート本文バリデーション（アンケート有効時は本文なしでも送信可）
     const trimmedNote = rawNote.replace(/[\s\u3000]/g, '');
-    if (trimmedNote.length === 0) {
+    if (trimmedNote.length === 0 && !pollEnabled()) {
       showToast(t('note.empty_desc'), 'warning', t('note.empty'));
       return;
+    }
+
+    // アンケートバリデーション
+    let pollParam: MisskeyPollParam | undefined;
+    if (pollEnabled()) {
+      const validChoices = pollChoices()
+        .map((c) => c.trim())
+        .filter((c) => c.length > 0);
+      if (validChoices.length < 2) {
+        showToast(t('note.poll_min_choices_desc'), 'warning', t('note.poll_min_choices'));
+        return;
+      }
+
+      const mode = pollExpirationMode();
+      if (mode === 'custom_duration') {
+        const days = Math.max(0, Number(pollCustomDays()) || 0);
+        const hours = Math.max(0, Number(pollCustomHours()) || 0);
+        const minutes = Math.max(0, Number(pollCustomMinutes()) || 0);
+        const totalMs = ((days * 24 + hours) * 60 + minutes) * 60_000;
+        if (!Number.isFinite(totalMs) || totalMs < 60_000) {
+          showToast(t('note.poll_invalid_duration_desc'), 'warning', t('note.poll_invalid_expiration'));
+          return;
+        }
+        pollParam = {
+          choices: validChoices.slice(0, 10),
+          multiple: pollMultiple(),
+          expiredAfter: Math.round(totalMs),
+        };
+      } else if (mode === 'datetime') {
+        const localStr = pollExpiresAtLocal();
+        const ts = localStr ? new Date(localStr).getTime() : NaN;
+        if (!Number.isFinite(ts) || ts <= Date.now()) {
+          showToast(t('note.poll_invalid_datetime_desc'), 'warning', t('note.poll_invalid_expiration'));
+          return;
+        }
+        pollParam = {
+          choices: validChoices.slice(0, 10),
+          multiple: pollMultiple(),
+          expiresAt: ts,
+        };
+      } else {
+        pollParam = {
+          choices: validChoices.slice(0, 10),
+          multiple: pollMultiple(),
+          expiredAfter: pollExpiredAfter(),
+        };
+      }
     }
 
     if (noteLength() > maxCharCount()) {
@@ -958,11 +1221,13 @@ export function NoteView() {
             replyNote: replyTargetNote(),
             files: fallbackFiles,
             localOnly: localOnly(),
+            poll: pollParam,
           }
         );
 
         // fetch を行わずに投稿履歴の先頭にそのまま反映する
         prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
+        recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
 
         showToast(t('note.sent'), 'success');
         clearNoteForm(false);
@@ -1011,9 +1276,11 @@ export function NoteView() {
               {
                 files: accFallbackFiles,
                 localOnly: localOnly(),
+                poll: pollParam,
               }
             );
             prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
+            recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
             return targetAcc;
           })
         );
@@ -1345,6 +1612,9 @@ export function NoteView() {
               top: `${acPos().top}px`,
               left: `${acPos().left}px`,
             }}
+            onTouchStart={markPopupInteracting}
+            onTouchEnd={releasePopupInteracting}
+            onTouchCancel={releasePopupInteracting}
           >
             <div class="mizuna-mfm-ac-list">
               <For each={acSuggestions()}>
@@ -1356,11 +1626,11 @@ export function NoteView() {
                     title={item.desc}
                     onMouseDown={(e) => {
                       e.preventDefault();
+                      markPopupInteracting();
                     }}
-                    onTouchStart={(e) => {
-                      e.preventDefault();
-                    }}
+                    onMouseUp={releasePopupInteracting}
                     onClick={() => {
+                      releasePopupInteracting();
                       const targetRef = acField() === 'cw' ? cwInputRef : noteInputRef;
                       const text = acField() === 'cw' ? cwText() : noteText();
                       const setText = acField() === 'cw' ? setCwText : setNoteText;
@@ -1371,6 +1641,65 @@ export function NoteView() {
                   >
                     <i class="mizuna-mfm-ac-icon">{item.icon}</i>
                     <span class="mizuna-mfm-ac-tag">$[{item.label}]</span>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </Show>
+        {/* ハッシュタグ予測変換（オートコンプリート）サジェストポップアップ */}
+        <Show
+          when={
+            htActive() &&
+            (htSuggestions().length > 0 || (settings().is_enable_hashtag && isLoadingHashtags()))
+          }
+        >
+          <div
+            class="mizuna-mfm-autocomplete-popup mizuna-hashtag-autocomplete-popup"
+            role="listbox"
+            aria-label="Hashtag Suggestions"
+            style={{
+              top: `${htPos().top}px`,
+              left: `${htPos().left}px`,
+            }}
+            onTouchStart={markPopupInteracting}
+            onTouchEnd={releasePopupInteracting}
+            onTouchCancel={releasePopupInteracting}
+          >
+            <div class="mizuna-mfm-ac-list">
+              <Show when={isLoadingHashtags() && htSuggestions().length === 0}>
+                <div class="mizuna-hashtag-ac-loading">
+                  <span class="mizuna-hashtag-ac-tag">{t('note.hashtag_loading')}</span>
+                </div>
+              </Show>
+              <For each={htSuggestions()}>
+                {(item, index) => (
+                  <div
+                    class={`mizuna-mfm-ac-item mizuna-hashtag-ac-item ${
+                      index() === htIndex() ? 'is-selected' : ''
+                    }`}
+                    role="option"
+                    aria-selected={index() === htIndex() ? 'true' : 'false'}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      markPopupInteracting();
+                    }}
+                    onMouseUp={releasePopupInteracting}
+                    onClick={() => {
+                      releasePopupInteracting();
+                      const targetRef = htField() === 'cw' ? cwInputRef : noteInputRef;
+                      const text = htField() === 'cw' ? cwText() : noteText();
+                      const setText = htField() === 'cw' ? setCwText : setNoteText;
+                      if (targetRef) {
+                        handleApplyHashtagSuggestion(htField(), item, targetRef, text, setText);
+                      }
+                    }}
+                  >
+                    <span class="mizuna-hashtag-ac-hash">#</span>
+                    <span class="mizuna-hashtag-ac-tag">{item.tag}</span>
+                    <Show when={item.isRecent}>
+                      <span class="mizuna-hashtag-ac-badge">{t('note.hashtag_recent')}</span>
+                    </Show>
                   </div>
                 )}
               </For>
@@ -1674,11 +2003,14 @@ export function NoteView() {
                 }}
                 onBlur={() => {
                   setIsInputFocused(false);
-                  setTimeout(() => setAcActive(false), 200);
+                  scheduleClosePopupsOnBlur();
                 }}
                 onScroll={() => {
                   if (acActive() && cwInputRef) {
-                    updateAutocompletePosition(cwInputRef, acStartPos());
+                    updateAutocompletePosition(cwInputRef, acStartPos(), setAcPos);
+                  }
+                  if (htActive() && cwInputRef) {
+                    updateAutocompletePosition(cwInputRef, htStartPos(), setHtPos);
                   }
                 }}
               />
@@ -1706,7 +2038,10 @@ export function NoteView() {
             }}
             onScroll={() => {
               if (acActive() && noteInputRef) {
-                updateAutocompletePosition(noteInputRef, acStartPos());
+                updateAutocompletePosition(noteInputRef, acStartPos(), setAcPos);
+              }
+              if (htActive() && noteInputRef) {
+                updateAutocompletePosition(noteInputRef, htStartPos(), setHtPos);
               }
             }}
             onKeyDown={(e) => handleTextareaKeyDown(e, 'note', noteText(), setNoteText, noteInputRef)}
@@ -1716,7 +2051,7 @@ export function NoteView() {
             }}
             onBlur={() => {
               setIsInputFocused(false);
-              setTimeout(() => setAcActive(false), 200);
+              scheduleClosePopupsOnBlur();
             }}
             onPaste={handlePaste}
           />
@@ -1774,6 +2109,195 @@ export function NoteView() {
                 <div class="mizuna-preview-content" innerHTML={renderedNoteHtml()} />
               </Show>
             </Show>
+          </div>
+        </Show>
+
+        {/* アンケート作成パネル */}
+        <Show when={pollEnabled()}>
+          <div class="mizuna-poll-editor" aria-label={t('note.poll_title')}>
+            <div class="mizuna-poll-editor-header">
+              <div class="mizuna-poll-editor-title">
+                <i>poll</i>
+                <span>{t('note.poll_title')}</span>
+              </div>
+              <button
+                type="button"
+                class="mizuna-poll-close-btn"
+                onClick={() => setPollEnabled(false)}
+                aria-label={t('common.close')}
+              >
+                <i>close</i>
+              </button>
+            </div>
+
+            <div class="mizuna-poll-choices-list">
+              <For each={pollChoices().map((_, i) => i)}>
+                {(idx) => (
+                  <div class="mizuna-poll-choice-row">
+                    <span class="mizuna-poll-choice-num">{idx + 1}</span>
+                    <input
+                      type="text"
+                      class="mizuna-poll-choice-input"
+                      maxlength={50}
+                      placeholder={t('note.poll_choice_placeholder', { index: idx + 1 })}
+                      value={pollChoices()[idx] ?? ''}
+                      onInput={(e) => {
+                        const nextVal = e.currentTarget.value;
+                        setPollChoices((prev) => prev.map((item, i) => (i === idx ? nextVal : item)));
+                      }}
+                    />
+                    <Show when={pollChoices().length > 2}>
+                      <button
+                        type="button"
+                        class="mizuna-poll-remove-choice-btn"
+                        onClick={() => {
+                          setPollChoices((prev) => prev.filter((_, i) => i !== idx));
+                        }}
+                        aria-label={t('note.poll_remove_choice')}
+                      >
+                        <i>close</i>
+                      </button>
+                    </Show>
+                  </div>
+                )}
+              </For>
+            </div>
+
+            <div class="mizuna-poll-editor-footer">
+              <Show when={pollChoices().length < 10}>
+                <button
+                  type="button"
+                  id="poll_add_choice_button"
+                  class="mizuna-poll-add-choice-btn"
+                  onClick={() => setPollChoices((prev) => (prev.length < 10 ? [...prev, ''] : prev))}
+                >
+                  <i>add</i>
+                  <span>{t('note.poll_add_choice')}</span>
+                </button>
+              </Show>
+
+              <div class="mizuna-poll-options">
+                <label class="mizuna-poll-multiple-label">
+                  <input
+                    type="checkbox"
+                    id="poll_multiple_checkbox"
+                    checked={pollMultiple()}
+                    onChange={(e) => setPollMultiple(e.currentTarget.checked)}
+                  />
+                  <span>{t('note.poll_multiple')}</span>
+                </label>
+
+                <label class="mizuna-poll-expires-label">
+                  <span>{t('note.poll_expires')}</span>
+                  <select
+                    id="poll_expiration_mode_select"
+                    class="mizuna-poll-expires-select"
+                    value={pollExpirationMode()}
+                    onChange={(e) => {
+                      const nextMode = e.currentTarget.value as 'preset' | 'custom_duration' | 'datetime';
+                      setPollExpirationMode(nextMode);
+                      if (nextMode === 'datetime' && !pollExpiresAtLocal()) {
+                        const d = new Date(Date.now() + 86_400_000);
+                        const pad = (n: number) => String(n).padStart(2, '0');
+                        setPollExpiresAtLocal(
+                          `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+                            d.getHours()
+                          )}:${pad(d.getMinutes())}`
+                        );
+                      }
+                    }}
+                  >
+                    <option value="preset">{t('note.poll_exp_mode_preset')}</option>
+                    <option value="custom_duration">{t('note.poll_exp_mode_custom')}</option>
+                    <option value="datetime">{t('note.poll_exp_mode_datetime')}</option>
+                  </select>
+                </label>
+
+                <Show when={pollExpirationMode() === 'preset'}>
+                  <select
+                    id="poll_expires_select"
+                    class="mizuna-poll-expires-select"
+                    aria-label={t('note.poll_expires')}
+                    value={pollExpiredAfter() === null ? 'unlimited' : String(pollExpiredAfter())}
+                    onChange={(e) => {
+                      const val = e.currentTarget.value;
+                      setPollExpiredAfter(val === 'unlimited' ? null : Number(val));
+                    }}
+                  >
+                    <option value="300000">{t('note.poll_exp_5m')}</option>
+                    <option value="900000">{t('note.poll_exp_15m')}</option>
+                    <option value="1800000">{t('note.poll_exp_30m')}</option>
+                    <option value="3600000">{t('note.poll_exp_1h')}</option>
+                    <option value="21600000">{t('note.poll_exp_6h')}</option>
+                    <option value="43200000">{t('note.poll_exp_12h')}</option>
+                    <option value="86400000">{t('note.poll_exp_1d')}</option>
+                    <option value="259200000">{t('note.poll_exp_3d')}</option>
+                    <option value="604800000">{t('note.poll_exp_7d')}</option>
+                    <option value="unlimited">{t('note.poll_exp_unlimited')}</option>
+                  </select>
+                </Show>
+
+                <Show when={pollExpirationMode() === 'custom_duration'}>
+                  <div class="mizuna-poll-custom-duration">
+                    <label class="mizuna-poll-duration-part">
+                      <input
+                        type="number"
+                        id="poll_custom_days_input"
+                        class="mizuna-poll-custom-value-input"
+                        min={0}
+                        max={365}
+                        value={pollCustomDays()}
+                        onInput={(e) => {
+                          const num = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0));
+                          setPollCustomDays(num);
+                        }}
+                      />
+                      <span>{t('note.poll_unit_days')}</span>
+                    </label>
+                    <label class="mizuna-poll-duration-part">
+                      <input
+                        type="number"
+                        id="poll_custom_hours_input"
+                        class="mizuna-poll-custom-value-input"
+                        min={0}
+                        max={23}
+                        value={pollCustomHours()}
+                        onInput={(e) => {
+                          const num = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0));
+                          setPollCustomHours(num);
+                        }}
+                      />
+                      <span>{t('note.poll_unit_hours')}</span>
+                    </label>
+                    <label class="mizuna-poll-duration-part">
+                      <input
+                        type="number"
+                        id="poll_custom_minutes_input"
+                        class="mizuna-poll-custom-value-input"
+                        min={0}
+                        max={59}
+                        value={pollCustomMinutes()}
+                        onInput={(e) => {
+                          const num = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0));
+                          setPollCustomMinutes(num);
+                        }}
+                      />
+                      <span>{t('note.poll_unit_minutes')}</span>
+                    </label>
+                  </div>
+                </Show>
+
+                <Show when={pollExpirationMode() === 'datetime'}>
+                  <input
+                    type="datetime-local"
+                    id="poll_expires_datetime_input"
+                    class="mizuna-poll-datetime-input"
+                    value={pollExpiresAtLocal()}
+                    onInput={(e) => setPollExpiresAtLocal(e.currentTarget.value)}
+                  />
+                </Show>
+              </div>
+            </div>
           </div>
         </Show>
 
@@ -1968,6 +2492,20 @@ export function NoteView() {
               >
                 <i>add_reaction</i>
                 <span>{t('note.custom_emoji_label')}</span>
+              </button>
+            </HoldHoverTip>
+
+            {/* アンケートトグル */}
+            <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
+              <button
+                type="button"
+                id="poll_toggle_button"
+                class={`mizuna-tool-chip ${pollEnabled() ? 'is-active' : ''}`}
+                onClick={() => setPollEnabled((prev) => !prev)}
+                aria-label={t('note.poll_label')}
+              >
+                <i>poll</i>
+                <span>{t('note.poll_label')}</span>
               </button>
             </HoldHoverTip>
 
