@@ -5,6 +5,8 @@ import { applyCustomCss, sanitizeCustomCss } from '../utils/customCss';
 import { safeSessionStorage } from '../utils/storage';
 import { animateViewEnter } from '../utils/animation';
 
+type SettingsCategory = 'all' | 'post' | 'media' | 'appearance' | 'data';
+
 export function SettingsView() {
   const {
     currentUser,
@@ -31,6 +33,8 @@ export function SettingsView() {
   const [isSignatureDirty, setIsSignatureDirty] = createSignal(false);
   const [watermarkValue, setWatermarkValue] = createSignal(initialSettings.watermark_text ?? '');
   const [isWatermarkDirty, setIsWatermarkDirty] = createSignal(false);
+  const [activeCategory, setActiveCategory] = createSignal<SettingsCategory>('all');
+  const [collapsedGroups, setCollapsedGroups] = createSignal<Record<string, boolean>>({});
 
   createEffect(
     () => [settings().signature_text, isSignatureDirty()] as const,
@@ -192,6 +196,47 @@ export function SettingsView() {
     showGroupOther() ||
     showGroupCustomCss();
 
+  const isSearching = () => searchQuery().trim().length > 0;
+  const isCategoryVisible = (category: Exclude<SettingsCategory, 'all'>) =>
+    isSearching() || activeCategory() === 'all' || activeCategory() === category;
+  const isGroupExpanded = (groupKey: string) =>
+    isSearching() || activeCategory() !== 'all' || !collapsedGroups()[groupKey];
+  const toggleGroup = (groupKey: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+  };
+
+  const renderGroupHeader = (
+    groupKey: string,
+    icon: string,
+    label: string,
+    isWarning = false
+  ) => {
+    const expanded = () => isGroupExpanded(groupKey);
+    const showChevron = () => !isSearching() && activeCategory() === 'all';
+    return (
+      <button
+        type="button"
+        class={`mizuna-group-header ${isWarning ? 'is-warning' : ''} ${expanded() ? 'is-expanded' : 'is-collapsed'}`}
+        onClick={() => {
+          if (showChevron()) toggleGroup(groupKey);
+        }}
+        aria-expanded={expanded() ? 'true' : 'false'}
+      >
+        <span class="mizuna-group-header-left">
+          <span class="mizuna-group-icon" aria-hidden="true">
+            <i>{icon}</i>
+          </span>
+          <span class="mizuna-group-label">{label}</span>
+        </span>
+        <Show when={showChevron()}>
+          <i class={`mizuna-group-chevron ${expanded() ? 'is-open' : ''}`} aria-hidden="true">
+            expand_more
+          </i>
+        </Show>
+      </button>
+    );
+  };
+
   const handleSettingFileChange = async (e: Event) => {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -247,29 +292,54 @@ export function SettingsView() {
         </div>
       </div>
 
-      <div class="mizuna-settings-search-wrap">
-        <div class="mizuna-settings-search-bar">
-          <i class="mizuna-search-icon">search</i>
-          <input
-            type="text"
-            id="settings_search_input"
-            class="mizuna-settings-search-input"
-            value={searchQuery()}
-            onInput={(e) => setSearchQuery(e.currentTarget.value)}
-            placeholder={t('settings.search_placeholder') || '設定を検索...'}
-            aria-label={t('settings.search_placeholder') || '設定を検索'}
-          />
-          <Show when={searchQuery().trim().length > 0}>
+      <div class="mizuna-settings-toolbar">
+        <div class="mizuna-settings-search-wrap">
+          <div class="mizuna-settings-search-bar">
+            <i class="mizuna-search-icon">search</i>
+            <input
+              type="text"
+              id="settings_search_input"
+              class="mizuna-settings-search-input"
+              value={searchQuery()}
+              onInput={(e) => setSearchQuery(e.currentTarget.value)}
+              placeholder={t('settings.search_placeholder') || '設定を検索...'}
+              aria-label={t('settings.search_placeholder') || '設定を検索'}
+            />
+            <Show when={searchQuery().trim().length > 0}>
+              <button
+                type="button"
+                class="mizuna-search-clear-btn"
+                onClick={() => setSearchQuery('')}
+                title={t('settings.search_clear') || 'クリア'}
+                aria-label={t('settings.search_clear') || 'クリア'}
+              >
+                <i>close</i>
+              </button>
+            </Show>
+          </div>
+        </div>
+
+        <div class="mizuna-settings-tabs" role="tablist" aria-label="設定カテゴリ">
+          {(
+            [
+              ['all', 'apps', 'すべて'],
+              ['post', 'edit_note', '投稿'],
+              ['media', 'image', '画像・署名'],
+              ['appearance', 'palette', '外観・言語'],
+              ['data', 'tune', 'データ・CSS'],
+            ] as const
+          ).map(([id, icon, label]) => (
             <button
               type="button"
-              class="mizuna-search-clear-btn"
-              onClick={() => setSearchQuery('')}
-              title={t('settings.search_clear') || 'クリア'}
-              aria-label={t('settings.search_clear') || 'クリア'}
+              role="tab"
+              aria-selected={activeCategory() === id ? 'true' : 'false'}
+              class={`mizuna-settings-tab ${activeCategory() === id ? 'is-active' : ''}`}
+              onClick={() => setActiveCategory(id)}
             >
-              <i>close</i>
+              <i aria-hidden="true">{icon}</i>
+              <span>{label}</span>
             </button>
-          </Show>
+          ))}
         </div>
       </div>
 
@@ -292,11 +362,12 @@ export function SettingsView() {
           </Show>
 
           {/* 投稿設定グループ */}
-          <Show when={showGroupPost()}>
+          <Show when={isCategoryVisible('post') && showGroupPost()}>
             <div class="mizuna-setting-group">
-              <div class="mizuna-group-label">{t('settings.group_post')}</div>
+              {renderGroupHeader('post', 'edit_note', t('settings.group_post'))}
 
-              <div class="mizuna-setting-card">
+              <Show when={isGroupExpanded('post')}>
+                <div class="mizuna-setting-card">
                 {/* デフォルト投稿範囲 */}
                 <Show when={showPostVisibility()}>
                   <div class="mizuna-setting-row">
@@ -467,16 +538,18 @@ export function SettingsView() {
                     </div>
                   </div>
                 </Show>
-              </div>
+                </div>
+              </Show>
             </div>
           </Show>
 
           {/* 画像署名（クレジット）設定グループ */}
-          <Show when={showGroupSignature()}>
+          <Show when={isCategoryVisible('media') && showGroupSignature()}>
             <div class="mizuna-setting-group">
-              <div class="mizuna-group-label">{t('settings.group_signature')}</div>
+              {renderGroupHeader('signature', 'draw', t('settings.group_signature'))}
 
-              <div class="mizuna-setting-card">
+              <Show when={isGroupExpanded('signature')}>
+                <div class="mizuna-setting-card">
                 {/* 画像への署名（クレジット）付与 */}
                 <Show when={showSignaturePos()}>
                   <div class="mizuna-setting-row">
@@ -565,16 +638,18 @@ export function SettingsView() {
                     </div>
                   </div>
                 </Show>
-              </div>
+                </div>
+              </Show>
             </div>
           </Show>
 
           {/* 画像透かし設定グループ */}
-          <Show when={showGroupWatermark()}>
+          <Show when={isCategoryVisible('media') && showGroupWatermark()}>
             <div class="mizuna-setting-group">
-              <div class="mizuna-group-label">{t('settings.group_watermark')}</div>
+              {renderGroupHeader('watermark', 'branding_watermark', t('settings.group_watermark'))}
 
-              <div class="mizuna-setting-card">
+              <Show when={isGroupExpanded('watermark')}>
+                <div class="mizuna-setting-card">
                 {/* 画像透かしの自動付与 (ON/OFF) */}
                 <Show when={showWatermarkEnabled()}>
                   <div class="mizuna-setting-row">
@@ -698,16 +773,18 @@ export function SettingsView() {
                     </div>
                   </div>
                 </Show>
-              </div>
+                </div>
+              </Show>
             </div>
           </Show>
 
           {/* 外観・テーマ設定グループ */}
-          <Show when={showGroupAppearance()}>
+          <Show when={isCategoryVisible('appearance') && showGroupAppearance()}>
             <div class="mizuna-setting-group">
-              <div class="mizuna-group-label">{t('settings.group_appearance')}</div>
+              {renderGroupHeader('appearance', 'palette', t('settings.group_appearance'))}
 
-              <div class="mizuna-setting-card">
+              <Show when={isGroupExpanded('appearance')}>
+                <div class="mizuna-setting-card">
                 {/* 表示サイズ (通常 / 大 / 中 / 小 / シンプル) */}
                 <Show when={showUiMode()}>
                   <div class="mizuna-setting-row">
@@ -880,16 +957,18 @@ export function SettingsView() {
                     </div>
                   </div>
                 </Show>
-              </div>
+                </div>
+              </Show>
             </div>
           </Show>
 
           {/* 言語設定グループ */}
-          <Show when={showGroupLanguage()}>
+          <Show when={isCategoryVisible('appearance') && showGroupLanguage()}>
             <div class="mizuna-setting-group">
-              <div class="mizuna-group-label">{t('settings.group_language')}</div>
+              {renderGroupHeader('language', 'translate', t('settings.group_language'))}
 
-              <div class="mizuna-setting-card">
+              <Show when={isGroupExpanded('language')}>
+                <div class="mizuna-setting-card">
                 <Show when={showLanguage()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
@@ -919,16 +998,18 @@ export function SettingsView() {
                     </div>
                   </div>
                 </Show>
-              </div>
+                </div>
+              </Show>
             </div>
           </Show>
 
           {/* 同期・バックアップグループ */}
-          <Show when={showGroupSyncBackup()}>
+          <Show when={isCategoryVisible('data') && showGroupSyncBackup()}>
             <div class="mizuna-setting-group">
-              <div class="mizuna-group-label">{t('settings.group_sync_backup')}</div>
+              {renderGroupHeader('sync', 'cloud_sync', t('settings.group_sync_backup'))}
 
-              <div class="mizuna-setting-card">
+              <Show when={isGroupExpanded('sync')}>
+                <div class="mizuna-setting-card">
                 <Show when={showSyncAll()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
@@ -1006,16 +1087,18 @@ export function SettingsView() {
                     </button>
                   </div>
                 </Show>
-              </div>
+                </div>
+              </Show>
             </div>
           </Show>
 
           {/* その他（更新・キャッシュ設定）グループ */}
-          <Show when={showGroupOther()}>
+          <Show when={isCategoryVisible('data') && showGroupOther()}>
             <div class="mizuna-setting-group">
-              <div class="mizuna-group-label">{t('settings.group_other')}</div>
+              {renderGroupHeader('other', 'build', t('settings.group_other'))}
 
-              <div class="mizuna-setting-card">
+              <Show when={isGroupExpanded('other')}>
+                <div class="mizuna-setting-card">
                 <Show when={showPendingUpdate()}>
                   <div class="mizuna-setting-row" style="background: color-mix(in srgb, var(--primary) 12%, transparent); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);">
                     <div class="mizuna-setting-info">
@@ -1055,16 +1138,18 @@ export function SettingsView() {
                     </button>
                   </div>
                 </Show>
-              </div>
+                </div>
+              </Show>
             </div>
           </Show>
 
           {/* カスタムCSSグループ（最下部に別枠で配置・警戒枠表示） */}
-          <Show when={showGroupCustomCss()}>
+          <Show when={isCategoryVisible('data') && showGroupCustomCss()}>
             <div class="mizuna-setting-group">
-              <div class="mizuna-group-label">{t('settings.group_custom_css')}</div>
+              {renderGroupHeader('custom_css', 'code', t('settings.group_custom_css'), true)}
 
-              <div class="mizuna-setting-card mizuna-setting-card-warning">
+              <Show when={isGroupExpanded('custom_css')}>
+                <div class="mizuna-setting-card mizuna-setting-card-warning">
                 <div class="mizuna-setting-col">
                   <div class="mizuna-setting-info">
                     <div class="mizuna-setting-title">{t('settings.custom_css')}</div>
@@ -1125,6 +1210,7 @@ export function SettingsView() {
                   </div>
                 </div>
               </div>
+              </Show>
             </div>
           </Show>
         </div>

@@ -632,6 +632,40 @@ describe('UI Components', () => {
       expect(screen.getByText(/(アプリのキャッシュクリア|Clear App Cache)/)).toBeInTheDocument();
       expect(screen.queryByText(/(最新バージョンの確認|Check for Updates)/)).not.toBeInTheDocument();
     });
+
+    it('カテゴリタブでの絞り込みとセクションの折りたたみ・展開ができること', async () => {
+      render(() => (
+        <AppProvider>
+          <SettingsView />
+        </AppProvider>
+      ));
+
+      // カテゴリタブ「外観・言語」を選択すると投稿設定は非表示になり、外観・言語のみ残る
+      const appearanceTab = await screen.findByRole('tab', { name: '外観・言語' });
+      fireEvent.click(appearanceTab);
+      flush();
+      expect(screen.queryByText(/(投稿のデフォルト設定|Default Post Settings)/)).not.toBeInTheDocument();
+      expect(screen.getByText(/(表示言語|Display Language)/)).toBeInTheDocument();
+
+      // 検索入力時はカテゴリを超えてヒットする
+      const searchInput = screen.getByRole('textbox', { name: /(設定を検索|Search settings)/ });
+      fireEvent.input(searchInput, { target: { value: '透かし' } });
+      flush();
+      expect(screen.getAllByText(/(画像透かし|Watermark)/).length).toBeGreaterThan(0);
+
+      // 検索をクリアして「すべて」に戻し、セクションを折りたためることを確認
+      fireEvent.input(searchInput, { target: { value: '' } });
+      fireEvent.click(screen.getByRole('tab', { name: 'すべて' }));
+      flush();
+
+      const postHeader = screen
+        .getByText(/(投稿のデフォルト設定|Default Post Settings)/)
+        .closest('button') as HTMLButtonElement;
+      expect(postHeader.getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(postHeader);
+      flush();
+      expect(postHeader.getAttribute('aria-expanded')).toBe('false');
+    });
   });
 
   describe('AccountView', () => {

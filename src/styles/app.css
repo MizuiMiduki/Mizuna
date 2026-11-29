@@ -3015,9 +3015,63 @@ body {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
 }
 
-/* 設定画面の検索バー */
+/* 設定画面のツールバー（検索バー + カテゴリタブ） */
+.mizuna-settings-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
 .mizuna-settings-search-wrap {
-  margin-bottom: 20px;
+  margin-bottom: 0;
+}
+
+.mizuna-settings-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+}
+
+.mizuna-settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.mizuna-settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 90%, transparent);
+  color: var(--on-surface-variant);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mizuna-settings-tab i {
+  font-size: 16px;
+}
+
+.mizuna-settings-tab:hover {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+}
+
+.mizuna-settings-tab.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 26%, transparent);
 }
 
 .mizuna-settings-search-bar {
@@ -3113,15 +3167,77 @@ body {
 }
 
 .mizuna-setting-group {
-  margin-bottom: 22px;
+  margin-bottom: 16px;
+}
+
+.mizuna-group-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.mizuna-group-header:hover {
+  background: color-mix(in srgb, var(--on-surface) 5%, transparent);
+}
+
+.mizuna-group-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mizuna-group-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mizuna-group-icon i {
+  font-size: 16px;
+}
+
+.mizuna-group-header.is-warning .mizuna-group-icon {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
 }
 
 .mizuna-group-label {
-  font-size: 0.78rem;
+  font-size: 0.84rem;
   font-weight: 700;
-  color: var(--primary);
-  letter-spacing: 0.03em;
-  margin: 0 0 8px 6px;
+  color: var(--on-surface);
+  letter-spacing: 0.02em;
+  margin: 0;
+}
+
+.mizuna-group-header.is-warning .mizuna-group-label {
+  color: #d97706;
+}
+
+.mizuna-group-chevron {
+  font-size: 19px;
+  color: var(--on-surface-variant);
+  transition: transform 0.2s ease;
+}
+
+.mizuna-group-chevron.is-open {
+  transform: rotate(180deg);
 }
 
 .mizuna-setting-card {
