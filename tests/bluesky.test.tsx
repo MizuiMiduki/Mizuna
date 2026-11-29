@@ -375,9 +375,24 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
             }),
           } as any;
         }
+        if (u.includes('plc.directory/')) {
+          return {
+            ok: true,
+            headers: new Headers(),
+            json: async () => ({
+              id: 'did:plc:oauthuser',
+              alsoKnownAs: ['at://oauth.bsky.social'],
+              service: [
+                {
+                  id: '#atproto_pds',
+                  type: 'AtprotoPersonalDataServer',
+                  serviceEndpoint: 'https://morel.us-east.host.bsky.network',
+                },
+              ],
+            }),
+          } as any;
+        }
         if (u.includes('app.bsky.actor.getProfile')) {
-          expect(init?.headers?.Authorization).toBe('DPoP oauth_access_1');
-          expect(init?.headers?.DPoP).toBeTruthy();
           return {
             ok: true,
             headers: new Headers(),
@@ -421,6 +436,9 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
         )}`
       );
       expect(result.handle).toBe('oauth.bsky.social');
+      expect(result.displayName).toBe('OAuth User');
+      expect(result.avatarUrl).toBe('https://cdn.bsky.app/oauth.jpg');
+      expect(result.pdsHost).toBe('morel.us-east.host.bsky.network');
       expect(result.accessToken).toBe('oauth_access_1');
       expect(result.dpopPrivateJwk).toBeDefined();
 

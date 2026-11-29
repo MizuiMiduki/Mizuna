@@ -373,14 +373,31 @@ export async function fetchBlueskyProfile(
   account: AccountRecord
 ): Promise<{ name: string; username: string; avatarurl: string; did?: string }> {
   const actor = account.did || account.username;
-  const res = await fetchBlueskyWithAuth(
-    account,
-    `/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(actor)}`
-  );
-  if (!res.ok) {
-    throw new Error(`Failed to fetch Bluesky profile: HTTP ${res.status}`);
+  let profile: any = null;
+  try {
+    const publicRes = await fetch(
+      `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(
+        actor
+      )}`
+    );
+    if (publicRes.ok) {
+      profile = await publicRes.json();
+    }
+  } catch {
+    // Fallback to authenticated PDS request
   }
-  const profile = await res.json();
+
+  if (!profile) {
+    const res = await fetchBlueskyWithAuth(
+      account,
+      `/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(actor)}`
+    );
+    if (!res.ok) {
+      throw new Error(`Failed to fetch Bluesky profile: HTTP ${res.status}`);
+    }
+    profile = await res.json();
+  }
+
   return {
     name: String(profile.displayName || profile.handle || account.name),
     username: String(profile.handle || account.username),

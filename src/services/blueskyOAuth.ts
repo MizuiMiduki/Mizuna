@@ -475,56 +475,111 @@ export async function completeBlueskyOAuthCallback(
   }
 
   let handle = did;
-  let displayName = did;
+  let displayName = '';
   let avatarUrl = '';
   let latestNonce = tokenResult.nonce;
+  let resolvedPdsUrl = pending.pdsUrl;
+  let resolvedPdsHost = pending.pdsHost;
 
+  // 1. Resolve user's actual PDS & handle from DID document (important when logging in via bsky.social entryway)
   try {
-    const profileUrl = `${pending.pdsUrl}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(
-      did
-    )}`;
-    const dpop = await createDpopProof({
-      htm: 'GET',
-      htu: profileUrl,
-      publicJwk: pending.dpopPublicJwk,
-      privateJwk: pending.dpopPrivateJwk,
-      nonce: latestNonce,
-      accessToken,
-    });
-    let profileRes = await fetch(profileUrl, {
-      headers: {
-        Authorization: `DPoP ${accessToken}`,
-        DPoP: dpop,
-      },
-    });
-    const pNonce = profileRes.headers?.get?.('DPoP-Nonce') || undefined;
-    if (pNonce) latestNonce = pNonce;
+    let doc: any = null;
+    if (did.startsWith('did:plc:')) {
+      const plcRes = await fetch(`https://plc.directory/${encodeURIComponent(did)}`);
+      if (plcRes.ok) doc = await plcRes.json();
+    } else if (did.startsWith('did:web:')) {
+      const webHost = did.slice('did:web:'.length);
+      const didRes = await fetch(`https://${webHost}/.well-known/did.json`);
+      if (didRes.ok) doc = await didRes.json();
+    }
+    if (doc) {
+      const pdsService = Array.isArray(doc?.service)
+        ? doc.service.find(
+            (s: any) => s?.id === '#atproto_pds' || s?.type === 'AtprotoPersonalDataServer'
+          )
+        : null;
+      if (typeof pdsService?.serviceEndpoint === 'string' && pdsService.serviceEndpoint) {
+        resolvedPdsUrl = pdsService.serviceEndpoint.replace(/\/+$/, '');
+        resolvedPdsHost = resolvedPdsUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+      }
+      if (Array.isArray(doc?.alsoKnownAs)) {
+        const atEntry = doc.alsoKnownAs.find(
+          (v: unknown) => typeof v === 'string' && v.startsWith('at://')
+        );
+        if (atEntry) {
+          handle = atEntry.slice(5);
+        }
+      }
+    }
+  } catch {
+    // Keep pending PDS & DID fallback
+  }
 
-    if ((profileRes.status === 400 || profileRes.status === 401) && pNonce) {
-      const retryDpop = await createDpopProof({
+  // 2. Fetch profile from public Bluesky AppView first (works reliably without PDS proxy issues)
+  let profileFetched = false;
+  try {
+    const publicProfileRes = await fetch(
+      `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`
+    );
+    if (publicProfileRes.ok) {
+      const profile = await publicProfileRes.json();
+      if (profile?.handle) handle = String(profile.handle);
+      if (profile?.displayName) displayName = String(profile.displayName);
+      if (profile?.avatar) avatarUrl = String(profile.avatar);
+      profileFetched = true;
+    }
+  } catch {
+    // Fallback to PDS getProfile below
+  }
+
+  if (!profileFetched) {
+    try {
+      const profileUrl = `${resolvedPdsUrl}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(
+        did
+      )}`;
+      const dpop = await createDpopProof({
         htm: 'GET',
         htu: profileUrl,
         publicJwk: pending.dpopPublicJwk,
         privateJwk: pending.dpopPrivateJwk,
-        nonce: pNonce,
+        nonce: latestNonce,
         accessToken,
       });
-      profileRes = await fetch(profileUrl, {
+      let profileRes = await fetch(profileUrl, {
         headers: {
           Authorization: `DPoP ${accessToken}`,
-          DPoP: retryDpop,
+          DPoP: dpop,
         },
       });
-    }
+      const pNonce = profileRes.headers?.get?.('DPoP-Nonce') || undefined;
+      if (pNonce) latestNonce = pNonce;
 
-    if (profileRes.ok) {
-      const profile = await profileRes.json();
-      if (profile?.handle) handle = String(profile.handle);
-      if (profile?.displayName) displayName = String(profile.displayName);
-      if (profile?.avatar) avatarUrl = String(profile.avatar);
+      if ((profileRes.status === 400 || profileRes.status === 401) && pNonce) {
+        const retryDpop = await createDpopProof({
+          htm: 'GET',
+          htu: profileUrl,
+          publicJwk: pending.dpopPublicJwk,
+          privateJwk: pending.dpopPrivateJwk,
+          nonce: pNonce,
+          accessToken,
+        });
+        profileRes = await fetch(profileUrl, {
+          headers: {
+            Authorization: `DPoP ${accessToken}`,
+            DPoP: retryDpop,
+          },
+        });
+      }
+
+      if (profileRes.ok) {
+        const profile = await profileRes.json();
+        if (profile?.handle) handle = String(profile.handle);
+        if (profile?.displayName) displayName = String(profile.displayName);
+        if (profile?.avatar) avatarUrl = String(profile.avatar);
+      }
+    } catch {
+      // Fallback to handle/DID only
     }
-  } catch {
-    // Fallback to DID only
   }
 
   return {
@@ -534,7 +589,7 @@ export async function completeBlueskyOAuthCallback(
     handle,
     displayName: displayName || handle,
     avatarUrl,
-    pdsHost: pending.pdsHost,
+    pdsHost: resolvedPdsHost,
     dpopPublicJwk: pending.dpopPublicJwk,
     dpopPrivateJwk: pending.dpopPrivateJwk,
     tokenEndpoint: pending.tokenEndpoint,
