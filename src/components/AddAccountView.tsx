@@ -3,6 +3,7 @@ import { buildMiAuthUrl, checkServerExists } from '../services/misskeyApi';
 import { useApp } from '../store/appStore';
 import { safeLocalStorage } from '../utils/storage';
 import { FloatingBackButton } from './FloatingBackButton';
+import { PlatformIcon } from './PlatformIcon';
 import { animateViewEnter } from '../utils/animation';
 
 const SUGGESTED_SERVERS = ['misskey.io', 'misskey.systems'];
@@ -124,7 +125,7 @@ export function AddAccountView() {
       <section class="mizuna-glass-card">
         <div class="mizuna-card-head">
           <div class="mizuna-card-icon-badge">
-            <i>{selectedPlatform() === 'bluesky' ? 'cloud' : 'dns'}</i>
+            <PlatformIcon platform={selectedPlatform()} size={22} />
           </div>
           <div>
             <h3 class="mizuna-card-title">アカウントを連携して追加</h3>
@@ -140,7 +141,7 @@ export function AddAccountView() {
             class={`mizuna-platform-tab ${selectedPlatform() === 'misskey' ? 'is-active' : ''}`}
             onClick={() => setSelectedPlatform('misskey')}
           >
-            <i>dns</i>
+            <PlatformIcon platform="misskey" size={16} />
             <span>Misskey</span>
           </button>
           <button
@@ -151,7 +152,7 @@ export function AddAccountView() {
             class={`mizuna-platform-tab ${selectedPlatform() === 'bluesky' ? 'is-active' : ''}`}
             onClick={() => setSelectedPlatform('bluesky')}
           >
-            <i>cloud</i>
+            <PlatformIcon platform="bluesky" size={16} />
             <span>Bluesky</span>
           </button>
         </div>

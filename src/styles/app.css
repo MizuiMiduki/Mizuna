@@ -9368,6 +9368,34 @@ body.dark .mizuna-mfm-toolbar-divider {
   color: #6b9100;
 }
 
+.mizuna-platform-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.mizuna-platform-icon-badge.is-bluesky {
+  background: color-mix(in srgb, #1185fe 14%, transparent);
+  color: #1185fe;
+}
+
+.mizuna-platform-icon-badge.is-misskey {
+  background: color-mix(in srgb, #86b300 16%, transparent);
+  color: #76a100;
+}
+
+.mizuna-platform-svg.is-bluesky {
+  color: #1185fe;
+}
+
+.mizuna-platform-svg.is-misskey {
+  color: #86b300;
+}
+
 .mizuna-picker-name-row {
   display: flex;
   align-items: center;

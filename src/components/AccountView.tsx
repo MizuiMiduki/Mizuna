@@ -3,7 +3,8 @@ import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { escapeHtml } from '../utils/mfm';
 import { hasDrivePermission, hasHistoryPermission, getMissingPermissions } from '../utils/version';
-import { isBlueskyAccount, type AccountRecord } from '../db/database';
+import { getAccountPlatform, isBlueskyAccount, type AccountRecord } from '../db/database';
+import { PlatformIcon } from './PlatformIcon';
 import { EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
 
 export function AccountView() {
@@ -343,11 +344,13 @@ export function AccountView() {
                   <div class="mizuna-acc-toprow">
                     <span class="mizuna-acc-name">{account.name}</span>
                     <span
-                      class={`mizuna-platform-badge ${
+                      class={`mizuna-platform-icon-badge ${
                         isBlueskyAccount(account) ? 'is-bluesky' : 'is-misskey'
                       }`}
+                      title={isBlueskyAccount(account) ? 'Bluesky' : 'Misskey'}
+                      aria-label={isBlueskyAccount(account) ? 'Bluesky' : 'Misskey'}
                     >
-                      {isBlueskyAccount(account) ? 'Bluesky' : 'Misskey'}
+                      <PlatformIcon platform={getAccountPlatform(account)} size={14} />
                     </span>
                     <Show when={isActive()}>
                       <span class="mizuna-active-pill">ACTIVE</span>

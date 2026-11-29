@@ -7,7 +7,8 @@ import {
   onSettled,
   Show,
 } from 'solid-js';
-import { isBlueskyAccount } from '../db/database';
+import { getAccountPlatform, isBlueskyAccount } from '../db/database';
+import { PlatformIcon } from './PlatformIcon';
 import { countBlueskyGraphemes, createBlueskyPost } from '../services/blueskyApi';
 import {
   createMisskeyNote,
@@ -2792,11 +2793,13 @@ export function NoteView() {
                           <div class="mizuna-picker-name-row">
                             <span class="mizuna-picker-name">{acc.name}</span>
                             <span
-                              class={`mizuna-platform-badge ${
+                              class={`mizuna-platform-icon-badge ${
                                 isBlueskyAccount(acc) ? 'is-bluesky' : 'is-misskey'
                               }`}
+                              title={isBlueskyAccount(acc) ? 'Bluesky' : 'Misskey'}
+                              aria-label={isBlueskyAccount(acc) ? 'Bluesky' : 'Misskey'}
                             >
-                              {isBlueskyAccount(acc) ? 'Bluesky' : 'Misskey'}
+                              <PlatformIcon platform={getAccountPlatform(acc)} size={12} />
                             </span>
                           </div>
                           <span class="mizuna-picker-handle">
