@@ -80,6 +80,9 @@ describe('CustomEmojiPickerModal zoom and inspector', () => {
       expect(document.querySelector('button[aria-label=":mizuna_happy:"]')).toBeTruthy();
     });
 
+    // 初期状態ではフッターの説明プレースホルダは表示されない
+    expect(document.querySelector('.mizuna-emoji-inspector-bar')).toBeNull();
+
     // 1. グリッドサイズ切り替え (標準 -> 大 -> 特大)
     const gridBefore = document.querySelector('.mizuna-emoji-grid');
     expect(gridBefore?.classList.contains('size-sm')).toBe(true);
@@ -114,11 +117,19 @@ describe('CustomEmojiPickerModal zoom and inspector', () => {
       expect(inspectorBar?.textContent).toContain('CC BY 4.0');
     });
 
-    // 3. 虫眼鏡ボタンで特大拡大＆詳細オーバーレイが開き、Escapeでオーバーレイのみ閉じる
-    const zoomBtn = document.querySelector(
-      'button[aria-label="mizuna_spicy を拡大表示"]'
+    // 3. ヘッダーの「詳細」モードでセルをタップすると特大拡大＆詳細オーバーレイが開き、Escapeでオーバーレイのみ閉じる
+    const detailModeBtn = Array.from(document.querySelectorAll('.mizuna-emoji-mode-btn')).find(
+      (btn) => btn.textContent?.includes('詳細')
     ) as HTMLButtonElement;
-    fireEvent.click(zoomBtn);
+    fireEvent.click(detailModeBtn);
+    await waitFor(() => {
+      expect(detailModeBtn.classList.contains('is-active')).toBe(true);
+    });
+
+    const spicyCell = document.querySelector(
+      'button[aria-label=":mizuna_spicy:"]'
+    ) as HTMLButtonElement;
+    fireEvent.click(spicyCell);
 
     await waitFor(() => {
       const detailOverlay = document.querySelector('.mizuna-emoji-detail-overlay');
@@ -135,7 +146,7 @@ describe('CustomEmojiPickerModal zoom and inspector', () => {
     expect(onClose).not.toHaveBeenCalled();
 
     // 再度開いて「挿入」を押すと絵文字が選択される
-    fireEvent.click(zoomBtn);
+    fireEvent.click(spicyCell);
     await waitFor(() => {
       expect(document.querySelector('.mizuna-emoji-detail-overlay')).toBeTruthy();
     });
@@ -148,7 +159,7 @@ describe('CustomEmojiPickerModal zoom and inspector', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('opens detail overlay on cell tap when inspect mode is enabled', async () => {
+  it('supports pin mode from the header mode selector without overlay buttons on cells', async () => {
     const onClose = vi.fn();
     const onSelectEmoji = vi.fn();
 
@@ -166,12 +177,16 @@ describe('CustomEmojiPickerModal zoom and inspector', () => {
       expect(document.querySelector('button[aria-label=":mizuna_happy:"]')).toBeTruthy();
     });
 
-    const inspectToggle = document.querySelector(
-      '.mizuna-emoji-inspect-mode-btn'
+    // セル上のオーバーレイボタンが存在しないこと
+    expect(document.querySelector('.mizuna-emoji-zoom-btn')).toBeNull();
+    expect(document.querySelector('.mizuna-emoji-pin-btn')).toBeNull();
+
+    const pinModeBtn = Array.from(document.querySelectorAll('.mizuna-emoji-mode-btn')).find(
+      (btn) => btn.textContent?.includes('固定')
     ) as HTMLButtonElement;
-    fireEvent.click(inspectToggle);
+    fireEvent.click(pinModeBtn);
     await waitFor(() => {
-      expect(inspectToggle.classList.contains('is-active')).toBe(true);
+      expect(pinModeBtn.classList.contains('is-active')).toBe(true);
     });
 
     const happyCell = document.querySelector(
@@ -180,10 +195,7 @@ describe('CustomEmojiPickerModal zoom and inspector', () => {
     fireEvent.click(happyCell);
 
     await waitFor(() => {
-      const detailOverlay = document.querySelector('.mizuna-emoji-detail-overlay');
-      expect(detailOverlay).toBeTruthy();
-      expect(detailOverlay?.textContent).toContain(':mizuna_happy:');
-      expect(detailOverlay?.textContent).toContain('CC BY 4.0');
+      expect(document.body.textContent).toContain('固定した絵文字');
     });
 
     expect(onSelectEmoji).not.toHaveBeenCalled();

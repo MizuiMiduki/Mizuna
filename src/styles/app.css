@@ -9159,12 +9159,11 @@ body.dark .mizuna-mfm-toolbar-divider {
 
 .mizuna-emoji-picker-modal {
   max-width: 560px;
-  max-height: min(88dvh, 660px);
+  max-height: min(85vh, 650px);
   display: flex;
   flex-direction: column;
   position: relative;
   overflow: hidden;
-  padding: 14px 16px 0;
 }
 
 .mizuna-emoji-picker-title-row {
@@ -9172,6 +9171,60 @@ body.dark .mizuna-mfm-toolbar-divider {
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.mizuna-emoji-picker-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.mizuna-emoji-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mizuna-emoji-mode-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: var(--surface-container);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  border-radius: 12px;
+  padding: 3px;
+}
+
+.mizuna-emoji-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mizuna-emoji-mode-btn i {
+  font-size: 16px;
+}
+
+.mizuna-emoji-mode-btn:hover {
+  color: var(--on-surface);
+  background: color-mix(in srgb, var(--on-surface) 6%, transparent);
+}
+
+.mizuna-emoji-mode-btn.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--primary) 24%, transparent);
 }
 
 .mizuna-emoji-picker-instance-badge {
@@ -9327,11 +9380,10 @@ body.dark .mizuna-mfm-toolbar-divider {
 }
 
 .mizuna-emoji-picker-body {
-  flex: 1 1 auto;
-  min-height: 120px;
+  flex: 1;
+  min-height: 220px;
   overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 10px 2px 14px;
+  padding: 12px 16px 16px;
 }
 
 .mizuna-emoji-grid {
@@ -9548,13 +9600,11 @@ body.dark .mizuna-mfm-toolbar-divider {
 .mizuna-emoji-inspector-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  margin: 0 -16px;
-  min-height: 44px;
-  background: var(--surface-container);
+  gap: 12px;
+  padding: 10px 16px;
+  min-height: 72px;
+  background: var(--surface-container-low);
   border-top: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
-  flex-shrink: 0;
 }
 
 .mizuna-emoji-inspector-placeholder {
@@ -9673,116 +9723,6 @@ body.dark .mizuna-mfm-toolbar-divider {
   .mizuna-emoji-cell-img {
     -webkit-touch-callout: none;
     user-select: none;
-  }
-
-  .mizuna-emoji-zoom-btn,
-  .mizuna-emoji-pin-btn {
-    opacity: 0.78;
-    width: 20px;
-    height: 20px;
-  }
-}
-
-@media (max-width: 600px) {
-  .mizuna-emoji-picker-portal {
-    padding: 8px !important;
-    align-items: flex-end !important;
-  }
-
-  .mizuna-emoji-picker-modal {
-    max-width: 100%;
-    max-height: calc(100dvh - 16px);
-    border-radius: 22px;
-    padding: 12px 12px 0;
-  }
-
-  .mizuna-emoji-picker-instance-badge {
-    display: none;
-  }
-
-  .mizuna-emoji-picker-controls {
-    padding: 8px 0 8px;
-    gap: 6px;
-  }
-
-  .mizuna-emoji-picker-filter-row {
-    gap: 6px;
-  }
-
-  .mizuna-emoji-category-select-wrap {
-    min-width: 0;
-    flex: 1 1 130px;
-    padding: 2px 8px;
-  }
-
-  .mizuna-emoji-size-btn {
-    padding: 4px 6px;
-    font-size: 0.72rem;
-  }
-
-  .mizuna-emoji-inspect-mode-btn {
-    padding: 4px 8px;
-    font-size: 0.72rem;
-  }
-
-  .mizuna-emoji-grid {
-    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
-    gap: 5px;
-  }
-
-  .mizuna-emoji-grid.size-md {
-    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
-    gap: 6px;
-  }
-
-  .mizuna-emoji-grid.size-lg {
-    grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
-    gap: 8px;
-  }
-
-  .mizuna-emoji-grid.size-lg .mizuna-emoji-cell-img {
-    width: 50px;
-    height: 50px;
-  }
-
-  .mizuna-emoji-inspector-bar {
-    margin: 0 -12px;
-    padding: 8px 12px;
-    gap: 8px;
-  }
-
-  .mizuna-emoji-inspector-thumb {
-    width: 42px;
-    height: 42px;
-  }
-
-  .mizuna-emoji-detail-card {
-    padding: 14px;
-    gap: 10px;
-  }
-
-  .mizuna-emoji-detail-preview {
-    width: 116px;
-    height: 116px;
-  }
-}
-
-@media (max-height: 520px) {
-  .mizuna-emoji-picker-modal {
-    max-height: calc(100dvh - 12px);
-  }
-
-  .mizuna-emoji-picker-body {
-    min-height: 80px;
-  }
-
-  .mizuna-emoji-inspector-bar:has(.mizuna-emoji-inspector-placeholder) {
-    display: none;
-  }
-
-  .mizuna-emoji-detail-preview {
-    width: 96px;
-    height: 96px;
   }
 }
 

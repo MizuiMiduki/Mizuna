@@ -279,9 +279,14 @@ describe('Custom Emoji Feature (v4.2.0)', () => {
       flush();
       expect(screen.getByText('最近使った絵文字')).toBeInTheDocument();
 
-      // ピン留めボタンをクリック
-      const pinBtn = screen.getAllByLabelText('ピン留め')[0];
-      fireEvent.click(pinBtn);
+      // ヘッダーの「固定」モードに切り替えて絵文字をタップし、ピン留めする
+      const pinModeBtn = screen.getByRole('button', { name: '固定' });
+      fireEvent.click(pinModeBtn);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      flush();
+
+      const pinTargetCell = screen.getAllByTitle(/:star_emoji:/)[0];
+      fireEvent.click(pinTargetCell);
       await new Promise((resolve) => setTimeout(resolve, 50));
       flush();
 
