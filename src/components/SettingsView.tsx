@@ -436,15 +436,12 @@ export function SettingsView() {
                   </div>
                 </Show>
 
+                {/* ハッシュタグ候補の自動取得 */}
                 <Show when={showEnableHashtag()}>
-                  <div class="mizuna-setting-row">
+                  <div class="mizuna-setting-row" id="setting_enable_hashtag">
                     <div class="mizuna-setting-info">
-                      <span class="mizuna-setting-label">
-                        {t('settings.enable_hashtag')}
-                      </span>
-                      <span class="mizuna-setting-desc">
-                        {t('settings.enable_hashtag_desc')}
-                      </span>
+                      <div class="mizuna-setting-title">{t('settings.enable_hashtag')}</div>
+                      <div class="mizuna-setting-desc">{t('settings.enable_hashtag_desc')}</div>
                     </div>
                     <div class="mizuna-seg-pills">
                       <button
