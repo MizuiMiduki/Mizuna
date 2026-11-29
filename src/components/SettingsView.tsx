@@ -5,7 +5,7 @@ import { applyCustomCss, sanitizeCustomCss } from '../utils/customCss';
 import { safeSessionStorage } from '../utils/storage';
 import { animateViewEnter } from '../utils/animation';
 
-type SettingsCategory = 'all' | 'post' | 'media' | 'appearance' | 'data';
+type SettingsCategory = 'all' | 'post' | 'misskey' | 'media' | 'appearance' | 'data';
 
 export function SettingsView() {
   const {
@@ -114,13 +114,16 @@ export function SettingsView() {
     return keywords.some((k) => k && k.toLowerCase().includes(q));
   };
 
-  // 1. 投稿設定
-  const showPostVisibility = () => matches(t('settings.group_post'), t('settings.default_visibility'), t('settings.visibility_public'), t('settings.visibility_home'), t('settings.visibility_followers'), '公開範囲', 'visibility');
+  // 1. 投稿設定（共通）
   const showAppendMizuna = () => matches(t('settings.group_post'), t('settings.append_mizuna'), 'from mizuna', 'ミズナ');
-  const showDefaultFederation = () => matches(t('settings.group_post'), t('settings.default_federation'), t('settings.default_federation_desc'), '連合', 'ローカル', 'federation', 'local', 'localOnly');
-  const showEnableCustomEmoji = () => matches(t('settings.group_post'), t('settings.enable_custom_emoji'), t('settings.enable_custom_emoji_desc'), 'カスタム絵文字', '絵文字', 'emoji', 'custom emoji', '通信量');
   const showEnableHashtag = () => matches(t('settings.group_post'), t('settings.enable_hashtag'), t('settings.enable_hashtag_desc'), 'ハッシュタグ', 'タグ', 'hashtag', 'tag', '通信量');
-  const showGroupPost = () => showPostVisibility() || showAppendMizuna() || showDefaultFederation() || showEnableCustomEmoji() || showEnableHashtag();
+  const showGroupPost = () => showAppendMizuna() || showEnableHashtag();
+
+  // 1-b. Misskey専用設定
+  const showPostVisibility = () => matches('Misskey専用設定', 'misskey', t('settings.default_visibility'), t('settings.visibility_public'), t('settings.visibility_home'), t('settings.visibility_followers'), '公開範囲', 'visibility');
+  const showDefaultFederation = () => matches('Misskey専用設定', 'misskey', t('settings.default_federation'), t('settings.default_federation_desc'), '連合', 'ローカル', 'federation', 'local', 'localOnly');
+  const showEnableCustomEmoji = () => matches('Misskey専用設定', 'misskey', t('settings.enable_custom_emoji'), t('settings.enable_custom_emoji_desc'), 'カスタム絵文字', '絵文字', 'emoji', 'custom emoji', '通信量');
+  const showGroupMisskey = () => showPostVisibility() || showDefaultFederation() || showEnableCustomEmoji();
 
   // 2. 画像署名設定
   const showSignaturePos = () => matches(t('settings.group_signature'), t('settings.signature_auto_position'), t('settings.signature_auto_position_desc'), t('settings.signature_pos_none'), t('settings.signature_pos_bottom_right'), t('settings.signature_pos_bottom_left'), t('settings.signature_pos_top_right'), t('settings.signature_pos_top_left'), '署名', 'クレジット', 'signature', 'credit');
@@ -188,6 +191,7 @@ export function SettingsView() {
 
   const hasAnyMatch = () =>
     showGroupPost() ||
+    showGroupMisskey() ||
     showGroupSignature() ||
     showGroupWatermark() ||
     showGroupAppearance() ||
@@ -324,6 +328,7 @@ export function SettingsView() {
             [
               ['all', 'apps', 'すべて'],
               ['post', 'edit_note', '投稿'],
+              ['misskey', 'hub', 'Misskey専用'],
               ['media', 'image', '画像・署名'],
               ['appearance', 'palette', '外観・言語'],
               ['data', 'tune', 'データ・CSS'],
@@ -361,12 +366,86 @@ export function SettingsView() {
             </div>
           </Show>
 
-          {/* 投稿設定グループ */}
+          {/* 投稿設定グループ（共通） */}
           <Show when={isCategoryVisible('post') && showGroupPost()}>
             <div class="mizuna-setting-group">
               {renderGroupHeader('post', 'edit_note', t('settings.group_post'))}
 
               <Show when={isGroupExpanded('post')}>
+                <div class="mizuna-setting-card">
+                {/* (from Mizuna) 付与 */}
+                <Show when={showAppendMizuna()}>
+                  <div class="mizuna-setting-row">
+                    <div class="mizuna-setting-info">
+                      <div class="mizuna-setting-title">{t('settings.append_mizuna')}</div>
+                    </div>
+                    <div class="mizuna-seg-pills">
+                      <button
+                        type="button"
+                        id="is_note_end_mizuna_false"
+                        class={`mizuna-seg-pill ${
+                          !settings().is_note_end_mizuna ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ is_note_end_mizuna: false })}
+                      >
+                        <span>OFF</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="is_note_end_mizuna_true"
+                        class={`mizuna-seg-pill ${
+                          settings().is_note_end_mizuna ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ is_note_end_mizuna: true })}
+                      >
+                        <span>ON</span>
+                      </button>
+                    </div>
+                  </div>
+                </Show>
+
+                {/* ハッシュタグ候補の自動取得 */}
+                <Show when={showEnableHashtag()}>
+                  <div class="mizuna-setting-row" id="setting_enable_hashtag">
+                    <div class="mizuna-setting-info">
+                      <div class="mizuna-setting-title">{t('settings.enable_hashtag')}</div>
+                      <div class="mizuna-setting-desc">{t('settings.enable_hashtag_desc')}</div>
+                    </div>
+                    <div class="mizuna-seg-pills">
+                      <button
+                        type="button"
+                        id="is_enable_hashtag_false"
+                        class={`mizuna-seg-pill ${
+                          !settings().is_enable_hashtag ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ is_enable_hashtag: false })}
+                      >
+                        <span>OFF</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="is_enable_hashtag_true"
+                        class={`mizuna-seg-pill ${
+                          settings().is_enable_hashtag ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ is_enable_hashtag: true })}
+                      >
+                        <span>ON</span>
+                      </button>
+                    </div>
+                  </div>
+                </Show>
+                </div>
+              </Show>
+            </div>
+          </Show>
+
+          {/* Misskey専用設定グループ */}
+          <Show when={isCategoryVisible('misskey') && showGroupMisskey()}>
+            <div class="mizuna-setting-group">
+              {renderGroupHeader('misskey', 'hub', 'Misskey専用設定')}
+
+              <Show when={isGroupExpanded('misskey')}>
                 <div class="mizuna-setting-card">
                 {/* デフォルト投稿範囲 */}
                 <Show when={showPostVisibility()}>
@@ -407,37 +486,6 @@ export function SettingsView() {
                       >
                         <i>lock</i>
                         <span>{t('settings.visibility_followers')}</span>
-                      </button>
-                    </div>
-                  </div>
-                </Show>
-
-                {/* (from Mizuna) 付与 */}
-                <Show when={showAppendMizuna()}>
-                  <div class="mizuna-setting-row">
-                    <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.append_mizuna')}</div>
-                    </div>
-                    <div class="mizuna-seg-pills">
-                      <button
-                        type="button"
-                        id="is_note_end_mizuna_false"
-                        class={`mizuna-seg-pill ${
-                          !settings().is_note_end_mizuna ? 'is-active' : ''
-                        }`}
-                        onClick={() => updateSettings({ is_note_end_mizuna: false })}
-                      >
-                        <span>OFF</span>
-                      </button>
-                      <button
-                        type="button"
-                        id="is_note_end_mizuna_true"
-                        class={`mizuna-seg-pill ${
-                          settings().is_note_end_mizuna ? 'is-active' : ''
-                        }`}
-                        onClick={() => updateSettings({ is_note_end_mizuna: true })}
-                      >
-                        <span>ON</span>
                       </button>
                     </div>
                   </div>
@@ -500,38 +548,6 @@ export function SettingsView() {
                           settings().is_enable_custom_emoji ? 'is-active' : ''
                         }`}
                         onClick={() => updateSettings({ is_enable_custom_emoji: true })}
-                      >
-                        <span>ON</span>
-                      </button>
-                    </div>
-                  </div>
-                </Show>
-
-                {/* ハッシュタグ候補の自動取得 */}
-                <Show when={showEnableHashtag()}>
-                  <div class="mizuna-setting-row" id="setting_enable_hashtag">
-                    <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.enable_hashtag')}</div>
-                      <div class="mizuna-setting-desc">{t('settings.enable_hashtag_desc')}</div>
-                    </div>
-                    <div class="mizuna-seg-pills">
-                      <button
-                        type="button"
-                        id="is_enable_hashtag_false"
-                        class={`mizuna-seg-pill ${
-                          !settings().is_enable_hashtag ? 'is-active' : ''
-                        }`}
-                        onClick={() => updateSettings({ is_enable_hashtag: false })}
-                      >
-                        <span>OFF</span>
-                      </button>
-                      <button
-                        type="button"
-                        id="is_enable_hashtag_true"
-                        class={`mizuna-seg-pill ${
-                          settings().is_enable_hashtag ? 'is-active' : ''
-                        }`}
-                        onClick={() => updateSettings({ is_enable_hashtag: true })}
                       >
                         <span>ON</span>
                       </button>

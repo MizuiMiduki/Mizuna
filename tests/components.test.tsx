@@ -640,6 +640,16 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
+      // カテゴリタブ「Misskey専用」を選択するとMisskey専用設定のみ表示される
+      const misskeyTab = await screen.findByRole('tab', { name: 'Misskey専用' });
+      fireEvent.click(misskeyTab);
+      flush();
+      expect(screen.getByText('Misskey専用設定')).toBeInTheDocument();
+      expect(document.getElementById('visibility_public')).toBeInTheDocument();
+      expect(document.getElementById('default_federation_true')).toBeInTheDocument();
+      expect(document.getElementById('is_enable_custom_emoji_true')).toBeInTheDocument();
+      expect(screen.queryByText(/(投稿のデフォルト設定|Default Post Settings)/)).not.toBeInTheDocument();
+
       // カテゴリタブ「外観・言語」を選択すると投稿設定は非表示になり、外観・言語のみ残る
       const appearanceTab = await screen.findByRole('tab', { name: '外観・言語' });
       fireEvent.click(appearanceTab);
