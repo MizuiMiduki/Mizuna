@@ -6,6 +6,7 @@ import {
   getPinnedEmojis,
   togglePinnedEmoji,
   clearRecentEmojis,
+  extractCustomEmojisFromText,
 } from '../src/utils/customEmojiStorage';
 
 describe('customEmojiStorage', () => {
@@ -49,5 +50,11 @@ describe('customEmojiStorage', () => {
     expect(res3.isPinned).toBe(false);
     expect(res3.list).toEqual(['pin_2']);
     expect(getPinnedEmojis(address)).toEqual(['pin_2']);
+  });
+
+  it('テキスト内のカスタム絵文字ショートコードを重複なく抽出でき、時刻等は除外すること', () => {
+    expect(
+      extractCustomEmojisFromText('こんにちは :star_emoji::heart_emoji: 12:34:56 :star_emoji: :123:')
+    ).toEqual(['star_emoji', 'heart_emoji']);
   });
 });

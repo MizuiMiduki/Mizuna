@@ -110,6 +110,24 @@ export default defineConfig(({ mode }) => {
               'href="/manifest-canary.json"'
             );
         },
+        closeBundle() {
+          if (!isCanary) return;
+          const distOAuthPath = path.resolve(import.meta.dirname, 'dist/oauth-client-metadata.json');
+          const canaryOrigin = 'https://mizuna-canary.blossomsarchive.com';
+          const metadata = {
+            client_id: `${canaryOrigin}/oauth-client-metadata.json`,
+            client_name: 'Mizuna Canary',
+            client_uri: canaryOrigin,
+            redirect_uris: [`${canaryOrigin}/`],
+            scope: 'atproto transition:generic',
+            grant_types: ['authorization_code', 'refresh_token'],
+            response_types: ['code'],
+            token_endpoint_auth_method: 'none',
+            application_type: 'web',
+            dpop_bound_access_tokens: true,
+          };
+          fs.writeFileSync(distOAuthPath, JSON.stringify(metadata, null, 2) + '\n', 'utf-8');
+        },
       },
     ],
     resolve: {

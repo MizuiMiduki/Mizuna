@@ -1,0 +1,712 @@
+import { db, type AccountRecord } from '../db/database';
+import { createDpopProof, refreshBlueskyOAuthToken } from './blueskyOAuth';
+import type { MisskeyFile, MisskeyNote } from './misskeyApi';
+import { detectUrlsInText } from '../utils/urlLinks';
+
+export interface BlueskySessionResult {
+  accessJwt: string;
+  refreshJwt: string;
+  did: string;
+  handle: string;
+  pdsHost: string;
+  displayName: string;
+  avatarUrl: string;
+}
+
+export interface BlueskyFacet {
+  index: {
+    byteStart: number;
+    byteEnd: number;
+  };
+  features: Array<
+    | { $type: 'app.bsky.richtext.facet#link'; uri: string }
+    | { $type: 'app.bsky.richtext.facet#tag'; tag: string }
+    | { $type: 'app.bsky.richtext.facet#mention'; did: string }
+  >;
+}
+
+export function normalizeBlueskyHost(rawHost?: string): string {
+  const cleaned = (rawHost || 'bsky.social')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  return cleaned || 'bsky.social';
+}
+
+export function buildBlueskyServiceUrl(rawHost?: string): string {
+  return `https://${normalizeBlueskyHost(rawHost)}`;
+}
+
+/**
+ * Bluesky の文字数（書記素数 / 300上限）をカウントする
+ */
+export function countBlueskyGraphemes(text: string): number {
+  if (!text) return 0;
+  if (typeof Intl !== 'undefined' && typeof (Intl as any).Segmenter === 'function') {
+    const segmenter = new (Intl as any).Segmenter('und', { granularity: 'grapheme' });
+    let count = 0;
+    for (const _ of segmenter.segment(text)) {
+      count++;
+    }
+    return count;
+  }
+  return [...text].length;
+}
+
+/**
+ * AT URI (at://did/collection/rkey) を分解する
+ */
+export function parseAtUri(uri: string): { repo: string; collection: string; rkey: string } | null {
+  if (!uri.startsWith('at://')) return null;
+  const parts = uri.slice(5).split('/');
+  if (parts.length < 3) return null;
+  return {
+    repo: parts[0],
+    collection: parts[1],
+    rkey: parts.slice(2).join('/'),
+  };
+}
+
+/**
+ * AT URI から Web URL (https://bsky.app/profile/{handleOrDid}/post/{rkey}) を生成する
+ */
+export function buildBlueskyWebUrl(handleOrDid: string, atUri: string): string {
+  const parsed = parseAtUri(atUri);
+  if (!parsed) return `https://bsky.app/profile/${encodeURIComponent(handleOrDid)}`;
+  return `https://bsky.app/profile/${encodeURIComponent(handleOrDid)}/post/${encodeURIComponent(
+    parsed.rkey
+  )}`;
+}
+
+/**
+ * テキスト内の URL・ハッシュタグ・メンションから AT Protocol Facets (UTF-8 バイト位置) を生成する
+ */
+export async function detectBlueskyFacets(
+  text: string,
+  serviceHost = 'bsky.social'
+): Promise<BlueskyFacet[]> {
+  if (!text) return [];
+  const encoder = new TextEncoder();
+  const facets: BlueskyFacet[] = [];
+
+  const toByteIndex = (charIndex: number): number => encoder.encode(text.slice(0, charIndex)).length;
+
+  // 1. URLs (http(s):// 付き、およびスキーム無しドメイン URL)
+  for (const urlMatch of detectUrlsInText(text)) {
+    facets.push({
+      index: {
+        byteStart: toByteIndex(urlMatch.start),
+        byteEnd: toByteIndex(urlMatch.end),
+      },
+      features: [{ $type: 'app.bsky.richtext.facet#link', uri: urlMatch.uri }],
+    });
+  }
+
+  let match: RegExpExecArray | null;
+
+  // 2. Hashtags
+  const tagRegex = /(?:^|[\s\u3000(（[「『])(#([^\s\u3000#.,!?。、！？()（）[\]「」『』]+))/g;
+  while ((match = tagRegex.exec(text)) !== null) {
+    const fullHashTag = match[1];
+    const tag = match[2];
+    if (!tag) continue;
+    const hashOffset = match[0].indexOf(fullHashTag);
+    const start = match.index + hashOffset;
+    const end = start + fullHashTag.length;
+    facets.push({
+      index: {
+        byteStart: toByteIndex(start),
+        byteEnd: toByteIndex(end),
+      },
+      features: [{ $type: 'app.bsky.richtext.facet#tag', tag: tag.slice(0, 64) }],
+    });
+  }
+
+  // 3. Mentions (@handle.domain)
+  const mentionRegex = /(?:^|[\s\u3000(（[「『])(@([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+))/g;
+  const serviceUrl = buildBlueskyServiceUrl(serviceHost);
+  while ((match = mentionRegex.exec(text)) !== null) {
+    const fullMention = match[1];
+    const handle = match[2];
+    const mentionOffset = match[0].indexOf(fullMention);
+    const start = match.index + mentionOffset;
+    const end = start + fullMention.length;
+    try {
+      const resolveRes = await fetch(
+        `${serviceUrl}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`
+      );
+      if (resolveRes.ok) {
+        const data = await resolveRes.json();
+        if (typeof data?.did === 'string' && data.did.startsWith('did:')) {
+          facets.push({
+            index: {
+              byteStart: toByteIndex(start),
+              byteEnd: toByteIndex(end),
+            },
+            features: [{ $type: 'app.bsky.richtext.facet#mention', did: data.did }],
+          });
+        }
+      }
+    } catch {
+      // Ignore mention resolution failure
+    }
+  }
+
+  facets.sort((a, b) => a.index.byteStart - b.index.byteStart);
+  return facets;
+}
+
+/**
+ * アプリパスワードで Bluesky セッションを作成する
+ */
+export async function createBlueskySession(
+  identifier: string,
+  appPassword: string,
+  serviceHost = 'bsky.social'
+): Promise<BlueskySessionResult> {
+  const cleanHost = normalizeBlueskyHost(serviceHost);
+  const serviceUrl = buildBlueskyServiceUrl(cleanHost);
+  const cleanIdentifier = identifier.trim().replace(/^@/, '');
+
+  const res = await fetch(`${serviceUrl}/xrpc/com.atproto.server.createSession`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      identifier: cleanIdentifier,
+      password: appPassword.trim(),
+    }),
+  });
+
+  if (!res.ok) {
+    let errMsg = `HTTP ${res.status}`;
+    try {
+      const errData = await res.json();
+      if (errData?.message) errMsg = String(errData.message);
+    } catch {
+      // Ignore JSON parse error
+    }
+    throw new Error(errMsg);
+  }
+
+  const session = await res.json();
+  const accessJwt = String(session.accessJwt || '');
+  const refreshJwt = String(session.refreshJwt || '');
+  const did = String(session.did || '');
+  const handle = String(session.handle || cleanIdentifier);
+
+  let displayName = handle;
+  let avatarUrl = '';
+
+  try {
+    const profileRes = await fetch(
+      `${serviceUrl}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did || handle)}`,
+      {
+        headers: { Authorization: `Bearer ${accessJwt}` },
+      }
+    );
+    if (profileRes.ok) {
+      const profile = await profileRes.json();
+      if (profile?.displayName) displayName = String(profile.displayName);
+      if (profile?.avatar) avatarUrl = String(profile.avatar);
+    }
+  } catch {
+    // Fallback to handle only
+  }
+
+  return {
+    accessJwt,
+    refreshJwt,
+    did,
+    handle,
+    pdsHost: cleanHost,
+    displayName,
+    avatarUrl,
+  };
+}
+
+/**
+ * Bluesky セッションをリフレッシュして DB を更新する
+ */
+export async function refreshBlueskySession(account: AccountRecord): Promise<{
+  token: string;
+  refreshToken: string;
+  did?: string;
+  username?: string;
+}> {
+  if (!account.refreshToken) {
+    throw new Error('No refresh token available for Bluesky account');
+  }
+  const serviceUrl = buildBlueskyServiceUrl(account.address);
+  const res = await fetch(`${serviceUrl}/xrpc/com.atproto.server.refreshSession`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${account.refreshToken}`,
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Bluesky refreshSession failed: HTTP ${res.status}`);
+  }
+
+  const data = await res.json();
+  const nextToken = String(data.accessJwt || account.token);
+  const nextRefresh = String(data.refreshJwt || account.refreshToken);
+  const nextDid = typeof data.did === 'string' ? data.did : account.did;
+  const nextHandle = typeof data.handle === 'string' ? data.handle : account.username;
+
+  account.token = nextToken;
+  account.refreshToken = nextRefresh;
+  if (nextDid) account.did = nextDid;
+  if (nextHandle) account.username = nextHandle;
+
+  if (typeof account.id === 'number') {
+    await db.account.update(account.id, {
+      token: nextToken,
+      refreshToken: nextRefresh,
+      did: nextDid,
+      username: nextHandle,
+    });
+  }
+
+  return {
+    token: nextToken,
+    refreshToken: nextRefresh,
+    did: nextDid,
+    username: nextHandle,
+  };
+}
+
+async function fetchBlueskyWithAuth(
+  account: AccountRecord,
+  xrpcPath: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  const serviceUrl = buildBlueskyServiceUrl(account.address);
+  const fullUrl = `${serviceUrl}${xrpcPath}`;
+  const isOAuth =
+    account.authMethod === 'oauth' && account.dpopPublicJwk && account.dpopPrivateJwk;
+
+  if (isOAuth) {
+    const makeOAuthRequest = async (accessToken: string, nonce?: string) => {
+      const headers = new Headers(init.headers || {});
+      const dpop = await createDpopProof({
+        htm: init.method || 'GET',
+        htu: fullUrl,
+        publicJwk: account.dpopPublicJwk!,
+        privateJwk: account.dpopPrivateJwk!,
+        nonce,
+        accessToken,
+      });
+      headers.set('Authorization', `DPoP ${accessToken}`);
+      headers.set('DPoP', dpop);
+      return fetch(fullUrl, {
+        ...init,
+        headers,
+      });
+    };
+
+    let res = await makeOAuthRequest(account.token, account.dpopNonce);
+    const nextNonce = res.headers?.get?.('DPoP-Nonce') || undefined;
+    if (nextNonce) {
+      account.dpopNonce = nextNonce;
+      if (typeof account.id === 'number') {
+        await db.account.update(account.id, { dpopNonce: nextNonce });
+      }
+    }
+
+    if ((res.status === 400 || res.status === 401) && nextNonce) {
+      let isNonceError = false;
+      try {
+        const errBody = await res.clone().json();
+        if (errBody?.error === 'use_dpop_nonce') {
+          isNonceError = true;
+        }
+      } catch {
+        // Ignore parse error
+      }
+      if (isNonceError) {
+        res = await makeOAuthRequest(account.token, nextNonce);
+      }
+    }
+
+    if (res.status === 401 && account.refreshToken) {
+      try {
+        const refreshed = await refreshBlueskyOAuthToken(account);
+        res = await makeOAuthRequest(refreshed.token, refreshed.dpopNonce);
+      } catch {
+        // Return original 401 response if refresh fails
+      }
+    }
+    return res;
+  }
+
+  const makeRequest = (bearer: string) => {
+    const headers = new Headers(init.headers || {});
+    headers.set('Authorization', `Bearer ${bearer}`);
+    return fetch(fullUrl, {
+      ...init,
+      headers,
+    });
+  };
+
+  let res = await makeRequest(account.token);
+  if (res.status === 401 && account.refreshToken) {
+    try {
+      const refreshed = await refreshBlueskySession(account);
+      res = await makeRequest(refreshed.token);
+    } catch {
+      // Return original 401 response if refresh fails
+    }
+  }
+  return res;
+}
+
+/**
+ * 最新の Bluesky プロフィール情報を取得する
+ */
+export async function fetchBlueskyProfile(
+  account: AccountRecord
+): Promise<{ name: string; username: string; avatarurl: string; did?: string }> {
+  const actor = account.did || account.username;
+  let profile: any = null;
+  try {
+    const publicRes = await fetch(
+      `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(
+        actor
+      )}`
+    );
+    if (publicRes.ok) {
+      profile = await publicRes.json();
+    }
+  } catch {
+    // Fallback to authenticated PDS request
+  }
+
+  if (!profile) {
+    const res = await fetchBlueskyWithAuth(
+      account,
+      `/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(actor)}`
+    );
+    if (!res.ok) {
+      throw new Error(`Failed to fetch Bluesky profile: HTTP ${res.status}`);
+    }
+    profile = await res.json();
+  }
+
+  return {
+    name: String(profile.displayName || profile.handle || account.name),
+    username: String(profile.handle || account.username),
+    avatarurl: String(profile.avatar || account.avatarurl || ''),
+    did: typeof profile.did === 'string' ? profile.did : account.did,
+  };
+}
+
+/**
+ * 画像を Bluesky PDS にアップロードする (com.atproto.repo.uploadBlob)
+ */
+export async function uploadBlueskyBlob(
+  account: AccountRecord,
+  file: File
+): Promise<{ blob: any; mimeType: string; size: number }> {
+  const res = await fetchBlueskyWithAuth(account, '/xrpc/com.atproto.repo.uploadBlob', {
+    method: 'POST',
+    headers: {
+      'Content-Type': file.type || 'image/webp',
+    },
+    body: file,
+  });
+
+  if (!res.ok) {
+    throw new Error(`Bluesky uploadBlob failed: HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  return {
+    blob: data.blob,
+    mimeType: file.type || 'image/webp',
+    size: file.size,
+  };
+}
+
+/**
+ * Bluesky に投稿を作成する (com.atproto.repo.createRecord)
+ */
+export async function createBlueskyPost(
+  account: AccountRecord,
+  noteContent: string,
+  cwContent: string | null,
+  appendFromMizuna: boolean,
+  options?: {
+    files?: File[];
+    fallbackFiles?: MisskeyFile[];
+    replyNote?: MisskeyNote | null;
+  }
+): Promise<MisskeyNote> {
+  const baseBody =
+    cwContent && cwContent.trim().length > 0
+      ? `[CW: ${cwContent.trim()}]\n${noteContent}`
+      : noteContent;
+  const suffix = appendFromMizuna ? '\n(from Mizuna)' : '';
+  const finalText = baseBody ? baseBody + suffix : appendFromMizuna ? '(from Mizuna)' : '';
+
+  const facets = await detectBlueskyFacets(finalText, account.address);
+
+  let embed: any;
+  const uploadFiles = options?.files ?? [];
+  if (uploadFiles.length > 0) {
+    const uploadedImages = [];
+    for (const file of uploadFiles.slice(0, 4)) {
+      const uploaded = await uploadBlueskyBlob(account, file);
+      uploadedImages.push({
+        alt: '',
+        image: uploaded.blob,
+      });
+    }
+    embed = {
+      $type: 'app.bsky.embed.images',
+      images: uploadedImages,
+    };
+  }
+
+  let reply: any;
+  const replyNote = options?.replyNote;
+  if (replyNote?.bskyUri && replyNote?.bskyCid) {
+    const rootUri = replyNote.bskyRootUri || replyNote.bskyUri;
+    const rootCid = replyNote.bskyRootCid || replyNote.bskyCid;
+    reply = {
+      root: { uri: rootUri, cid: rootCid },
+      parent: { uri: replyNote.bskyUri, cid: replyNote.bskyCid },
+    };
+  }
+
+  const record: Record<string, unknown> = {
+    $type: 'app.bsky.feed.post',
+    text: finalText,
+    createdAt: new Date().toISOString(),
+  };
+  if (facets.length > 0) record.facets = facets;
+  if (embed) record.embed = embed;
+  if (reply) record.reply = reply;
+
+  const repo = account.did || account.username;
+  const res = await fetchBlueskyWithAuth(account, '/xrpc/com.atproto.repo.createRecord', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      repo,
+      collection: 'app.bsky.feed.post',
+      record,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Bluesky createRecord failed: HTTP ${res.status}`);
+  }
+
+  const created = await res.json();
+  const uri = String(created.uri || `at://${repo}/app.bsky.feed.post/${Date.now()}`);
+  const cid = String(created.cid || '');
+
+  return {
+    id: uri,
+    bskyUri: uri,
+    bskyCid: cid,
+    bskyRootUri: reply?.root?.uri || uri,
+    bskyRootCid: reply?.root?.cid || cid,
+    createdAt: String(record.createdAt),
+    text: finalText,
+    cw: null,
+    userId: account.did || account.username,
+    user: {
+      id: account.did || account.username,
+      name: account.name || account.username,
+      username: account.username,
+      avatarUrl: account.avatarurl,
+    },
+    visibility: 'public',
+    replyId: replyNote?.id ?? null,
+    reply: replyNote ?? null,
+    files: options?.fallbackFiles ?? [],
+    repliesCount: 0,
+    renoteCount: 0,
+  };
+}
+
+function mapBlueskyPostViewToNote(
+  postView: any,
+  extras?: { reply?: MisskeyNote | null; renote?: MisskeyNote | null; rootUri?: string; rootCid?: string }
+): MisskeyNote {
+  const author = postView?.author || {};
+  const record = postView?.record || {};
+  const embedImages = Array.isArray(postView?.embed?.images) ? postView.embed.images : [];
+  const files: MisskeyFile[] = embedImages.map((img: any, idx: number) => ({
+    id: `${postView?.cid || 'img'}_${idx}`,
+    url: String(img.fullsize || img.thumb || ''),
+    thumbnailUrl: String(img.thumb || img.fullsize || ''),
+    name: String(img.alt || `image_${idx + 1}.jpg`),
+    type: 'image/jpeg',
+  }));
+
+  const uri = String(postView?.uri || '');
+  const cid = String(postView?.cid || '');
+  const replyRoot = record?.reply?.root;
+
+  return {
+    id: uri,
+    bskyUri: uri,
+    bskyCid: cid,
+    bskyRootUri: extras?.rootUri || replyRoot?.uri || uri,
+    bskyRootCid: extras?.rootCid || replyRoot?.cid || cid,
+    createdAt: String(record?.createdAt || postView?.indexedAt || new Date().toISOString()),
+    text: typeof record?.text === 'string' ? record.text : '',
+    cw: null,
+    userId: String(author.did || author.handle || ''),
+    user: {
+      id: String(author.did || author.handle || ''),
+      name: String(author.displayName || author.handle || ''),
+      username: String(author.handle || ''),
+      avatarUrl: String(author.avatar || ''),
+    },
+    visibility: 'public',
+    replyId: record?.reply?.parent?.uri || null,
+    reply: extras?.reply ?? null,
+    renote: extras?.renote ?? null,
+    files,
+    repliesCount: typeof postView?.replyCount === 'number' ? postView.replyCount : 0,
+    renoteCount: typeof postView?.repostCount === 'number' ? postView.repostCount : 0,
+    reactions:
+      typeof postView?.likeCount === 'number' && postView.likeCount > 0
+        ? { '❤️': postView.likeCount }
+        : undefined,
+  };
+}
+
+/**
+ * Bluesky ユーザーの投稿一覧を取得する (app.bsky.feed.getAuthorFeed)
+ */
+export async function fetchBlueskyUserFeed(
+  account: AccountRecord,
+  limit = 20,
+  cursor?: string
+): Promise<{ notes: MisskeyNote[]; nextCursor?: string }> {
+  const actor = account.did || account.username;
+  const params = new URLSearchParams({
+    actor,
+    limit: String(limit),
+    filter: 'posts_with_replies',
+  });
+  if (cursor) params.set('cursor', cursor);
+
+  const res = await fetchBlueskyWithAuth(
+    account,
+    `/xrpc/app.bsky.feed.getAuthorFeed?${params.toString()}`
+  );
+  if (!res.ok) {
+    throw new Error(`Bluesky getAuthorFeed failed: HTTP ${res.status}`);
+  }
+
+  const data = await res.json();
+  const feed = Array.isArray(data?.feed) ? data.feed : [];
+  const notes: MisskeyNote[] = feed.map((item: any) => {
+    const parentPost = item?.reply?.parent;
+    const replyNote = parentPost?.uri ? mapBlueskyPostViewToNote(parentPost) : null;
+    const isRepost = item?.reason?.$type === 'app.bsky.feed.defs#reasonRepost';
+    const baseNote = mapBlueskyPostViewToNote(item.post, { reply: replyNote });
+    if (isRepost) {
+      return {
+        ...baseNote,
+        renote: baseNote,
+      };
+    }
+    return baseNote;
+  });
+
+  return {
+    notes,
+    nextCursor: typeof data?.cursor === 'string' ? data.cursor : undefined,
+  };
+}
+
+/**
+ * Bluesky のメンション・リプライ通知を取得する (app.bsky.notification.listNotifications)
+ */
+export async function fetchBlueskyNotifications(
+  account: AccountRecord,
+  limit = 20,
+  cursor?: string
+): Promise<{ notes: MisskeyNote[]; nextCursor?: string }> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+  });
+  if (cursor) params.set('cursor', cursor);
+
+  const res = await fetchBlueskyWithAuth(
+    account,
+    `/xrpc/app.bsky.notification.listNotifications?${params.toString()}`
+  );
+  if (!res.ok) {
+    throw new Error(`Bluesky listNotifications failed: HTTP ${res.status}`);
+  }
+
+  const data = await res.json();
+  const notifications = Array.isArray(data?.notifications) ? data.notifications : [];
+  const notes: MisskeyNote[] = [];
+
+  for (const notif of notifications) {
+    if (notif?.reason !== 'reply' && notif?.reason !== 'mention') continue;
+    const record = notif?.record || {};
+    const author = notif?.author || {};
+    const uri = String(notif?.uri || '');
+    const cid = String(notif?.cid || '');
+    notes.push({
+      id: uri,
+      bskyUri: uri,
+      bskyCid: cid,
+      bskyRootUri: record?.reply?.root?.uri || uri,
+      bskyRootCid: record?.reply?.root?.cid || cid,
+      createdAt: String(record?.createdAt || notif?.indexedAt || new Date().toISOString()),
+      text: typeof record?.text === 'string' ? record.text : '',
+      cw: null,
+      userId: String(author.did || author.handle || ''),
+      user: {
+        id: String(author.did || author.handle || ''),
+        name: String(author.displayName || author.handle || ''),
+        username: String(author.handle || ''),
+        avatarUrl: String(author.avatar || ''),
+      },
+      visibility: 'public',
+      replyId: record?.reply?.parent?.uri || null,
+      files: [],
+      repliesCount: 0,
+      renoteCount: 0,
+    });
+  }
+
+  return {
+    notes,
+    nextCursor: typeof data?.cursor === 'string' ? data.cursor : undefined,
+  };
+}
+
+/**
+ * Bluesky の投稿を削除する (com.atproto.repo.deleteRecord)
+ */
+export async function deleteBlueskyPost(account: AccountRecord, atUri: string): Promise<void> {
+  const parsed = parseAtUri(atUri);
+  if (!parsed) {
+    throw new Error('Invalid AT URI for deletion');
+  }
+
+  const res = await fetchBlueskyWithAuth(account, '/xrpc/com.atproto.repo.deleteRecord', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      repo: parsed.repo,
+      collection: parsed.collection,
+      rkey: parsed.rkey,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Bluesky deleteRecord failed: HTTP ${res.status}`);
+  }
+}

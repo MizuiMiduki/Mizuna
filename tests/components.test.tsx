@@ -385,7 +385,7 @@ describe('UI Components', () => {
       ));
 
       expect(screen.getByText('Mizunaについて')).toBeInTheDocument();
-      expect(screen.getByText('Open Source Licenses')).toBeInTheDocument();
+      expect(screen.getByText('Licenses & Brand Assets')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /(更新を確認|Check)/i })).toBeInTheDocument();
     });
 
@@ -631,6 +631,50 @@ describe('UI Components', () => {
       expect(screen.getByText(/(その他|Other)/)).toBeInTheDocument();
       expect(screen.getByText(/(アプリのキャッシュクリア|Clear App Cache)/)).toBeInTheDocument();
       expect(screen.queryByText(/(最新バージョンの確認|Check for Updates)/)).not.toBeInTheDocument();
+    });
+
+    it('カテゴリタブでの絞り込みとセクションの折りたたみ・展開ができること', async () => {
+      render(() => (
+        <AppProvider>
+          <SettingsView />
+        </AppProvider>
+      ));
+
+      // カテゴリタブ「Misskey専用」を選択するとMisskey専用設定のみ表示される
+      const misskeyTab = await screen.findByRole('tab', { name: 'Misskey専用' });
+      fireEvent.click(misskeyTab);
+      flush();
+      expect(screen.getByText('Misskey専用設定')).toBeInTheDocument();
+      expect(document.getElementById('visibility_public')).toBeInTheDocument();
+      expect(document.getElementById('default_federation_true')).toBeInTheDocument();
+      expect(document.getElementById('is_enable_custom_emoji_true')).toBeInTheDocument();
+      expect(screen.queryByText(/(投稿のデフォルト設定|Default Post Settings)/)).not.toBeInTheDocument();
+
+      // カテゴリタブ「外観・言語」を選択すると投稿設定は非表示になり、外観・言語のみ残る
+      const appearanceTab = await screen.findByRole('tab', { name: '外観・言語' });
+      fireEvent.click(appearanceTab);
+      flush();
+      expect(screen.queryByText(/(投稿のデフォルト設定|Default Post Settings)/)).not.toBeInTheDocument();
+      expect(screen.getByText(/(表示言語|Display Language)/)).toBeInTheDocument();
+
+      // 検索入力時はカテゴリを超えてヒットする
+      const searchInput = screen.getByRole('textbox', { name: /(設定を検索|Search settings)/ });
+      fireEvent.input(searchInput, { target: { value: '透かし' } });
+      flush();
+      expect(screen.getAllByText(/(画像透かし|Watermark)/).length).toBeGreaterThan(0);
+
+      // 検索をクリアして「すべて」に戻し、セクションを折りたためることを確認
+      fireEvent.input(searchInput, { target: { value: '' } });
+      fireEvent.click(screen.getByRole('tab', { name: 'すべて' }));
+      flush();
+
+      const postHeader = screen
+        .getByText(/(投稿のデフォルト設定|Default Post Settings)/)
+        .closest('button') as HTMLButtonElement;
+      expect(postHeader.getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(postHeader);
+      flush();
+      expect(postHeader.getAttribute('aria-expanded')).toBe('false');
     });
   });
 
@@ -1193,13 +1237,20 @@ describe('UI Components', () => {
       fireEvent.click(authorChip);
       flush();
 
+      // 初期状態ではチェックボックスは非表示、「同時送信」ボタンを押すと表示される
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      const multiToggleBtn = await screen.findByRole('button', { name: /(同時送信|Multi-post)/i });
+      fireEvent.click(multiToggleBtn);
+      flush();
+      expect(screen.getAllByRole('checkbox').length).toBeGreaterThanOrEqual(2);
+
       // 「すべて選択」をクリック
       const selectAllBtn = await screen.findByRole('button', { name: /すべて選択|Select all/i });
       fireEvent.click(selectAllBtn);
       flush();
 
       // 「確定」をクリック
-      const confirmBtn = await screen.findByRole('button', { name: /2件で確定|Confirm \(2\)/i });
+      const confirmBtn = await screen.findByRole('button', { name: /(確定|Confirm)/i });
       fireEvent.click(confirmBtn);
       flush();
 

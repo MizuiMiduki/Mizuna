@@ -3,7 +3,8 @@ import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { escapeHtml } from '../utils/mfm';
 import { hasDrivePermission, hasHistoryPermission, getMissingPermissions } from '../utils/version';
-import type { AccountRecord } from '../db/database';
+import { getAccountPlatform, isBlueskyAccount, type AccountRecord } from '../db/database';
+import { PlatformIcon } from './PlatformIcon';
 import { EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
 
 export function AccountView() {
@@ -342,13 +343,24 @@ export function AccountView() {
                 <div class="mizuna-acc-body">
                   <div class="mizuna-acc-toprow">
                     <span class="mizuna-acc-name">{account.name}</span>
+                    <span
+                      class={`mizuna-platform-icon-badge ${
+                        isBlueskyAccount(account) ? 'is-bluesky' : 'is-misskey'
+                      }`}
+                      title={isBlueskyAccount(account) ? 'Bluesky' : 'Misskey'}
+                      aria-label={isBlueskyAccount(account) ? 'Bluesky' : 'Misskey'}
+                    >
+                      <PlatformIcon platform={getAccountPlatform(account)} size={14} />
+                    </span>
                     <Show when={isActive()}>
                       <span class="mizuna-active-pill">ACTIVE</span>
                     </Show>
                   </div>
                   <div class="mizuna-acc-handle">
                     @{account.username}
-                    <span class="mizuna-acc-host">@{account.address}</span>
+                    <Show when={!isBlueskyAccount(account)}>
+                      <span class="mizuna-acc-host">@{account.address}</span>
+                    </Show>
                   </div>
                 </div>
 
@@ -365,7 +377,7 @@ export function AccountView() {
 
                 <Show when={!isReorderMode()}>
                   <div class="mizuna-acc-meta">
-                    <Show when={!hasDrivePermission(account.add_mizuna_versinon)}>
+                    <Show when={!isBlueskyAccount(account) && !hasDrivePermission(account.add_mizuna_versinon)}>
                       <button
                         type="button"
                         class="mizuna-perm-warning-badge drive"
@@ -379,7 +391,7 @@ export function AccountView() {
                         <span>画像非対応</span>
                       </button>
                     </Show>
-                    <Show when={!hasHistoryPermission(account.add_mizuna_versinon)}>
+                    <Show when={!isBlueskyAccount(account) && !hasHistoryPermission(account.add_mizuna_versinon)}>
                       <button
                         type="button"
                         class="mizuna-perm-warning-badge history"

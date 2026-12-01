@@ -8,6 +8,13 @@ import {
   untrack,
 } from 'solid-js';
 import { Portal } from '@solidjs/web';
+import { isBlueskyAccount } from '../db/database';
+import {
+  buildBlueskyWebUrl,
+  deleteBlueskyPost,
+  fetchBlueskyNotifications,
+  fetchBlueskyUserFeed,
+} from '../services/blueskyApi';
 import {
   deleteMisskeyNote,
   fetchNoteChildren,
@@ -73,9 +80,10 @@ export function HistoryView() {
   let settleAnim: Animation | null = null;
   let startAngle = 0;
 
-  const isHistorySupported = createMemo(() =>
-    hasHistoryPermission(currentUser()?.add_mizuna_versinon)
+  const isHistorySupported = createMemo(
+    () => isBlueskyAccount(currentUser()) || hasHistoryPermission(currentUser()?.add_mizuna_versinon)
   );
+  const bskyCursorMap = new Map<string, string | undefined>();
 
   const [activeTab, setActiveTab] = createSignal<HistoryTab>('my_notes');
   const [notes, setNotes] = createSignal<MisskeyNote[]>([]);
@@ -302,6 +310,7 @@ export function HistoryView() {
   const mfmOptions = createMemo<RenderMfmOptions>(() => ({
     serverAddress: currentUser()?.address,
     serverEmojiMap: serverEmojiMap(),
+    linkifySchemelessUrls: isBlueskyAccount(currentUser()),
   }));
 
   const getAccountKey = () => getAccountCacheKey(currentUser());
@@ -362,15 +371,28 @@ export function HistoryView() {
       const untilId = currentNotes.length > 0 ? currentNotes[currentNotes.length - 1].id : undefined;
 
       let fetched: MisskeyNote[] = [];
-      if (targetTab === 'my_notes') {
-        fetched = await fetchUserNotes(user, { limit: 10, untilId });
+      let nextHasMore = false;
+      if (isBlueskyAccount(user)) {
+        const cursorKey = `${reqAccountKey}:${targetTab}`;
+        const cursor = reset ? undefined : bskyCursorMap.get(cursorKey);
+        const res =
+          targetTab === 'my_notes'
+            ? await fetchBlueskyUserFeed(user, 10, cursor)
+            : await fetchBlueskyNotifications(user, 10, cursor);
+        fetched = res.notes;
+        bskyCursorMap.set(cursorKey, res.nextCursor);
+        nextHasMore = Boolean(res.nextCursor) && fetched.length > 0;
       } else {
-        fetched = await fetchUserMentions(user, { limit: 10, untilId });
+        if (targetTab === 'my_notes') {
+          fetched = await fetchUserNotes(user, { limit: 10, untilId });
+        } else {
+          fetched = await fetchUserMentions(user, { limit: 10, untilId });
+        }
+        nextHasMore = fetched.length >= 10;
       }
 
       if (reqSeq !== loadNotesSeq) return;
 
-      const nextHasMore = fetched.length >= 10;
       if (!nextHasMore) {
         setHasMore(false);
       }
@@ -572,7 +594,10 @@ export function HistoryView() {
   const openNoteInBrowser = (noteId: string) => {
     const user = currentUser();
     if (!user) return;
-    window.open(`https://${user.address}/notes/${noteId}`, '_blank', 'noopener,noreferrer');
+    const url = isBlueskyAccount(user)
+      ? buildBlueskyWebUrl(user.username, noteId)
+      : `https://${user.address}/notes/${noteId}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleVotePoll = async (targetNote: MisskeyNote, choiceIndex: number) => {
@@ -620,7 +645,11 @@ export function HistoryView() {
 
     setDeletingNoteId(noteId);
     try {
-      await deleteMisskeyNote(user, noteId);
+      if (isBlueskyAccount(user)) {
+        await deleteBlueskyPost(user, noteId);
+      } else {
+        await deleteMisskeyNote(user, noteId);
+      }
 
       const nextNotes = notes().filter((n) => n.id !== noteId);
       setNotes(nextNotes);

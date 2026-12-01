@@ -202,7 +202,7 @@ describe('Custom Emoji Feature (v4.2.0)', () => {
       fetchSpy.mockRestore();
     });
 
-    it('絵文字を選択すると最近使った絵文字に登録され、ピン留め操作ができること', async () => {
+    it('絵文字は選択時点では最近使った絵文字に登録されず、実際に送信したときに登録され、ピン留め操作もできること', async () => {
       await db.setting.update(1, { is_enable_custom_emoji: true });
 
       const mockEmojis = [
@@ -215,6 +215,24 @@ describe('Custom Emoji Feature (v4.2.0)', () => {
           return {
             ok: true,
             json: async () => ({ emojis: mockEmojis }),
+          } as any;
+        }
+        if (String(url).includes('/api/notes/create')) {
+          return {
+            ok: true,
+            json: async () => ({
+              createdNote: {
+                id: 'note_emoji_1',
+                createdAt: new Date().toISOString(),
+                text: ':star_emoji:',
+                user: {
+                  id: 'u1',
+                  name: 'テストユーザー',
+                  username: 'test_user',
+                  avatarUrl: 'https://example.com/avatar.webp',
+                },
+              },
+            }),
           } as any;
         }
         return { ok: false } as any;
@@ -234,23 +252,41 @@ describe('Custom Emoji Feature (v4.2.0)', () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       flush();
 
-      // star_emoji を選択
+      // star_emoji を選択（この時点では未送信なので「最近使った絵文字」には出ない）
       const starCell = await screen.findByTitle(/:star_emoji:/);
       fireEvent.click(starCell);
       await new Promise((resolve) => setTimeout(resolve, 50));
       flush();
 
-      // 再度ピッカーを開く
       fireEvent.click(emojiBtn!);
       await new Promise((resolve) => setTimeout(resolve, 100));
       flush();
+      expect(screen.queryByText('最近使った絵文字')).not.toBeInTheDocument();
 
-      // 「最近使った絵文字」セクションが表示されていること
+      // ピッカーを閉じて実際にノートを送信
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      flush();
+
+      const submitBtn = document.querySelector('.mizuna-send-btn') as HTMLButtonElement;
+      fireEvent.click(submitBtn);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      flush();
+
+      // 再度ピッカーを開くと「最近使った絵文字」セクションが表示されていること
+      fireEvent.click(emojiBtn!);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      flush();
       expect(screen.getByText('最近使った絵文字')).toBeInTheDocument();
 
-      // ピン留めボタンをクリック
-      const pinBtn = screen.getAllByLabelText('ピン留め')[0];
-      fireEvent.click(pinBtn);
+      // ヘッダーの「固定」モードに切り替えて絵文字をタップし、ピン留めする
+      const pinModeBtn = screen.getByRole('button', { name: '固定' });
+      fireEvent.click(pinModeBtn);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      flush();
+
+      const pinTargetCell = screen.getAllByTitle(/:star_emoji:/)[0];
+      fireEvent.click(pinTargetCell);
       await new Promise((resolve) => setTimeout(resolve, 50));
       flush();
 

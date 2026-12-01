@@ -20,12 +20,21 @@ import {
   deleteDraftDb,
   clearAllDraftsDb,
   countDraftsDb,
+  isBlueskyAccount,
   type AccountRecord,
   type SettingRecord,
   type DraftRecord,
   type DraftAttachedImage,
   type PollExpirationMode,
 } from '../db/database';
+import {
+  createBlueskySession,
+  fetchBlueskyProfile,
+} from '../services/blueskyApi';
+import {
+  completeBlueskyOAuthCallback,
+  startBlueskyOAuthLogin,
+} from '../services/blueskyOAuth';
 import {
   checkMiAuthSession,
   fetchLatestAccountInfo,
@@ -189,6 +198,8 @@ interface AppContextValue {
   deleteAllDrafts: () => Promise<void>;
 
   // アカウント・設定操作
+  startBlueskyOAuth: (identifierOrHost?: string) => Promise<void>;
+  addBlueskyAccount: (identifier: string, appPassword: string, serviceHost?: string) => Promise<boolean>;
   switchAccount: (accountId: number, silent?: boolean) => Promise<void>;
   deleteSelectedAccounts: (accountIds: number[]) => Promise<void>;
   reorderAccounts: (newOrderedIds: number[]) => Promise<void>;
@@ -817,6 +828,90 @@ export function AppProvider(props: { children: JSX.Element }) {
   };
 
   /**
+   * Bluesky OAuth コールバック (?code=...&state=...) の処理
+   */
+  const handleBlueskyOAuthCallbackIfPresent = async (): Promise<boolean> => {
+    const search = typeof window !== 'undefined' ? window.location.search : '';
+    if (!search || (!search.includes('code=') && !search.includes('error='))) {
+      return false;
+    }
+    const params = new URLSearchParams(search);
+    if (!params.has('state')) {
+      return false;
+    }
+
+    try {
+      const result = await completeBlueskyOAuthCallback(search);
+      const existingAccounts = await db.account.toArray();
+      const existing = existingAccounts.find(
+        (acc) =>
+          isBlueskyAccount(acc) &&
+          ((result.did && acc.did === result.did) ||
+            (acc.username.toLowerCase() === result.handle.toLowerCase() &&
+              acc.address.toLowerCase() === result.pdsHost.toLowerCase()))
+      );
+
+      let targetId: number;
+      if (existing && typeof existing.id === 'number') {
+        await db.account.update(existing.id, {
+          platform: 'bluesky',
+          authMethod: 'oauth',
+          token: result.accessToken,
+          refreshToken: result.refreshToken,
+          did: result.did,
+          dpopPublicJwk: result.dpopPublicJwk,
+          dpopPrivateJwk: result.dpopPrivateJwk,
+          oauthTokenEndpoint: result.tokenEndpoint,
+          oauthIssuer: result.issuer,
+          oauthClientId: result.clientId,
+          dpopNonce: result.dpopNonce,
+          name: result.displayName || result.handle,
+          username: result.handle,
+          address: result.pdsHost,
+          avatarurl: result.avatarUrl || '/icon.png',
+          add_mizuna_versinon: MIZUNA_VERSION,
+        });
+        targetId = existing.id;
+      } else {
+        targetId = (await db.account.add({
+          platform: 'bluesky',
+          authMethod: 'oauth',
+          token: result.accessToken,
+          refreshToken: result.refreshToken,
+          did: result.did,
+          dpopPublicJwk: result.dpopPublicJwk,
+          dpopPrivateJwk: result.dpopPrivateJwk,
+          oauthTokenEndpoint: result.tokenEndpoint,
+          oauthIssuer: result.issuer,
+          oauthClientId: result.clientId,
+          dpopNonce: result.dpopNonce,
+          name: result.displayName || result.handle,
+          username: result.handle,
+          address: result.pdsHost,
+          avatarurl: result.avatarUrl || '/icon.png',
+          add_mizuna_versinon: MIZUNA_VERSION,
+        })) as number;
+      }
+
+      await updateSettingDb({ select_user: targetId });
+      setSettings((prev) => ({ ...prev, select_user: targetId }));
+      window.history.replaceState({}, document.title, '/');
+      showToast(
+        existing
+          ? `@${result.handle} (Bluesky) を更新しました！`
+          : `@${result.handle} (Bluesky) を追加しました！`,
+        'success'
+      );
+      return true;
+    } catch (err: any) {
+      console.error('Bluesky OAuth callback error:', err);
+      showToast(err?.message || 'Bluesky OAuth 認証に失敗しました', 'error');
+      window.history.replaceState({}, document.title, '/');
+      return false;
+    }
+  };
+
+  /**
    * リリースノートの更新チェック
    */
   const checkNewReleaseNote = async (currentSettings: SettingRecord) => {
@@ -1084,15 +1179,18 @@ export function AppProvider(props: { children: JSX.Element }) {
         setLocalOnly(Boolean(loadedSettings.default_local_only));
         setEndMizuna(loadedSettings.is_note_end_mizuna);
 
-        // MiAuthのコールバックがあれば処理
+        // MiAuth / Bluesky OAuth のコールバックがあれば処理
         const addedViaMiAuth = await handleMiAuthCallbackIfPresent();
+        const addedViaBlueskyOAuth = addedViaMiAuth
+          ? false
+          : await handleBlueskyOAuthCallbackIfPresent();
 
         // アカウント読み込み
         const loadedAccounts = await reloadAccounts();
 
         if (loadedAccounts && loadedAccounts.length > 0) {
           applyWebShareTargetToForm();
-          if (addedViaMiAuth || hasShareParams) {
+          if (addedViaMiAuth || addedViaBlueskyOAuth || hasShareParams) {
             setCurrentViewInternal('note');
           } else if (savedView && savedView !== 'add_account') {
             setCurrentViewInternal(savedView);
@@ -1815,6 +1913,21 @@ export function AppProvider(props: { children: JSX.Element }) {
       const results = await Promise.all(
         list.map(async (acc) => {
           try {
+            if (isBlueskyAccount(acc)) {
+              const data = await fetchBlueskyProfile(acc);
+              return {
+                account: acc,
+                success: true,
+                changes: {
+                  name: data.name || data.username,
+                  username: data.username,
+                  avatarurl: data.avatarurl || '/icon.png',
+                  did: data.did,
+                  token: acc.token,
+                  refreshToken: acc.refreshToken,
+                },
+              };
+            }
             const data = await fetchLatestAccountInfo(acc);
             return {
               account: acc,
@@ -1876,6 +1989,72 @@ export function AppProvider(props: { children: JSX.Element }) {
       console.error('[AccountSync] 予期しない同期エラー (エラートースト非表示):', unexpectedErr);
     } finally {
       setIsSyncingAccounts(false);
+    }
+  };
+
+  const startBlueskyOAuth = async (identifierOrHost?: string): Promise<void> => {
+    try {
+      const authorizeUrl = await startBlueskyOAuthLogin(identifierOrHost);
+      location.assign(authorizeUrl);
+    } catch (err: any) {
+      console.error('Bluesky OAuth start error:', err);
+      showToast(err?.message || 'Bluesky OAuth の開始に失敗しました', 'error');
+    }
+  };
+
+  const addBlueskyAccount = async (
+    identifier: string,
+    appPassword: string,
+    serviceHost = 'bsky.social'
+  ): Promise<boolean> => {
+    try {
+      const session = await createBlueskySession(identifier, appPassword, serviceHost);
+      const allExisting = await db.account.toArray();
+      const existing = allExisting.find(
+        (acc) =>
+          isBlueskyAccount(acc) &&
+          ((session.did && acc.did === session.did) ||
+            (acc.username.toLowerCase() === session.handle.toLowerCase() &&
+              acc.address.toLowerCase() === session.pdsHost.toLowerCase()))
+      );
+
+      let targetId: number;
+      if (existing && typeof existing.id === 'number') {
+        await db.account.update(existing.id, {
+          platform: 'bluesky',
+          token: session.accessJwt,
+          refreshToken: session.refreshJwt,
+          did: session.did,
+          name: session.displayName || session.handle,
+          username: session.handle,
+          address: session.pdsHost,
+          avatarurl: session.avatarUrl || '/icon.png',
+          add_mizuna_versinon: MIZUNA_VERSION,
+        });
+        targetId = existing.id;
+      } else {
+        targetId = (await db.account.add({
+          platform: 'bluesky',
+          token: session.accessJwt,
+          refreshToken: session.refreshJwt,
+          did: session.did,
+          name: session.displayName || session.handle,
+          username: session.handle,
+          address: session.pdsHost,
+          avatarurl: session.avatarUrl || '/icon.png',
+          add_mizuna_versinon: MIZUNA_VERSION,
+        })) as number;
+      }
+
+      await reloadAccounts();
+      await switchAccount(targetId, true);
+      setCurrentView('note');
+      showToast(`@${session.handle} (Bluesky) を追加しました`, 'success');
+      return true;
+    } catch (err: any) {
+      console.error('Bluesky login error:', err);
+      showToast(err?.message || 'Bluesky へのログインに失敗しました', 'error');
+      return false;
     }
   };
 
@@ -2115,7 +2294,16 @@ export function AppProvider(props: { children: JSX.Element }) {
                       ? rawAvatar
                       : '/icon.png';
                   return {
+                    platform: item.platform === 'bluesky' ? 'bluesky' : 'misskey',
                     token: String(item.token ?? '').trim(),
+                    refreshToken:
+                      typeof item.refreshToken === 'string' && item.refreshToken.trim()
+                        ? item.refreshToken.trim()
+                        : undefined,
+                    did:
+                      typeof item.did === 'string' && item.did.trim()
+                        ? item.did.trim()
+                        : undefined,
                     name: String(item.name ?? item.username ?? ''),
                     username: String(item.username ?? '').trim(),
                     address: /[/?#\s]/.test(cleanAddr) ? '' : cleanAddr,
@@ -2128,15 +2316,20 @@ export function AppProvider(props: { children: JSX.Element }) {
               const recordsToInsert: AccountRecord[] = [];
               for (const record of sanitized) {
                 if (!record.token || !record.username || !record.address) continue;
+                const recordPlatform = record.platform === 'bluesky' ? 'bluesky' : 'misskey';
                 const existing = allExistingAccounts.find(
                   (acc) =>
+                    (acc.platform === 'bluesky' ? 'bluesky' : 'misskey') === recordPlatform &&
                     acc.username.toLowerCase() === record.username.toLowerCase() &&
                     acc.address.toLowerCase() === record.address.toLowerCase()
                 );
                 if (existing && existing.id !== undefined) {
                   // 同一アカウントが存在する場合はトークンや最新情報を上書き
                   await db.account.update(existing.id, {
+                    platform: recordPlatform,
                     token: record.token,
+                    refreshToken: record.refreshToken,
+                    did: record.did,
                     name: record.name,
                     avatarurl: record.avatarurl,
                     add_mizuna_versinon: record.add_mizuna_versinon,
@@ -2220,6 +2413,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     restoreDraft,
     deleteDraftById,
     deleteAllDrafts,
+    startBlueskyOAuth,
+    addBlueskyAccount,
     switchAccount,
     deleteSelectedAccounts,
     reorderAccounts,

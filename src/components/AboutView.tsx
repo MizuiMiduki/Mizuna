@@ -53,6 +53,20 @@ const OSS_LICENSES = [
     license: 'SIL Open Font License / Apache-2.0 License',
     copyright: 'Google LLC',
   },
+  {
+    name: 'Misskey Brand Icon',
+    license: 'Brand Asset / Trademark',
+    copyright: 'Copyright (c) syuilo and misskey-project',
+    url: 'https://misskey-hub.net/',
+    description: 'Misskey 公式シンボルマーク（プラットフォーム識別アイコンとして使用）',
+  },
+  {
+    name: 'Bluesky Butterfly Logo',
+    license: 'Brand Asset / Trademark',
+    copyright: '© Bluesky Social PBC',
+    url: 'https://bsky.app/',
+    description: 'Bluesky 公式バタフライロゴ（プラットフォーム識別アイコンとして使用）',
+  },
 ];
 
 export function AboutView() {
@@ -268,8 +282,8 @@ export function AboutView() {
         </div>
       </div>
 
-      {/* OSS ライセンス一覧 */}
-      <div class="mizuna-group-label">Open Source Licenses</div>
+      {/* ライセンス・ブランドアセット一覧 */}
+      <div class="mizuna-group-label">Licenses &amp; Brand Assets</div>
       <div class="mizuna-oss-list">
         <For each={OSS_LICENSES}>
           {(oss) => (

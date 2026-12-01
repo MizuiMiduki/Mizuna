@@ -7,6 +7,9 @@ import {
   onSettled,
   Show,
 } from 'solid-js';
+import { getAccountPlatform, isBlueskyAccount } from '../db/database';
+import { PlatformIcon } from './PlatformIcon';
+import { countBlueskyGraphemes, createBlueskyPost } from '../services/blueskyApi';
 import {
   createMisskeyNote,
   fetchServerHashtagList,
@@ -28,6 +31,7 @@ import { getDisplayAvatarUrl } from '../utils/image';
 import { type ImageEditState } from '../utils/imageEditor';
 import { comparisonVersion, hasDrivePermission } from '../utils/version';
 import { renderMfm, insertMfmTag } from '../utils/mfm';
+import { prependHttpsToSchemelessUrls } from '../utils/urlLinks';
 import {
   animateModalEnter,
   animateModalLeave,
@@ -50,6 +54,7 @@ import {
   extractHashtagsFromText,
 } from '../utils/hashtagAutocomplete';
 import { getRecentHashtags, addRecentHashtag } from '../utils/hashtagStorage';
+import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmojiStorage';
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ImageEditorModal } from './ImageEditorModal';
@@ -594,6 +599,19 @@ export function NoteView() {
     }
   };
 
+  const recordUsedCustomEmojis = (address: string, noteBody: string, cwBody: string | null) => {
+    if (!address) return;
+    const emojis = [
+      ...extractCustomEmojisFromText(noteBody),
+      ...(cwBody ? extractCustomEmojisFromText(cwBody) : []),
+    ];
+    if (emojis.length === 0) return;
+
+    for (const name of [...new Set(emojis)]) {
+      addRecentEmoji(address, name);
+    }
+  };
+
   // Androidの戻るボタン対応：画像加工モーダル・プレビュー・アカウントピッカーを戻る操作で安全に閉じる
   createEffect(
     () => editingImageItem(),
@@ -640,9 +658,20 @@ export function NoteView() {
   let pickerCardRef: HTMLDivElement | undefined;
   let pickerBackdropRef: HTMLDivElement | undefined;
 
-  const maxCharCount = createMemo(() => (endMizuna() ? 2986 : 3000));
-  const isImageSupported = createMemo(() => hasDrivePermission(currentUser()?.add_mizuna_versinon));
-  const noteLength = createMemo(() => noteText().length);
+  const hasBlueskyTarget = createMemo(() => targetAccounts().some((acc) => isBlueskyAccount(acc)));
+
+  const maxCharCount = createMemo(() => {
+    if (hasBlueskyTarget()) {
+      return endMizuna() ? 286 : 300;
+    }
+    return endMizuna() ? 2986 : 3000;
+  });
+  const isImageSupported = createMemo(
+    () => isBlueskyAccount(currentUser()) || hasDrivePermission(currentUser()?.add_mizuna_versinon)
+  );
+  const noteLength = createMemo(() =>
+    hasBlueskyTarget() ? countBlueskyGraphemes(noteText()) : noteText().length
+  );
   const cwLength = createMemo(() => cwText().length);
 
   const previewNoteText = createMemo(() => {
@@ -654,11 +683,27 @@ export function NoteView() {
 
   const renderedNoteHtml = createMemo(() => {
     if (!showPreview()) return '';
-    return renderMfm(previewNoteText(), null, { serverAddress: currentUser()?.address });
+    const isMainBluesky = isBlueskyAccount(currentUser());
+    const text =
+      !isMainBluesky && hasBlueskyTarget()
+        ? prependHttpsToSchemelessUrls(previewNoteText())
+        : previewNoteText();
+    return renderMfm(text, null, {
+      serverAddress: currentUser()?.address,
+      linkifySchemelessUrls: isMainBluesky,
+    });
   });
   const renderedCwHtml = createMemo(() => {
     if (!showPreview()) return '';
-    return renderMfm(cwText(), null, { serverAddress: currentUser()?.address });
+    const isMainBluesky = isBlueskyAccount(currentUser());
+    const text =
+      !isMainBluesky && hasBlueskyTarget()
+        ? prependHttpsToSchemelessUrls(cwText())
+        : cwText();
+    return renderMfm(text, null, {
+      serverAddress: currentUser()?.address,
+      linkifySchemelessUrls: isMainBluesky,
+    });
   });
 
   const handleInsertMfm = (prefix: string, suffix: string, placeholder = '') => {
@@ -867,16 +912,18 @@ export function NoteView() {
 
   const handleCheckAutocomplete = (field: 'note' | 'cw', text: string, targetEl: HTMLTextAreaElement) => {
     const cursorPos = targetEl.selectionStart ?? text.length;
-    const { active, query, startPos } = getMfmTriggerInfo(text, cursorPos);
-    if (active) {
-      setAcActive(true);
-      setAcQuery(query);
-      setAcStartPos(startPos);
-      setAcIndex(0);
-      setAcField(field);
-      setHtActive(false);
-      updateAutocompletePosition(targetEl, startPos, setAcPos);
-      return;
+    if (!hasBlueskyTarget()) {
+      const { active, query, startPos } = getMfmTriggerInfo(text, cursorPos);
+      if (active) {
+        setAcActive(true);
+        setAcQuery(query);
+        setAcStartPos(startPos);
+        setAcIndex(0);
+        setAcField(field);
+        setHtActive(false);
+        updateAutocompletePosition(targetEl, startPos, setAcPos);
+        return;
+      }
     }
 
     setAcActive(false);
@@ -1066,8 +1113,10 @@ export function NoteView() {
     const rawNote = noteText();
     const rawCw = cwText();
 
+    const includeCw = !hasBlueskyTarget() && cwEnabled();
+
     // CWバリデーション
-    if (cwEnabled()) {
+    if (includeCw) {
       const trimmedCw = rawCw.replace(/[\s\u3000]/g, '');
       if (trimmedCw.length === 0) {
         showToast(t('note.empty_desc'), 'warning', t('note.cw_empty'));
@@ -1080,15 +1129,16 @@ export function NoteView() {
     }
 
     // ノート本文バリデーション（アンケート有効時は本文なしでも送信可）
+    const includePoll = !hasBlueskyTarget() && pollEnabled();
     const trimmedNote = rawNote.replace(/[\s\u3000]/g, '');
-    if (trimmedNote.length === 0 && !pollEnabled()) {
+    if (trimmedNote.length === 0 && !includePoll) {
       showToast(t('note.empty_desc'), 'warning', t('note.empty'));
       return;
     }
 
     // アンケートバリデーション
     let pollParam: MisskeyPollParam | undefined;
-    if (pollEnabled()) {
+    if (includePoll) {
       const validChoices = pollChoices()
         .map((c) => c.trim())
         .filter((c) => c.length > 0);
@@ -1141,7 +1191,7 @@ export function NoteView() {
     const images = attachedImages();
     if (images.length > 0) {
       if (targets.length === 1) {
-        if (!hasDrivePermission(targets[0].add_mizuna_versinon)) {
+        if (!isBlueskyAccount(targets[0]) && !hasDrivePermission(targets[0].add_mizuna_versinon)) {
           showToast(
             'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
             'warning',
@@ -1150,7 +1200,9 @@ export function NoteView() {
           return;
         }
       } else {
-        const unsupported = targets.filter((acc) => !hasDrivePermission(acc.add_mizuna_versinon));
+        const unsupported = targets.filter(
+          (acc) => !isBlueskyAccount(acc) && !hasDrivePermission(acc.add_mizuna_versinon)
+        );
         if (unsupported.length > 0) {
           showToast(
             t('note.multi_image_unsupported', {
@@ -1179,55 +1231,83 @@ export function NoteView() {
 
       if (targets.length === 1) {
         const targetAcc = targets[0];
-        let fileIds: string[] | undefined;
-        if (images.length > 0) {
-          let uploadedIds: string[] = [];
-          if (localFiles.length > 0) {
-            uploadedIds = await uploadImagesToDrive(
-              localFiles,
-              targetAcc,
-              (status) => setSendingStatus(status)
-            );
-          }
+        let createdNote;
 
-          let uploadCursor = 0;
-          fileIds = images.map((item) => {
-            if (item.driveFileId) {
-              return item.driveFileId;
+        if (isBlueskyAccount(targetAcc)) {
+          setSendingStatus(t('note.submitting'));
+          const fallbackFiles: MisskeyFile[] = images.map((item) => ({
+            id: item.driveFileId || item.id,
+            url: item.dataUrl,
+            thumbnailUrl: item.thumbUrl || item.dataUrl,
+            name: item.name,
+            type: item.file.type || 'image/webp',
+            size: item.compressedSize ?? item.originalSize,
+          }));
+          createdNote = await createBlueskyPost(
+            targetAcc,
+            rawNote,
+            cwEnabled() ? rawCw : null,
+            endMizuna(),
+            {
+              files: localFiles,
+              fallbackFiles,
+              replyNote: replyTargetNote(),
             }
-            return uploadedIds[uploadCursor++];
-          });
-        }
+          );
+        } else {
+          let fileIds: string[] | undefined;
+          if (images.length > 0) {
+            let uploadedIds: string[] = [];
+            if (localFiles.length > 0) {
+              uploadedIds = await uploadImagesToDrive(
+                localFiles,
+                targetAcc,
+                (status) => setSendingStatus(status)
+              );
+            }
 
-        setSendingStatus(t('note.submitting'));
-        const fallbackFiles: MisskeyFile[] = images.map((item, idx) => ({
-          id: fileIds?.[idx] || item.driveFileId || item.id,
-          url: item.dataUrl,
-          thumbnailUrl: item.thumbUrl || item.dataUrl,
-          name: item.name,
-          type: item.file.type || 'image/webp',
-          size: item.compressedSize ?? item.originalSize,
-        }));
-
-        const createdNote = await createMisskeyNote(
-          targetAcc,
-          rawNote,
-          cwEnabled() ? rawCw : null,
-          visibility(),
-          endMizuna(),
-          fileIds,
-          replyTargetNote()?.id,
-          {
-            replyNote: replyTargetNote(),
-            files: fallbackFiles,
-            localOnly: localOnly(),
-            poll: pollParam,
+            let uploadCursor = 0;
+            fileIds = images.map((item) => {
+              if (item.driveFileId) {
+                return item.driveFileId;
+              }
+              return uploadedIds[uploadCursor++];
+            });
           }
-        );
+
+          setSendingStatus(t('note.submitting'));
+          const fallbackFiles: MisskeyFile[] = images.map((item, idx) => ({
+            id: fileIds?.[idx] || item.driveFileId || item.id,
+            url: item.dataUrl,
+            thumbnailUrl: item.thumbUrl || item.dataUrl,
+            name: item.name,
+            type: item.file.type || 'image/webp',
+            size: item.compressedSize ?? item.originalSize,
+          }));
+
+          createdNote = await createMisskeyNote(
+            targetAcc,
+            rawNote,
+            cwEnabled() ? rawCw : null,
+            visibility(),
+            endMizuna(),
+            fileIds,
+            replyTargetNote()?.id,
+            {
+              replyNote: replyTargetNote(),
+              files: fallbackFiles,
+              localOnly: localOnly(),
+              poll: pollParam,
+            }
+          );
+        }
 
         // fetch を行わずに投稿履歴の先頭にそのまま反映する
         prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
         recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+        if (!isBlueskyAccount(targetAcc)) {
+          recordUsedCustomEmojis(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+        }
 
         showToast(t('note.sent'), 'success');
         clearNoteForm(false);
@@ -1239,8 +1319,40 @@ export function NoteView() {
         }
       } else {
         setSendingStatus(t('note.submitting'));
+        const includesBluesky = targets.some((acc) => isBlueskyAccount(acc));
+        const misskeyNoteText = includesBluesky
+          ? prependHttpsToSchemelessUrls(rawNote)
+          : rawNote;
+        const misskeyCwText = cwEnabled()
+          ? includesBluesky && rawCw
+            ? prependHttpsToSchemelessUrls(rawCw)
+            : rawCw
+          : null;
         const results = await Promise.allSettled(
           targets.map(async (targetAcc) => {
+            if (isBlueskyAccount(targetAcc)) {
+              const accFallbackFiles: MisskeyFile[] = images.map((item) => ({
+                id: item.driveFileId || item.id,
+                url: item.dataUrl,
+                thumbnailUrl: item.thumbUrl || item.dataUrl,
+                name: item.name,
+                type: item.file.type || 'image/webp',
+                size: item.compressedSize ?? item.originalSize,
+              }));
+              const createdNote = await createBlueskyPost(
+                targetAcc,
+                rawNote,
+                cwEnabled() ? rawCw : null,
+                endMizuna(),
+                {
+                  files: localFiles,
+                  fallbackFiles: accFallbackFiles,
+                }
+              );
+              prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
+              return targetAcc;
+            }
+
             let accFileIds: string[] | undefined;
             if (images.length > 0) {
               let uploadedIds: string[] = [];
@@ -1267,8 +1379,8 @@ export function NoteView() {
 
             const createdNote = await createMisskeyNote(
               targetAcc,
-              rawNote,
-              cwEnabled() ? rawCw : null,
+              misskeyNoteText,
+              misskeyCwText,
               visibility(),
               endMizuna(),
               accFileIds,
@@ -1281,6 +1393,7 @@ export function NoteView() {
             );
             prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
             recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+            recordUsedCustomEmojis(targetAcc.address, misskeyNoteText, misskeyCwText);
             return targetAcc;
           })
         );
@@ -1492,7 +1605,10 @@ export function NoteView() {
     setVisibility(val);
   };
 
+  const [isMultiSelectMode, setIsMultiSelectMode] = createSignal(false);
+
   const openAccountPicker = () => {
+    setIsMultiSelectMode(multiAccountIds().length > 0);
     setIsAccountPickerOpen(true);
   };
 
@@ -1541,11 +1657,23 @@ export function NoteView() {
 
   const clearMultiAccounts = () => {
     setMultiAccountIds([]);
+    setIsMultiSelectMode(false);
+  };
+
+  const toggleMultiSelectMode = () => {
+    if (isMultiSelectMode()) {
+      clearMultiAccounts();
+      return;
+    }
+    if (multiAccountIds().length === 0 && currentUser()?.id !== undefined) {
+      setMultiAccountIds([currentUser()!.id!]);
+    }
+    setIsMultiSelectMode(true);
   };
 
   const handleSelectAccountFromPopup = async (accountId: number | undefined) => {
     if (accountId === undefined) return;
-    if (multiAccountIds().length > 0) {
+    if (isMultiSelectMode() || multiAccountIds().length > 0) {
       toggleMultiAccount(accountId);
       return;
     }
@@ -1729,7 +1857,11 @@ export function NoteView() {
                   />
                   <div class="mizuna-author-info">
                     <span class="mizuna-author-name">{currentUser()?.name ?? 'User'}</span>
-                    <span class="mizuna-author-instance">{currentUser()?.address}</span>
+                    <span class="mizuna-author-instance">
+                      {isBlueskyAccount(currentUser())
+                        ? `@${currentUser()?.username ?? ''}`
+                        : currentUser()?.address}
+                    </span>
                   </div>
                 </>
               }
@@ -1766,8 +1898,12 @@ export function NoteView() {
 
           {/* 右側グループ：公開範囲ピル ＆ 連合トグル ＆ 下書き統合ボタン */}
           <div class="mizuna-composer-header-right">
-            {/* モダンなピル型公開範囲セレクター */}
-            <div class="mizuna-visibility-pills" role="radiogroup" aria-label={t('settings.default_visibility')}>
+            <Show
+              when={!hasBlueskyTarget()}
+              fallback={<span class="mizuna-platform-badge is-bluesky">Bluesky</span>}
+            >
+              {/* モダンなピル型公開範囲セレクター */}
+              <div class="mizuna-visibility-pills" role="radiogroup" aria-label={t('settings.default_visibility')}>
               <HoldHoverTip label={t('note.visibility_public')} sublabel="全ユーザーに公開 (Ctrl+Alt+P)" placement="bottom">
                 <button
                   type="button"
@@ -1820,6 +1956,7 @@ export function NoteView() {
                 <i>rocket_launch</i>
               </button>
             </HoldHoverTip>
+            </Show>
           </div>
         </div>
 
@@ -1857,22 +1994,9 @@ export function NoteView() {
         </Show>
 
         {/* MFM ツールバー */}
+        <Show when={!hasBlueskyTarget()}>
         <div class="mizuna-composer-subbar">
           <div class="mizuna-mfm-toolbar" role="toolbar" aria-label="MFM Insertion Toolbar">
-            <button
-              type="button"
-              id="mfm_custom_emoji_button"
-              class={`mizuna-mfm-chip ${isCustomEmojiPickerOpen() ? 'is-active' : ''}`}
-              onClick={handleOpenCustomEmoji}
-              title={
-                settings().is_enable_custom_emoji
-                  ? t('note.custom_emoji_tip')
-                  : t('note.custom_emoji_disabled_tip')
-              }
-            >
-              <i>add_reaction</i>
-              <span>{t('note.custom_emoji_label')}</span>
-            </button>
             <button
               type="button"
               class="mizuna-mfm-chip"
@@ -1979,9 +2103,10 @@ export function NoteView() {
             </button>
           </HoldHoverTip>
         </div>
+        </Show>
 
         {/* CW（閲覧注意）折りたたみ入力欄 */}
-        <Show when={cwEnabled()}>
+        <Show when={!hasBlueskyTarget() && cwEnabled()}>
           <div ref={cwSectionRef} class="mizuna-cw-box">
             <div class="mizuna-cw-inner">
               <i class="mizuna-cw-icon">visibility_off</i>
@@ -2028,7 +2153,7 @@ export function NoteView() {
           <textarea
             ref={noteInputRef}
             class="note_content mizuna-main-textarea"
-            maxlength={3000}
+            maxlength={hasBlueskyTarget() ? 600 : 3000}
             rows={6}
             placeholder={t('note.placeholder')}
             value={noteText()}
@@ -2113,7 +2238,7 @@ export function NoteView() {
         </Show>
 
         {/* アンケート作成パネル */}
-        <Show when={pollEnabled()}>
+        <Show when={!hasBlueskyTarget() && pollEnabled()}>
           <div class="mizuna-poll-editor" aria-label={t('note.poll_title')}>
             <div class="mizuna-poll-editor-header">
               <div class="mizuna-poll-editor-title">
@@ -2408,6 +2533,7 @@ export function NoteView() {
         <div class="mizuna-composer-footer">
           <div class="mizuna-tool-group">
             {/* CWトグル */}
+            <Show when={!hasBlueskyTarget()}>
             <HoldHoverTip label={t('note.cw_tip')} sublabel={t('note.cw_tip_sub')} placement="top">
               <button
                 type="button"
@@ -2419,6 +2545,7 @@ export function NoteView() {
                 <span>CW</span>
               </button>
             </HoldHoverTip>
+            </Show>
 
             {/* (from Mizuna) トグル */}
             <HoldHoverTip label={t('note.mizuna_tip')} sublabel={t('note.mizuna_tip_sub')} placement="top">
@@ -2457,6 +2584,10 @@ export function NoteView() {
                     );
                     return;
                   }
+                  if (hasBlueskyTarget()) {
+                    fileInputRef?.click();
+                    return;
+                  }
                   setIsDrivePickerOpen(true);
                 }}
                 aria-label={isImageSupported() ? t('note.attach_image_label') : '画像添付非対応'}
@@ -2470,6 +2601,7 @@ export function NoteView() {
             </HoldHoverTip>
 
             {/* カスタム絵文字選択ボタン */}
+            <Show when={!hasBlueskyTarget()}>
             <HoldHoverTip
               label={
                 settings().is_enable_custom_emoji
@@ -2494,8 +2626,10 @@ export function NoteView() {
                 <span>{t('note.custom_emoji_label')}</span>
               </button>
             </HoldHoverTip>
+            </Show>
 
             {/* アンケートトグル */}
+            <Show when={!hasBlueskyTarget()}>
             <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
               <button
                 type="button"
@@ -2508,6 +2642,7 @@ export function NoteView() {
                 <span>{t('note.poll_label')}</span>
               </button>
             </HoldHoverTip>
+            </Show>
 
             {/* フォームクリアボタン */}
             <HoldHoverTip label={t('note.clear_form_tip')} sublabel={t('note.clear_form_tip_sub')} placement="top">
@@ -2648,20 +2783,25 @@ export function NoteView() {
 
             <Show when={accounts().length > 1 && !replyTargetNote()}>
               <div class="mizuna-picker-multi-bar">
-                <span class="mizuna-picker-multi-status">
-                  {multiAccountIds().length > 0
-                    ? t('note.multi_selected_count', { count: multiAccountIds().length })
-                    : t('note.multi_hint')}
-                </span>
-                <div class="mizuna-picker-multi-actions">
-                  <button
-                    type="button"
-                    class="mizuna-picker-multi-btn"
-                    onClick={selectAllMultiAccounts}
-                  >
-                    {t('note.multi_select_all')}
-                  </button>
-                  <Show when={multiAccountIds().length > 0}>
+                <button
+                  type="button"
+                  id="multi_select_mode_toggle"
+                  class={`mizuna-picker-multi-btn ${isMultiSelectMode() ? 'is-active' : ''}`}
+                  aria-pressed={isMultiSelectMode() ? 'true' : 'false'}
+                  onClick={toggleMultiSelectMode}
+                >
+                  <i>group_add</i>
+                  <span>{t('note.multi_toggle')}</span>
+                </button>
+                <Show when={isMultiSelectMode()}>
+                  <div class="mizuna-picker-multi-actions">
+                    <button
+                      type="button"
+                      class="mizuna-picker-multi-btn"
+                      onClick={selectAllMultiAccounts}
+                    >
+                      {t('note.multi_select_all')}
+                    </button>
                     <button
                       type="button"
                       class="mizuna-picker-multi-btn"
@@ -2669,8 +2809,8 @@ export function NoteView() {
                     >
                       {t('note.multi_clear')}
                     </button>
-                  </Show>
-                </div>
+                  </div>
+                </Show>
               </div>
             </Show>
 
@@ -2708,15 +2848,27 @@ export function NoteView() {
                           }}
                         />
                         <div class="mizuna-picker-user">
-                          <span class="mizuna-picker-name">{acc.name}</span>
+                          <div class="mizuna-picker-name-row">
+                            <span class="mizuna-picker-name">{acc.name}</span>
+                            <span
+                              class={`mizuna-platform-icon-badge ${
+                                isBlueskyAccount(acc) ? 'is-bluesky' : 'is-misskey'
+                              }`}
+                              title={isBlueskyAccount(acc) ? 'Bluesky' : 'Misskey'}
+                              aria-label={isBlueskyAccount(acc) ? 'Bluesky' : 'Misskey'}
+                            >
+                              <PlatformIcon platform={getAccountPlatform(acc)} size={12} />
+                            </span>
+                          </div>
                           <span class="mizuna-picker-handle">
-                            @{acc.username}@{acc.address}
+                            @{acc.username}
+                            <Show when={!isBlueskyAccount(acc)}>@{acc.address}</Show>
                           </span>
                         </div>
                       </button>
 
                       <Show
-                        when={accounts().length > 1 && !replyTargetNote()}
+                        when={accounts().length > 1 && !replyTargetNote() && isMultiSelectMode()}
                         fallback={
                           <Show when={isCurrent()}>
                             <span class="mizuna-picker-active-badge">
@@ -2737,13 +2889,7 @@ export function NoteView() {
                           }}
                         >
                           <i>
-                            {multiAccountIds().length > 0
-                              ? isMultiChecked()
-                                ? 'check_box'
-                                : 'check_box_outline_blank'
-                              : isCurrent()
-                              ? 'check_circle'
-                              : 'check_box_outline_blank'}
+                            {isMultiChecked() ? 'check_box' : 'check_box_outline_blank'}
                           </i>
                         </button>
                       </Show>
@@ -2753,15 +2899,15 @@ export function NoteView() {
               </For>
             </div>
 
-            <Show when={multiAccountIds().length > 0}>
+            <Show when={isMultiSelectMode() && multiAccountIds().length > 0}>
               <div class="mizuna-picker-footer">
                 <button
                   type="button"
                   class="mizuna-btn-primary mizuna-picker-confirm-btn"
                   onClick={confirmMultiAccounts}
                 >
-                  <i>send</i>
-                  <span>{t('note.multi_confirm', { count: multiAccountIds().length })}</span>
+                  <i>check</i>
+                  <span>{t('note.multi_confirm')}</span>
                 </button>
               </div>
             </Show>
