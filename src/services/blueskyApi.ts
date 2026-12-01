@@ -3,16 +3,6 @@ import { createDpopProof, refreshBlueskyOAuthToken } from './blueskyOAuth';
 import type { MisskeyFile, MisskeyNote } from './misskeyApi';
 import { detectUrlsInText } from '../utils/urlLinks';
 
-export interface BlueskySessionResult {
-  accessJwt: string;
-  refreshJwt: string;
-  did: string;
-  handle: string;
-  pdsHost: string;
-  displayName: string;
-  avatarUrl: string;
-}
-
 export interface BlueskyFacet {
   index: {
     byteStart: number;
@@ -156,204 +146,64 @@ export async function detectBlueskyFacets(
   return facets;
 }
 
-/**
- * アプリパスワードで Bluesky セッションを作成する
- */
-export async function createBlueskySession(
-  identifier: string,
-  appPassword: string,
-  serviceHost = 'bsky.social'
-): Promise<BlueskySessionResult> {
-  const cleanHost = normalizeBlueskyHost(serviceHost);
-  const serviceUrl = buildBlueskyServiceUrl(cleanHost);
-  const cleanIdentifier = identifier.trim().replace(/^@/, '');
-
-  const res = await fetch(`${serviceUrl}/xrpc/com.atproto.server.createSession`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      identifier: cleanIdentifier,
-      password: appPassword.trim(),
-    }),
-  });
-
-  if (!res.ok) {
-    let errMsg = `HTTP ${res.status}`;
-    try {
-      const errData = await res.json();
-      if (errData?.message) errMsg = String(errData.message);
-    } catch {
-      // Ignore JSON parse error
-    }
-    throw new Error(errMsg);
-  }
-
-  const session = await res.json();
-  const accessJwt = String(session.accessJwt || '');
-  const refreshJwt = String(session.refreshJwt || '');
-  const did = String(session.did || '');
-  const handle = String(session.handle || cleanIdentifier);
-
-  let displayName = handle;
-  let avatarUrl = '';
-
-  try {
-    const profileRes = await fetch(
-      `${serviceUrl}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did || handle)}`,
-      {
-        headers: { Authorization: `Bearer ${accessJwt}` },
-      }
-    );
-    if (profileRes.ok) {
-      const profile = await profileRes.json();
-      if (profile?.displayName) displayName = String(profile.displayName);
-      if (profile?.avatar) avatarUrl = String(profile.avatar);
-    }
-  } catch {
-    // Fallback to handle only
-  }
-
-  return {
-    accessJwt,
-    refreshJwt,
-    did,
-    handle,
-    pdsHost: cleanHost,
-    displayName,
-    avatarUrl,
-  };
-}
-
-/**
- * Bluesky セッションをリフレッシュして DB を更新する
- */
-export async function refreshBlueskySession(account: AccountRecord): Promise<{
-  token: string;
-  refreshToken: string;
-  did?: string;
-  username?: string;
-}> {
-  if (!account.refreshToken) {
-    throw new Error('No refresh token available for Bluesky account');
-  }
-  const serviceUrl = buildBlueskyServiceUrl(account.address);
-  const res = await fetch(`${serviceUrl}/xrpc/com.atproto.server.refreshSession`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${account.refreshToken}`,
-    },
-  });
-
-  if (!res.ok) {
-    throw new Error(`Bluesky refreshSession failed: HTTP ${res.status}`);
-  }
-
-  const data = await res.json();
-  const nextToken = String(data.accessJwt || account.token);
-  const nextRefresh = String(data.refreshJwt || account.refreshToken);
-  const nextDid = typeof data.did === 'string' ? data.did : account.did;
-  const nextHandle = typeof data.handle === 'string' ? data.handle : account.username;
-
-  account.token = nextToken;
-  account.refreshToken = nextRefresh;
-  if (nextDid) account.did = nextDid;
-  if (nextHandle) account.username = nextHandle;
-
-  if (typeof account.id === 'number') {
-    await db.account.update(account.id, {
-      token: nextToken,
-      refreshToken: nextRefresh,
-      did: nextDid,
-      username: nextHandle,
-    });
-  }
-
-  return {
-    token: nextToken,
-    refreshToken: nextRefresh,
-    did: nextDid,
-    username: nextHandle,
-  };
-}
-
 async function fetchBlueskyWithAuth(
   account: AccountRecord,
   xrpcPath: string,
   init: RequestInit = {}
 ): Promise<Response> {
-  const serviceUrl = buildBlueskyServiceUrl(account.address);
-  const fullUrl = `${serviceUrl}${xrpcPath}`;
-  const isOAuth =
-    account.authMethod === 'oauth' && account.dpopPublicJwk && account.dpopPrivateJwk;
-
-  if (isOAuth) {
-    const makeOAuthRequest = async (accessToken: string, nonce?: string) => {
-      const headers = new Headers(init.headers || {});
-      const dpop = await createDpopProof({
-        htm: init.method || 'GET',
-        htu: fullUrl,
-        publicJwk: account.dpopPublicJwk!,
-        privateJwk: account.dpopPrivateJwk!,
-        nonce,
-        accessToken,
-      });
-      headers.set('Authorization', `DPoP ${accessToken}`);
-      headers.set('DPoP', dpop);
-      return fetch(fullUrl, {
-        ...init,
-        headers,
-      });
-    };
-
-    let res = await makeOAuthRequest(account.token, account.dpopNonce);
-    const nextNonce = res.headers?.get?.('DPoP-Nonce') || undefined;
-    if (nextNonce) {
-      account.dpopNonce = nextNonce;
-      if (typeof account.id === 'number') {
-        await db.account.update(account.id, { dpopNonce: nextNonce });
-      }
-    }
-
-    if ((res.status === 400 || res.status === 401) && nextNonce) {
-      let isNonceError = false;
-      try {
-        const errBody = await res.clone().json();
-        if (errBody?.error === 'use_dpop_nonce') {
-          isNonceError = true;
-        }
-      } catch {
-        // Ignore parse error
-      }
-      if (isNonceError) {
-        res = await makeOAuthRequest(account.token, nextNonce);
-      }
-    }
-
-    if (res.status === 401 && account.refreshToken) {
-      try {
-        const refreshed = await refreshBlueskyOAuthToken(account);
-        res = await makeOAuthRequest(refreshed.token, refreshed.dpopNonce);
-      } catch {
-        // Return original 401 response if refresh fails
-      }
-    }
-    return res;
+  if (!account.dpopPublicJwk || !account.dpopPrivateJwk) {
+    throw new Error('Bluesky OAuth credentials are missing');
   }
 
-  const makeRequest = (bearer: string) => {
+  const serviceUrl = buildBlueskyServiceUrl(account.address);
+  const fullUrl = `${serviceUrl}${xrpcPath}`;
+
+  const makeOAuthRequest = async (accessToken: string, nonce?: string) => {
     const headers = new Headers(init.headers || {});
-    headers.set('Authorization', `Bearer ${bearer}`);
+    const dpop = await createDpopProof({
+      htm: init.method || 'GET',
+      htu: fullUrl,
+      publicJwk: account.dpopPublicJwk!,
+      privateJwk: account.dpopPrivateJwk!,
+      nonce,
+      accessToken,
+    });
+    headers.set('Authorization', `DPoP ${accessToken}`);
+    headers.set('DPoP', dpop);
     return fetch(fullUrl, {
       ...init,
       headers,
     });
   };
 
-  let res = await makeRequest(account.token);
+  let res = await makeOAuthRequest(account.token, account.dpopNonce);
+  const nextNonce = res.headers?.get?.('DPoP-Nonce') || undefined;
+  if (nextNonce) {
+    account.dpopNonce = nextNonce;
+    if (typeof account.id === 'number') {
+      await db.account.update(account.id, { dpopNonce: nextNonce });
+    }
+  }
+
+  if ((res.status === 400 || res.status === 401) && nextNonce) {
+    let isNonceError = false;
+    try {
+      const errBody = await res.clone().json();
+      if (errBody?.error === 'use_dpop_nonce') {
+        isNonceError = true;
+      }
+    } catch {
+      // Ignore parse error
+    }
+    if (isNonceError) {
+      res = await makeOAuthRequest(account.token, nextNonce);
+    }
+  }
+
   if (res.status === 401 && account.refreshToken) {
     try {
-      const refreshed = await refreshBlueskySession(account);
-      res = await makeRequest(refreshed.token);
+      const refreshed = await refreshBlueskyOAuthToken(account);
+      res = await makeOAuthRequest(refreshed.token, refreshed.dpopNonce);
     } catch {
       // Return original 401 response if refresh fails
     }

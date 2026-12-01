@@ -13,20 +13,14 @@ export function AddAccountView() {
     accounts,
     setCurrentView,
     startBlueskyOAuth,
-    addBlueskyAccount,
     importAccountsFromFile,
     showToast,
   } = useApp();
   const [selectedPlatform, setSelectedPlatform] = createSignal<'misskey' | 'bluesky'>('misskey');
-  const [bskyAuthMode, setBskyAuthMode] = createSignal<'oauth' | 'app_password'>('oauth');
   const [serverAddress, setServerAddress] = createSignal('');
   const [isCheckingServer, setIsCheckingServer] = createSignal(false);
   const [bskyOAuthHandle, setBskyOAuthHandle] = createSignal('');
   const [isStartingBskyOAuth, setIsStartingBskyOAuth] = createSignal(false);
-  const [bskyIdentifier, setBskyIdentifier] = createSignal('');
-  const [bskyPassword, setBskyPassword] = createSignal('');
-  const [bskyServiceHost, setBskyServiceHost] = createSignal('bsky.social');
-  const [isLoggingInBsky, setIsLoggingInBsky] = createSignal(false);
   const [selectedJsonFile, setSelectedJsonFile] = createSignal<File | null>(null);
 
   let containerRef: HTMLDivElement | undefined;
@@ -95,21 +89,6 @@ export function AddAccountView() {
     }
   };
 
-  const handleBlueskySubmit = async (e?: Event) => {
-    e?.preventDefault();
-    if (isLoggingInBsky()) return;
-    if (!bskyIdentifier().trim() || !bskyPassword().trim()) {
-      showToast('ハンドルとアプリパスワードを入力してください', 'warning');
-      return;
-    }
-    setIsLoggingInBsky(true);
-    try {
-      await addBlueskyAccount(bskyIdentifier(), bskyPassword(), bskyServiceHost());
-    } finally {
-      setIsLoggingInBsky(false);
-    }
-  };
-
   const handleImportSubmit = async (e?: Event) => {
     e?.preventDefault();
     const file = selectedJsonFile();
@@ -130,7 +109,7 @@ export function AddAccountView() {
             <img src="/icon.png" alt="Mizuna" class="mizuna-hero-icon" />
             <h1 class="mizuna-hero-title">Mizuna へようこそ</h1>
             <p class="mizuna-hero-sub">
-              無駄なタイムライン通信を省き、ノート投稿だけに特化した超軽量Misskeyクライアント
+              無駄なタイムライン通信を省き、投稿だけに特化した超軽量SNSクライアント
             </p>
           </div>
         }
@@ -235,142 +214,46 @@ export function AddAccountView() {
         </Show>
 
         <Show when={selectedPlatform() === 'bluesky'}>
-          <div class="mizuna-bsky-auth-mode-switch">
-            <button
-              type="button"
-              id="bsky_auth_mode_oauth"
-              class={`mizuna-server-pill ${bskyAuthMode() === 'oauth' ? 'is-active' : ''}`}
-              onClick={() => setBskyAuthMode('oauth')}
-            >
-              <i>verified_user</i>
-              <span>OAuth認証 (推奨)</span>
-            </button>
-            <button
-              type="button"
-              id="bsky_auth_mode_app_password"
-              class={`mizuna-server-pill ${bskyAuthMode() === 'app_password' ? 'is-active' : ''}`}
-              onClick={() => setBskyAuthMode('app_password')}
-            >
-              <i>key</i>
-              <span>アプリパスワード</span>
-            </button>
-          </div>
-
-          <Show when={bskyAuthMode() === 'oauth'}>
-            <form onSubmit={handleBlueskyOAuthSubmit} class="mizuna-add-form mizuna-bsky-form">
-              <div class="mizuna-bsky-field">
-                <label for="bsky_oauth_handle_input" class="mizuna-bsky-label">
-                  ハンドルまたはPDSサーバー（省略可）
-                </label>
-                <input
-                  id="bsky_oauth_handle_input"
-                  type="text"
-                  autocomplete="username"
-                  class="mizuna-modern-input"
-                  placeholder="user.bsky.social（空欄でもbsky.socialで認証可）"
-                  value={bskyOAuthHandle()}
-                  onInput={(e) => setBskyOAuthHandle(e.currentTarget.value)}
-                />
-              </div>
-
-              <p class="mizuna-bsky-hint">
-                Bluesky の公式認証画面へ移動し、パスワードを Mizuna に保存せずに安全に連携できます。
-              </p>
-
-              <button
-                id="add_bluesky_oauth_button"
-                type="submit"
-                class="mizuna-btn mizuna-btn-primary"
-                disabled={isStartingBskyOAuth()}
-              >
-                <Show
-                  when={!isStartingBskyOAuth()}
-                  fallback={
-                    <>
-                      <div class="mizuna-spinner small" />
-                      <span>認証画面を準備中...</span>
-                    </>
-                  }
-                >
-                  <span>Bluesky で認証へ進む</span>
-                  <i>arrow_forward</i>
-                </Show>
-              </button>
-            </form>
-          </Show>
-
-          <Show when={bskyAuthMode() === 'app_password'}>
-          <form onSubmit={handleBlueskySubmit} class="mizuna-add-form mizuna-bsky-form">
+          <form onSubmit={handleBlueskyOAuthSubmit} class="mizuna-add-form mizuna-bsky-form">
             <div class="mizuna-bsky-field">
-              <label for="bsky_identifier_input" class="mizuna-bsky-label">
-                ハンドルまたはメールアドレス
+              <label for="bsky_oauth_handle_input" class="mizuna-bsky-label">
+                ハンドルまたはPDSサーバー（省略可）
               </label>
               <input
-                id="bsky_identifier_input"
+                id="bsky_oauth_handle_input"
                 type="text"
                 autocomplete="username"
                 class="mizuna-modern-input"
-                placeholder="user.bsky.social"
-                value={bskyIdentifier()}
-                onInput={(e) => setBskyIdentifier(e.currentTarget.value)}
-              />
-            </div>
-
-            <div class="mizuna-bsky-field">
-              <label for="bsky_password_input" class="mizuna-bsky-label">
-                アプリパスワード
-              </label>
-              <input
-                id="bsky_password_input"
-                type="password"
-                autocomplete="current-password"
-                class="mizuna-modern-input"
-                placeholder="xxxx-xxxx-xxxx-xxxx"
-                value={bskyPassword()}
-                onInput={(e) => setBskyPassword(e.currentTarget.value)}
-              />
-            </div>
-
-            <div class="mizuna-bsky-field">
-              <label for="bsky_service_input" class="mizuna-bsky-label">
-                サーバー (PDS)
-              </label>
-              <input
-                id="bsky_service_input"
-                type="text"
-                autocomplete="off"
-                class="mizuna-modern-input"
-                placeholder="bsky.social"
-                value={bskyServiceHost()}
-                onInput={(e) => setBskyServiceHost(e.currentTarget.value)}
+                placeholder="user.bsky.social（空欄でもbsky.socialで認証可）"
+                value={bskyOAuthHandle()}
+                onInput={(e) => setBskyOAuthHandle(e.currentTarget.value)}
               />
             </div>
 
             <p class="mizuna-bsky-hint">
-              ※ 安全のためメインパスワードではなく、Bluesky の「設定 → プライバシーとセキュリティ → アプリパスワード」から発行したパスワードをご利用ください。
+              Bluesky の公式認証画面へ移動し、パスワードを Mizuna に保存せずに安全に連携できます。
             </p>
 
             <button
-              id="add_bluesky_account_button"
+              id="add_bluesky_oauth_button"
               type="submit"
               class="mizuna-btn mizuna-btn-primary"
-              disabled={isLoggingInBsky()}
+              disabled={isStartingBskyOAuth()}
             >
               <Show
-                when={!isLoggingInBsky()}
+                when={!isStartingBskyOAuth()}
                 fallback={
                   <>
                     <div class="mizuna-spinner small" />
-                    <span>ログイン中...</span>
+                    <span>認証画面を準備中...</span>
                   </>
                 }
               >
-                <span>Bluesky でログイン</span>
+                <span>Bluesky で認証へ進む</span>
                 <i>arrow_forward</i>
               </Show>
             </button>
           </form>
-          </Show>
         </Show>
       </section>
 

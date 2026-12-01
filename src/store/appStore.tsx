@@ -28,7 +28,6 @@ import {
   type PollExpirationMode,
 } from '../db/database';
 import {
-  createBlueskySession,
   fetchBlueskyProfile,
 } from '../services/blueskyApi';
 import {
@@ -199,7 +198,6 @@ interface AppContextValue {
 
   // アカウント・設定操作
   startBlueskyOAuth: (identifierOrHost?: string) => Promise<void>;
-  addBlueskyAccount: (identifier: string, appPassword: string, serviceHost?: string) => Promise<boolean>;
   switchAccount: (accountId: number, silent?: boolean) => Promise<void>;
   deleteSelectedAccounts: (accountIds: number[]) => Promise<void>;
   reorderAccounts: (newOrderedIds: number[]) => Promise<void>;
@@ -928,7 +926,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         tone: 'primary',
         badgeText: 'WELCOME',
         contentText:
-          'Mizuna はノート投稿機能のみに特化し、通信量削減と快適な操作性に重点を置いた Misskey クライアントです。',
+          'Mizuna は投稿機能のみに特化し、通信量削減と快適な操作性に重点を置いた SNS クライアントです。',
         showPrivacyPolicy: true,
         buttons: [
           {
@@ -1155,7 +1153,7 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     void (async () => {
       // Canary / 本番のタイトル・PWAマニフェスト同期
-      document.title = `${mizuna_options.app_name} -ノート専用Misskeyクライアント`;
+      document.title = `${mizuna_options.app_name} - 投稿専用SNSクライアント`;
       const appleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
       if (appleMeta) {
         appleMeta.setAttribute('content', mizuna_options.app_name);
@@ -2002,62 +2000,6 @@ export function AppProvider(props: { children: JSX.Element }) {
     }
   };
 
-  const addBlueskyAccount = async (
-    identifier: string,
-    appPassword: string,
-    serviceHost = 'bsky.social'
-  ): Promise<boolean> => {
-    try {
-      const session = await createBlueskySession(identifier, appPassword, serviceHost);
-      const allExisting = await db.account.toArray();
-      const existing = allExisting.find(
-        (acc) =>
-          isBlueskyAccount(acc) &&
-          ((session.did && acc.did === session.did) ||
-            (acc.username.toLowerCase() === session.handle.toLowerCase() &&
-              acc.address.toLowerCase() === session.pdsHost.toLowerCase()))
-      );
-
-      let targetId: number;
-      if (existing && typeof existing.id === 'number') {
-        await db.account.update(existing.id, {
-          platform: 'bluesky',
-          token: session.accessJwt,
-          refreshToken: session.refreshJwt,
-          did: session.did,
-          name: session.displayName || session.handle,
-          username: session.handle,
-          address: session.pdsHost,
-          avatarurl: session.avatarUrl || '/icon.png',
-          add_mizuna_versinon: MIZUNA_VERSION,
-        });
-        targetId = existing.id;
-      } else {
-        targetId = (await db.account.add({
-          platform: 'bluesky',
-          token: session.accessJwt,
-          refreshToken: session.refreshJwt,
-          did: session.did,
-          name: session.displayName || session.handle,
-          username: session.handle,
-          address: session.pdsHost,
-          avatarurl: session.avatarUrl || '/icon.png',
-          add_mizuna_versinon: MIZUNA_VERSION,
-        })) as number;
-      }
-
-      await reloadAccounts();
-      await switchAccount(targetId, true);
-      setCurrentView('note');
-      showToast(`@${session.handle} (Bluesky) を追加しました`, 'success');
-      return true;
-    } catch (err: any) {
-      console.error('Bluesky login error:', err);
-      showToast(err?.message || 'Bluesky へのログインに失敗しました', 'error');
-      return false;
-    }
-  };
-
   const syncCurrentAccount = async () => {
     // 既存の互換性のため残しつつ、全アカウント同期を実行
     await syncAllAccounts();
@@ -2414,7 +2356,6 @@ export function AppProvider(props: { children: JSX.Element }) {
     deleteDraftById,
     deleteAllDrafts,
     startBlueskyOAuth,
-    addBlueskyAccount,
     switchAccount,
     deleteSelectedAccounts,
     reorderAccounts,

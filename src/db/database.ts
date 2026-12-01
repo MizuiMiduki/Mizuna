@@ -3,7 +3,7 @@ import { detectBrowserLanguage } from '../i18n';
 import type { ImageEditState } from '../utils/imageEditor';
 
 export type AccountPlatform = 'misskey' | 'bluesky';
-export type BlueskyAuthMethod = 'app_password' | 'oauth';
+export type BlueskyAuthMethod = 'oauth';
 
 /**
  * アカウント情報レコード
