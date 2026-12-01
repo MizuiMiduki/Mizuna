@@ -6042,10 +6042,8 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   z-index: 10000;
   display: flex;
   flex-direction: column;
-  background: rgba(15, 23, 42, 0.96);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  color: #f8fafc;
+  background: var(--surface);
+  color: var(--on-surface);
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -6058,15 +6056,15 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(15, 23, 42, 0.85);
+  border-bottom: 1px solid var(--outline-variant);
+  background: var(--surface-container-low);
   flex-shrink: 0;
 }
 
 .mizuna-editor-title {
   font-size: 1.02rem;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--on-surface);
   letter-spacing: -0.01em;
 }
 
@@ -6092,7 +6090,7 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   overflow: hidden;
   padding: 16px;
   touch-action: none;
-  background: radial-gradient(circle at center, rgba(30, 41, 59, 0.6) 0%, rgba(15, 23, 42, 0.95) 100%);
+  background: var(--surface-container-low);
 }
 
 .mizuna-editor-canvas-wrap {
@@ -6295,8 +6293,8 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 .mizuna-editor-panel {
   display: flex;
   flex-direction: column;
-  background: rgba(30, 41, 59, 0.96);
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--surface-container);
+  border-top: 1px solid var(--outline-variant);
   flex-shrink: 0;
   max-height: 48vh;
 }
@@ -6314,7 +6312,7 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 .mizuna-editor-sublabel {
   font-size: 0.78rem;
   font-weight: 600;
-  color: #94a3b8;
+  color: var(--on-surface-variant);
 }
 
 /* 1. トリミングツール */
@@ -6364,7 +6362,7 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   gap: 6px;
   width: 72px;
   font-size: 0.8rem;
-  color: #cbd5e1;
+  color: var(--on-surface);
   flex-shrink: 0;
 }
 
@@ -6374,7 +6372,7 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 
 .mizuna-slider {
   flex: 1;
-  accent-color: var(--primary, #38bdf8);
+  accent-color: var(--primary);
   height: 6px;
   cursor: pointer;
 }
@@ -6384,7 +6382,7 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   text-align: right;
   font-size: 0.8rem;
   font-family: ui-monospace, SFMono-Regular, monospace;
-  color: #94a3b8;
+  color: var(--on-surface-variant);
   flex-shrink: 0;
 }
 
@@ -6515,7 +6513,7 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 
 .mizuna-text-hint {
   font-size: 0.78rem;
-  color: #94a3b8;
+  color: var(--on-surface-variant);
 }
 
 .mizuna-text-panel {
@@ -6536,16 +6534,16 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   flex: 1;
   height: 34px;
   padding: 0 10px;
-  background: rgba(30, 41, 59, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
   border-radius: 8px;
-  color: #ffffff;
+  color: var(--on-surface);
   font-size: 0.85rem;
   outline: none;
 }
 
 .mizuna-text-input:focus {
-  border-color: var(--primary, #38bdf8);
+  border-color: var(--primary);
 }
 
 .mizuna-icon-only-btn {
@@ -6599,10 +6597,10 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 }
 
 .mizuna-color-dot.is-active {
-  border-color: #38bdf8;
-  outline-color: #38bdf8;
+  border-color: var(--primary);
+  outline-color: var(--primary);
   transform: scale(1.2);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 40%, transparent);
 }
 
 .mizuna-color-picker-btn {
@@ -6615,12 +6613,12 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1.5px dashed rgba(255, 255, 255, 0.4);
-  color: #f8fafc;
+  background: var(--surface-container-high);
+  border: 1.5px dashed var(--outline-variant);
+  color: var(--on-surface);
   position: relative;
   transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -6628,8 +6626,8 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 @media (hover: hover) {
   .mizuna-color-picker-btn:hover {
     transform: scale(1.15);
-    border-color: #38bdf8;
-    color: #38bdf8;
+    border-color: var(--primary);
+    color: var(--primary);
   }
 }
 
@@ -6639,9 +6637,9 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 
 .mizuna-color-picker-btn.is-active {
   border-style: solid;
-  border-color: #38bdf8;
+  border-color: var(--primary);
   transform: scale(1.2);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 40%, transparent);
 }
 
 .mizuna-color-picker-btn i {
@@ -6724,7 +6722,7 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   align-items: center;
   gap: 6px;
   font-size: 0.78rem;
-  color: #94a3b8;
+  color: var(--on-surface-variant);
 }
 
 /* 下部機能切り替えタブバー */
@@ -6732,8 +6730,8 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   position: relative;
   width: 100%;
   flex-shrink: 0;
-  background: rgba(15, 23, 42, 0.98);
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--surface-container-low);
+  border-top: 1px solid var(--outline-variant);
   overflow: hidden;
 }
 
@@ -6751,14 +6749,14 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 
 .mizuna-editor-tabs-scroll-indicator.is-left {
   left: 0;
-  background: linear-gradient(to right, rgba(15, 23, 42, 0.98) 45%, rgba(15, 23, 42, 0.6) 75%, transparent);
+  background: linear-gradient(to right, var(--surface-container-low) 45%, color-mix(in srgb, var(--surface-container-low) 60%, transparent) 75%, transparent);
   justify-content: flex-start;
   padding-left: 4px;
 }
 
 .mizuna-editor-tabs-scroll-indicator.is-right {
   right: 0;
-  background: linear-gradient(to left, rgba(15, 23, 42, 0.98) 45%, rgba(15, 23, 42, 0.6) 75%, transparent);
+  background: linear-gradient(to left, var(--surface-container-low) 45%, color-mix(in srgb, var(--surface-container-low) 60%, transparent) 75%, transparent);
   justify-content: flex-end;
   padding-right: 4px;
 }
@@ -6771,21 +6769,21 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  background: rgba(30, 41, 59, 0.85) !important;
-  color: rgba(255, 255, 255, 0.85) !important;
+  border: 1px solid var(--outline-variant) !important;
+  background: var(--surface-container-high) !important;
+  color: var(--on-surface) !important;
   cursor: pointer;
   padding: 0;
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
   transition: all 0.15s ease;
 }
 
 .mizuna-editor-tabs-scroll-btn:hover {
-  background: rgba(56, 189, 248, 0.3) !important;
-  border-color: rgba(56, 189, 248, 0.6) !important;
-  color: #38bdf8 !important;
+  background: color-mix(in srgb, var(--primary) 20%, transparent) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary) !important;
   transform: scale(1.08);
 }
 
@@ -6877,7 +6875,7 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   padding: 5px 6px;
   border: none !important;
   background: transparent !important;
-  color: #94a3b8 !important;
+  color: var(--on-surface-variant) !important;
   font-size: 0.68rem;
   font-weight: 600;
   cursor: pointer;
@@ -6901,8 +6899,8 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 }
 
 .mizuna-editor-tab-btn.is-active {
-  color: var(--primary, #38bdf8) !important;
-  background: rgba(56, 189, 248, 0.14) !important;
+  color: var(--primary) !important;
+  background: color-mix(in srgb, var(--primary) 14%, transparent) !important;
 }
 
 /* =========================================
@@ -7038,9 +7036,9 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   height: 36px;
   padding: 0 12px;
   border-radius: var(--mizuna-radius-md, 10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(15, 23, 42, 0.6);
-  color: #ffffff;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-container-low);
+  color: var(--on-surface);
   font-size: 0.82rem;
   font-family: inherit;
   outline: none;
@@ -7048,7 +7046,7 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 }
 
 .mizuna-editor-text-input:focus {
-  border-color: var(--primary, #38bdf8);
+  border-color: var(--primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 25%, transparent);
 }
 
