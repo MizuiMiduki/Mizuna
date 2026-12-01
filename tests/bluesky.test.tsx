@@ -11,7 +11,6 @@ import {
   buildBlueskyWebUrl,
   countBlueskyGraphemes,
   createBlueskyPost,
-  createBlueskySession,
   deleteBlueskyPost,
   detectBlueskyFacets,
   fetchBlueskyUserFeed,
@@ -75,59 +74,23 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
       fetchSpy.mockRestore();
     });
 
-    it('creates session and fetches profile', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any) => {
-        const u = String(url);
-        if (u.includes('com.atproto.server.createSession')) {
-          return {
-            ok: true,
-            json: async () => ({
-              accessJwt: 'jwt_access',
-              refreshJwt: 'jwt_refresh',
-              did: 'did:plc:abc',
-              handle: 'mizuna.bsky.social',
-            }),
-          } as any;
-        }
-        if (u.includes('app.bsky.actor.getProfile')) {
-          return {
-            ok: true,
-            json: async () => ({
-              did: 'did:plc:abc',
-              handle: 'mizuna.bsky.social',
-              displayName: 'Mizuna User',
-              avatar: 'https://cdn.bsky.app/avatar.jpg',
-            }),
-          } as any;
-        }
-        return { ok: false } as any;
-      });
-
-      const session = await createBlueskySession('mizuna.bsky.social', 'app-pass-123');
-      expect(session).toEqual({
-        accessJwt: 'jwt_access',
-        refreshJwt: 'jwt_refresh',
-        did: 'did:plc:abc',
-        handle: 'mizuna.bsky.social',
-        pdsHost: 'bsky.social',
-        displayName: 'Mizuna User',
-        avatarUrl: 'https://cdn.bsky.app/avatar.jpg',
-      });
-
-      fetchSpy.mockRestore();
-    });
-
-    it('refreshes expired token on 401 and posts with image blob', async () => {
+    it('refreshes expired OAuth token on 401 and posts with image blob', async () => {
+      const { publicJwk, privateJwk } = await generateDpopKeyPair();
       const accId = (await db.account.add({
         platform: 'bluesky',
+        authMethod: 'oauth',
         token: 'expired_jwt',
         refreshToken: 'refresh_jwt_1',
         did: 'did:plc:abc',
+        dpopPublicJwk: publicJwk,
+        dpopPrivateJwk: privateJwk,
+        oauthTokenEndpoint: 'https://bsky.social/oauth/token',
+        oauthClientId: 'https://mizuna.app/oauth-client-metadata.json',
         name: 'Mizuna User',
         username: 'mizuna.bsky.social',
         address: 'bsky.social',
         avatarurl: '',
-        add_mizuna_versinon: '5.0.0',
+        add_mizuna_versinon: '5.0.1',
       })) as number;
 
       const acc = (await db.account.get(accId)) as AccountRecord;
@@ -145,14 +108,13 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
             json: async () => ({ blob: { $type: 'blob', ref: { $link: 'bafy123' } } }),
           } as any;
         }
-        if (u.includes('com.atproto.server.refreshSession')) {
+        if (u.includes('/oauth/token')) {
           return {
             ok: true,
+            headers: new Headers(),
             json: async () => ({
-              accessJwt: 'fresh_jwt',
-              refreshJwt: 'refresh_jwt_2',
-              did: 'did:plc:abc',
-              handle: 'mizuna.bsky.social',
+              access_token: 'fresh_jwt',
+              refresh_token: 'refresh_jwt_2',
             }),
           } as any;
         }
@@ -187,16 +149,20 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
     });
 
     it('fetches author feed and deletes post', async () => {
+      const { publicJwk, privateJwk } = await generateDpopKeyPair();
       const acc: AccountRecord = {
         id: 1,
         platform: 'bluesky',
+        authMethod: 'oauth',
         token: 'jwt_ok',
         did: 'did:plc:abc',
+        dpopPublicJwk: publicJwk,
+        dpopPrivateJwk: privateJwk,
         name: 'Mizuna User',
         username: 'mizuna.bsky.social',
         address: 'bsky.social',
         avatarurl: '',
-        add_mizuna_versinon: '5.0.0',
+        add_mizuna_versinon: '5.0.1',
       };
 
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any) => {
@@ -259,34 +225,7 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
   });
 
   describe('AddAccountView: Bluesky Login', () => {
-    it('adds a Bluesky account via app password form', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any) => {
-        const u = String(url);
-        if (u.includes('com.atproto.server.createSession')) {
-          return {
-            ok: true,
-            json: async () => ({
-              accessJwt: 'bsky_tok',
-              refreshJwt: 'bsky_ref',
-              did: 'did:plc:added',
-              handle: 'added.bsky.social',
-            }),
-          } as any;
-        }
-        if (u.includes('app.bsky.actor.getProfile')) {
-          return {
-            ok: true,
-            json: async () => ({
-              did: 'did:plc:added',
-              handle: 'added.bsky.social',
-              displayName: 'Added User',
-              avatar: '',
-            }),
-          } as any;
-        }
-        return { ok: false } as any;
-      });
-
+    it('renders Bluesky OAuth form without app password option', async () => {
       render(() => (
         <AppProvider>
           <AddAccountView />
@@ -299,28 +238,10 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
       fireEvent.click(document.getElementById('platform_tab_bluesky')!);
       flush();
 
-      fireEvent.click(document.getElementById('bsky_auth_mode_app_password')!);
-      flush();
-
-      const idInput = document.getElementById('bsky_identifier_input') as HTMLInputElement;
-      const pwInput = document.getElementById('bsky_password_input') as HTMLInputElement;
-      idInput.value = 'added.bsky.social';
-      fireEvent.input(idInput);
-      pwInput.value = 'xxxx-xxxx-xxxx-xxxx';
-      fireEvent.input(pwInput);
-      flush();
-
-      fireEvent.click(document.getElementById('add_bluesky_account_button')!);
-
-      await vi.waitFor(async () => {
-        const all = await db.account.toArray();
-        expect(all).toHaveLength(1);
-        expect(all[0].platform).toBe('bluesky');
-        expect(all[0].username).toBe('added.bsky.social');
-        expect(all[0].did).toBe('did:plc:added');
-      });
-
-      fetchSpy.mockRestore();
+      expect(document.getElementById('bsky_oauth_handle_input')).toBeInTheDocument();
+      expect(document.getElementById('add_bluesky_oauth_button')).toBeInTheDocument();
+      expect(document.getElementById('bsky_auth_mode_app_password')).toBeNull();
+      expect(document.getElementById('bsky_password_input')).toBeNull();
     });
 
     it('supports AT Protocol OAuth PKCE + DPoP + PAR flow and callback', async () => {
@@ -471,17 +392,21 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
 
   describe('NoteView: Bluesky Posting & Cross-posting', () => {
     it('shows 300 char limit, hides Misskey visibility pills, and posts to Bluesky', async () => {
+      const { publicJwk, privateJwk } = await generateDpopKeyPair();
       await db.account.add({
         id: 1,
         platform: 'bluesky',
+        authMethod: 'oauth',
         token: 'bsky_jwt',
         refreshToken: 'bsky_ref',
         did: 'did:plc:bsky1',
+        dpopPublicJwk: publicJwk,
+        dpopPrivateJwk: privateJwk,
         name: 'Blueskyテスト',
         username: 'bskytest.bsky.social',
         address: 'bsky.social',
         avatarurl: '',
-        add_mizuna_versinon: '5.0.0',
+        add_mizuna_versinon: '5.0.1',
       });
 
       let bskyCreateBody: any = null;
@@ -598,17 +523,21 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
 
   describe('HistoryView: Bluesky Feed', () => {
     it('renders Bluesky posts in HistoryView', async () => {
+      const { publicJwk, privateJwk } = await generateDpopKeyPair();
       await db.account.add({
         id: 1,
         platform: 'bluesky',
+        authMethod: 'oauth',
         token: 'bsky_jwt',
         refreshToken: 'bsky_ref',
         did: 'did:plc:bsky1',
+        dpopPublicJwk: publicJwk,
+        dpopPrivateJwk: privateJwk,
         name: 'Blueskyテスト',
         username: 'bskytest.bsky.social',
         address: 'bsky.social',
         avatarurl: '',
-        add_mizuna_versinon: '5.0.0',
+        add_mizuna_versinon: '5.0.1',
       });
 
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any) => {

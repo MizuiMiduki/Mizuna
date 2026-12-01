@@ -17,7 +17,7 @@ export interface MizunaShare {
 declare const __APP_VERSION__: string | undefined;
 
 export const MIZUNA_VERSION =
-  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '5.0.0';
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '5.0.1';
 
 /**
  * Canary / 本番の手動強制切り替えフラグ
@@ -60,7 +60,7 @@ export const mizuna_options: MizunaOptions = {
 };
 
 export const mizuna_share: MizunaShare = {
-  title: `${MIZUNA_APP_NAME} - ノート専用Misskeyクライアント`,
-  text: 'Mizunaは機能をノート送信のみにすることで通信量削減に重点を置いたMisskeyクライアントです',
+  title: `${MIZUNA_APP_NAME} - 投稿専用SNSクライアント`,
+  text: 'Mizunaは機能を投稿のみにすることで通信量削減に重点を置いたSNSクライアントです',
   url: 'https://mizuna.blossomsarchive.com/',
 };
