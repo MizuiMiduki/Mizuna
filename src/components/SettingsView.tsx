@@ -4,6 +4,7 @@ import { SUPPORTED_LANGUAGES } from '../i18n';
 import { applyCustomCss, sanitizeCustomCss } from '../utils/customCss';
 import { safeSessionStorage } from '../utils/storage';
 import { animateViewEnter } from '../utils/animation';
+import { PlatformIcon } from './PlatformIcon';
 
 type SettingsCategory = 'all' | 'post' | 'misskey' | 'media' | 'appearance' | 'data';
 
@@ -228,7 +229,9 @@ export function SettingsView() {
       >
         <span class="mizuna-group-header-left">
           <span class="mizuna-group-icon" aria-hidden="true">
-            <i>{icon}</i>
+            <Show when={icon === 'misskey'} fallback={<i>{icon}</i>}>
+              <PlatformIcon platform="misskey" size={16} />
+            </Show>
           </span>
           <span class="mizuna-group-label">{label}</span>
         </span>
@@ -328,7 +331,7 @@ export function SettingsView() {
             [
               ['all', 'apps', 'すべて'],
               ['post', 'edit_note', '投稿'],
-              ['misskey', 'hub', 'Misskey専用'],
+              ['misskey', 'misskey', 'Misskey専用'],
               ['media', 'image', '画像・署名'],
               ['appearance', 'palette', '外観・言語'],
               ['data', 'tune', 'データ・CSS'],
@@ -341,7 +344,9 @@ export function SettingsView() {
               class={`mizuna-settings-tab ${activeCategory() === id ? 'is-active' : ''}`}
               onClick={() => setActiveCategory(id)}
             >
-              <i aria-hidden="true">{icon}</i>
+              <Show when={icon === 'misskey'} fallback={<i aria-hidden="true">{icon}</i>}>
+                <PlatformIcon platform="misskey" size={16} />
+              </Show>
               <span>{label}</span>
             </button>
           ))}
@@ -443,7 +448,7 @@ export function SettingsView() {
           {/* Misskey専用設定グループ */}
           <Show when={isCategoryVisible('misskey') && showGroupMisskey()}>
             <div class="mizuna-setting-group">
-              {renderGroupHeader('misskey', 'hub', 'Misskey専用設定')}
+              {renderGroupHeader('misskey', 'misskey', 'Misskey専用設定')}
 
               <Show when={isGroupExpanded('misskey')}>
                 <div class="mizuna-setting-card">

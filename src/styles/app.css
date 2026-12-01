@@ -3074,6 +3074,10 @@ body {
   box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 26%, transparent);
 }
 
+.mizuna-settings-tab.is-active .mizuna-platform-svg {
+  color: currentColor;
+}
+
 .mizuna-settings-search-bar {
   position: relative;
   display: flex;
