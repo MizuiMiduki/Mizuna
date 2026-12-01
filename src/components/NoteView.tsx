@@ -1916,7 +1916,7 @@ export function NoteView() {
                     <span class="mizuna-author-instance">
                       {isBlueskyAccount(currentUser())
                         ? `@${currentUser()?.username ?? ''}`
-                        : currentUser()?.address}
+                        : `@${currentUser()?.username ?? ''}@${currentUser()?.address ?? ''}`}
                     </span>
                   </div>
                 </>
