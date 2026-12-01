@@ -13,14 +13,17 @@ export function AddAccountView() {
     accounts,
     setCurrentView,
     startBlueskyOAuth,
+    startMastodonOAuth,
     importAccountsFromFile,
     showToast,
   } = useApp();
-  const [selectedPlatform, setSelectedPlatform] = createSignal<'misskey' | 'bluesky'>('misskey');
+  const [selectedPlatform, setSelectedPlatform] = createSignal<'misskey' | 'bluesky' | 'mastodon'>('misskey');
   const [serverAddress, setServerAddress] = createSignal('');
   const [isCheckingServer, setIsCheckingServer] = createSignal(false);
   const [bskyOAuthHandle, setBskyOAuthHandle] = createSignal('');
   const [isStartingBskyOAuth, setIsStartingBskyOAuth] = createSignal(false);
+  const [mastoHost, setMastoHost] = createSignal('');
+  const [isStartingMastoOAuth, setIsStartingMastoOAuth] = createSignal(false);
   const [selectedJsonFile, setSelectedJsonFile] = createSignal<File | null>(null);
 
   let containerRef: HTMLDivElement | undefined;
@@ -89,6 +92,17 @@ export function AddAccountView() {
     }
   };
 
+  const handleMastodonOAuthSubmit = async (e?: Event) => {
+    e?.preventDefault();
+    if (isStartingMastoOAuth()) return;
+    setIsStartingMastoOAuth(true);
+    try {
+      await startMastodonOAuth(mastoHost());
+    } finally {
+      setIsStartingMastoOAuth(false);
+    }
+  };
+
   const handleImportSubmit = async (e?: Event) => {
     e?.preventDefault();
     const file = selectedJsonFile();
@@ -154,6 +168,17 @@ export function AddAccountView() {
           >
             <PlatformIcon platform="bluesky" size={16} />
             <span>Bluesky</span>
+          </button>
+          <button
+            type="button"
+            id="platform_tab_mastodon"
+            role="tab"
+            aria-selected={selectedPlatform() === 'mastodon' ? 'true' : 'false'}
+            class={`mizuna-platform-tab ${selectedPlatform() === 'mastodon' ? 'is-active' : ''}`}
+            onClick={() => setSelectedPlatform('mastodon')}
+          >
+            <PlatformIcon platform="mastodon" size={16} />
+            <span>Mastodon</span>
           </button>
         </div>
 
@@ -249,7 +274,53 @@ export function AddAccountView() {
                   </>
                 }
               >
-                <span>Bluesky で認証へ進む</span>
+              <span>Bluesky で認証へ進む</span>
+              <i>arrow_forward</i>
+            </Show>
+          </button>
+        </form>
+        </Show>
+
+        <Show when={selectedPlatform() === 'mastodon'}>
+          <form onSubmit={handleMastodonOAuthSubmit} class="mizuna-add-form mizuna-bsky-form">
+            <div class="mizuna-bsky-field">
+              <label for="mastodon_instance_input" class="mizuna-bsky-label">
+                サーバーアドレス
+              </label>
+              <div class="mizuna-input-group">
+                <span class="mizuna-input-prefix">https://</span>
+                <input
+                  id="mastodon_instance_input"
+                  type="text"
+                  autocomplete="off"
+                  class="mizuna-modern-input"
+                  placeholder="mastodon.social"
+                  value={mastoHost()}
+                  onInput={(e) => setMastoHost(e.currentTarget.value)}
+                />
+              </div>
+            </div>
+
+            <p class="mizuna-bsky-hint">
+              Mastodon サーバーの認証画面へ移動し、OAuth2 で安全に連携します（Pleroma / Akkoma 等の互換サーバーにも対応）。
+            </p>
+
+            <button
+              id="add_mastodon_oauth_button"
+              type="submit"
+              class="mizuna-btn mizuna-btn-primary"
+              disabled={isStartingMastoOAuth()}
+            >
+              <Show
+                when={!isStartingMastoOAuth()}
+                fallback={
+                  <>
+                    <div class="mizuna-spinner small" />
+                    <span>認証画面を準備中...</span>
+                  </>
+                }
+              >
+                <span>Mastodon で認証へ進む</span>
                 <i>arrow_forward</i>
               </Show>
             </button>

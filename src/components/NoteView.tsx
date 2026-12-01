@@ -7,9 +7,11 @@ import {
   onSettled,
   Show,
 } from 'solid-js';
-import { getAccountPlatform, isBlueskyAccount } from '../db/database';
+import { getAccountPlatform, isBlueskyAccount, isMastodonAccount } from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
 import { countBlueskyGraphemes, createBlueskyPost } from '../services/blueskyApi';
+import { createMastodonStatus } from '../services/mastodonApi';
+import { getEffectivePlatformCapabilities } from '../utils/platformCapabilities';
 import {
   createMisskeyNote,
   fetchServerHashtagList,
@@ -658,19 +660,16 @@ export function NoteView() {
   let pickerCardRef: HTMLDivElement | undefined;
   let pickerBackdropRef: HTMLDivElement | undefined;
 
-  const hasBlueskyTarget = createMemo(() => targetAccounts().some((acc) => isBlueskyAccount(acc)));
+  const platformCaps = createMemo(() => getEffectivePlatformCapabilities(targetAccounts()));
+  const hasBlueskyTarget = createMemo(() => platformCaps().hasBlueskyTarget);
 
   const maxCharCount = createMemo(() => {
-    if (hasBlueskyTarget()) {
-      return endMizuna() ? 286 : 300;
-    }
-    return endMizuna() ? 2986 : 3000;
+    const base = platformCaps().maxChars;
+    return endMizuna() ? Math.max(1, base - 14) : base;
   });
-  const isImageSupported = createMemo(
-    () => isBlueskyAccount(currentUser()) || hasDrivePermission(currentUser()?.add_mizuna_versinon)
-  );
+  const isImageSupported = createMemo(() => platformCaps().supportsImageAttachment);
   const noteLength = createMemo(() =>
-    hasBlueskyTarget() ? countBlueskyGraphemes(noteText()) : noteText().length
+    platformCaps().usesGraphemeCount ? countBlueskyGraphemes(noteText()) : noteText().length
   );
   const cwLength = createMemo(() => cwText().length);
 
@@ -912,7 +911,7 @@ export function NoteView() {
 
   const handleCheckAutocomplete = (field: 'note' | 'cw', text: string, targetEl: HTMLTextAreaElement) => {
     const cursorPos = targetEl.selectionStart ?? text.length;
-    if (!hasBlueskyTarget()) {
+    if (platformCaps().supportsMfm) {
       const { active, query, startPos } = getMfmTriggerInfo(text, cursorPos);
       if (active) {
         setAcActive(true);
@@ -1113,7 +1112,7 @@ export function NoteView() {
     const rawNote = noteText();
     const rawCw = cwText();
 
-    const includeCw = !hasBlueskyTarget() && cwEnabled();
+    const includeCw = platformCaps().supportsCw && cwEnabled();
 
     // CWバリデーション
     if (includeCw) {
@@ -1129,7 +1128,7 @@ export function NoteView() {
     }
 
     // ノート本文バリデーション（アンケート有効時は本文なしでも送信可）
-    const includePoll = !hasBlueskyTarget() && pollEnabled();
+    const includePoll = platformCaps().supportsPoll && pollEnabled();
     const trimmedNote = rawNote.replace(/[\s\u3000]/g, '');
     if (trimmedNote.length === 0 && !includePoll) {
       showToast(t('note.empty_desc'), 'warning', t('note.empty'));
@@ -1191,7 +1190,11 @@ export function NoteView() {
     const images = attachedImages();
     if (images.length > 0) {
       if (targets.length === 1) {
-        if (!isBlueskyAccount(targets[0]) && !hasDrivePermission(targets[0].add_mizuna_versinon)) {
+        if (
+          !isBlueskyAccount(targets[0]) &&
+          !isMastodonAccount(targets[0]) &&
+          !hasDrivePermission(targets[0].add_mizuna_versinon)
+        ) {
           showToast(
             'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
             'warning',
@@ -1201,7 +1204,10 @@ export function NoteView() {
         }
       } else {
         const unsupported = targets.filter(
-          (acc) => !isBlueskyAccount(acc) && !hasDrivePermission(acc.add_mizuna_versinon)
+          (acc) =>
+            !isBlueskyAccount(acc) &&
+            !isMastodonAccount(acc) &&
+            !hasDrivePermission(acc.add_mizuna_versinon)
         );
         if (unsupported.length > 0) {
           showToast(
@@ -1252,6 +1258,29 @@ export function NoteView() {
               files: localFiles,
               fallbackFiles,
               replyNote: replyTargetNote(),
+            }
+          );
+        } else if (isMastodonAccount(targetAcc)) {
+          setSendingStatus(t('note.submitting'));
+          const fallbackFiles: MisskeyFile[] = images.map((item) => ({
+            id: item.driveFileId || item.id,
+            url: item.dataUrl,
+            thumbnailUrl: item.thumbUrl || item.dataUrl,
+            name: item.name,
+            type: item.file.type || 'image/webp',
+            size: item.compressedSize ?? item.originalSize,
+          }));
+          createdNote = await createMastodonStatus(
+            targetAcc,
+            rawNote,
+            cwEnabled() ? rawCw : null,
+            visibility(),
+            endMizuna(),
+            {
+              files: localFiles,
+              fallbackFiles,
+              replyNote: replyTargetNote(),
+              poll: pollParam,
             }
           );
         } else {
@@ -1350,6 +1379,33 @@ export function NoteView() {
                 }
               );
               prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
+              return targetAcc;
+            }
+
+            if (isMastodonAccount(targetAcc)) {
+              const accFallbackFiles: MisskeyFile[] = images.map((item) => ({
+                id: item.driveFileId || item.id,
+                url: item.dataUrl,
+                thumbnailUrl: item.thumbUrl || item.dataUrl,
+                name: item.name,
+                type: item.file.type || 'image/webp',
+                size: item.compressedSize ?? item.originalSize,
+              }));
+              const createdNote = await createMastodonStatus(
+                targetAcc,
+                misskeyNoteText,
+                misskeyCwText,
+                visibility(),
+                endMizuna(),
+                {
+                  files: localFiles,
+                  fallbackFiles: accFallbackFiles,
+                  poll: pollParam,
+                }
+              );
+              prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
+              recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+              recordUsedCustomEmojis(targetAcc.address, misskeyNoteText, misskeyCwText);
               return targetAcc;
             }
 
@@ -1899,7 +1955,7 @@ export function NoteView() {
           {/* 右側グループ：公開範囲ピル ＆ 連合トグル ＆ 下書き統合ボタン */}
           <div class="mizuna-composer-header-right">
             <Show
-              when={!hasBlueskyTarget()}
+              when={platformCaps().supportsVisibility}
               fallback={<span class="mizuna-platform-badge is-bluesky">Bluesky</span>}
             >
               {/* モダンなピル型公開範囲セレクター */}
@@ -1940,6 +1996,7 @@ export function NoteView() {
             </div>
 
             {/* 連合機能オンオフ トグル */}
+            <Show when={platformCaps().supportsLocalOnly}>
             <HoldHoverTip
               label={localOnly() ? t('note.federation_off_tip') : t('note.federation_on_tip')}
               sublabel={localOnly() ? t('note.federation_off_tip_sub') : t('note.federation_on_tip_sub')}
@@ -1956,6 +2013,7 @@ export function NoteView() {
                 <i>rocket_launch</i>
               </button>
             </HoldHoverTip>
+            </Show>
             </Show>
           </div>
         </div>
@@ -1994,7 +2052,7 @@ export function NoteView() {
         </Show>
 
         {/* MFM ツールバー */}
-        <Show when={!hasBlueskyTarget()}>
+        <Show when={platformCaps().supportsMfm}>
         <div class="mizuna-composer-subbar">
           <div class="mizuna-mfm-toolbar" role="toolbar" aria-label="MFM Insertion Toolbar">
             <button
@@ -2106,7 +2164,7 @@ export function NoteView() {
         </Show>
 
         {/* CW（閲覧注意）折りたたみ入力欄 */}
-        <Show when={!hasBlueskyTarget() && cwEnabled()}>
+        <Show when={platformCaps().supportsCw && cwEnabled()}>
           <div ref={cwSectionRef} class="mizuna-cw-box">
             <div class="mizuna-cw-inner">
               <i class="mizuna-cw-icon">visibility_off</i>
@@ -2153,7 +2211,7 @@ export function NoteView() {
           <textarea
             ref={noteInputRef}
             class="note_content mizuna-main-textarea"
-            maxlength={hasBlueskyTarget() ? 600 : 3000}
+            maxlength={hasBlueskyTarget() ? 600 : Math.max(3000, platformCaps().maxChars)}
             rows={6}
             placeholder={t('note.placeholder')}
             value={noteText()}
@@ -2238,7 +2296,7 @@ export function NoteView() {
         </Show>
 
         {/* アンケート作成パネル */}
-        <Show when={!hasBlueskyTarget() && pollEnabled()}>
+        <Show when={platformCaps().supportsPoll && pollEnabled()}>
           <div class="mizuna-poll-editor" aria-label={t('note.poll_title')}>
             <div class="mizuna-poll-editor-header">
               <div class="mizuna-poll-editor-title">
@@ -2533,7 +2591,7 @@ export function NoteView() {
         <div class="mizuna-composer-footer">
           <div class="mizuna-tool-group">
             {/* CWトグル */}
-            <Show when={!hasBlueskyTarget()}>
+            <Show when={platformCaps().supportsCw}>
             <HoldHoverTip label={t('note.cw_tip')} sublabel={t('note.cw_tip_sub')} placement="top">
               <button
                 type="button"
@@ -2584,7 +2642,7 @@ export function NoteView() {
                     );
                     return;
                   }
-                  if (hasBlueskyTarget()) {
+                  if (!platformCaps().supportsDrive) {
                     fileInputRef?.click();
                     return;
                   }
@@ -2601,7 +2659,7 @@ export function NoteView() {
             </HoldHoverTip>
 
             {/* カスタム絵文字選択ボタン */}
-            <Show when={!hasBlueskyTarget()}>
+            <Show when={platformCaps().supportsCustomEmoji}>
             <HoldHoverTip
               label={
                 settings().is_enable_custom_emoji
@@ -2629,7 +2687,7 @@ export function NoteView() {
             </Show>
 
             {/* アンケートトグル */}
-            <Show when={!hasBlueskyTarget()}>
+            <Show when={platformCaps().supportsPoll}>
             <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
               <button
                 type="button"
@@ -2852,10 +2910,26 @@ export function NoteView() {
                             <span class="mizuna-picker-name">{acc.name}</span>
                             <span
                               class={`mizuna-platform-icon-badge ${
-                                isBlueskyAccount(acc) ? 'is-bluesky' : 'is-misskey'
+                                isBlueskyAccount(acc)
+                                  ? 'is-bluesky'
+                                  : isMastodonAccount(acc)
+                                  ? 'is-mastodon'
+                                  : 'is-misskey'
                               }`}
-                              title={isBlueskyAccount(acc) ? 'Bluesky' : 'Misskey'}
-                              aria-label={isBlueskyAccount(acc) ? 'Bluesky' : 'Misskey'}
+                              title={
+                                isBlueskyAccount(acc)
+                                  ? 'Bluesky'
+                                  : isMastodonAccount(acc)
+                                  ? 'Mastodon'
+                                  : 'Misskey'
+                              }
+                              aria-label={
+                                isBlueskyAccount(acc)
+                                  ? 'Bluesky'
+                                  : isMastodonAccount(acc)
+                                  ? 'Mastodon'
+                                  : 'Misskey'
+                              }
                             >
                               <PlatformIcon platform={getAccountPlatform(acc)} size={12} />
                             </span>

@@ -9897,6 +9897,11 @@ body.dark .mizuna-mfm-toolbar-divider {
   color: #6b9100;
 }
 
+.mizuna-platform-badge.is-mastodon {
+  background: color-mix(in srgb, #6364ff 16%, transparent);
+  color: #6364ff;
+}
+
 .mizuna-platform-icon-badge {
   display: inline-flex;
   align-items: center;
@@ -9917,12 +9922,21 @@ body.dark .mizuna-mfm-toolbar-divider {
   color: #76a100;
 }
 
+.mizuna-platform-icon-badge.is-mastodon {
+  background: color-mix(in srgb, #6364ff 16%, transparent);
+  color: #6364ff;
+}
+
 .mizuna-platform-svg.is-bluesky {
   color: #1185fe;
 }
 
 .mizuna-platform-svg.is-misskey {
   color: #86b300;
+}
+
+.mizuna-platform-svg.is-mastodon {
+  color: #6364ff;
 }
 
 .mizuna-picker-name-row {

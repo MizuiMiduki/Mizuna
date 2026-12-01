@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import { detectBrowserLanguage } from '../i18n';
 import type { ImageEditState } from '../utils/imageEditor';
 
-export type AccountPlatform = 'misskey' | 'bluesky';
+export type AccountPlatform = 'misskey' | 'bluesky' | 'mastodon';
 export type BlueskyAuthMethod = 'oauth';
 
 /**
@@ -16,6 +16,9 @@ export interface AccountRecord {
   token: string;
   refreshToken?: string;
   did?: string;
+  mastodonAccountId?: string;
+  mastodonMaxChars?: number;
+  mastodonMaxMedia?: number;
   dpopPublicJwk?: JsonWebKey;
   dpopPrivateJwk?: JsonWebKey;
   oauthTokenEndpoint?: string;
@@ -30,11 +33,17 @@ export interface AccountRecord {
 }
 
 export function getAccountPlatform(account?: Pick<AccountRecord, 'platform'> | null): AccountPlatform {
-  return account?.platform === 'bluesky' ? 'bluesky' : 'misskey';
+  if (account?.platform === 'bluesky') return 'bluesky';
+  if (account?.platform === 'mastodon') return 'mastodon';
+  return 'misskey';
 }
 
 export function isBlueskyAccount(account?: Pick<AccountRecord, 'platform'> | null): boolean {
   return getAccountPlatform(account) === 'bluesky';
+}
+
+export function isMastodonAccount(account?: Pick<AccountRecord, 'platform'> | null): boolean {
+  return getAccountPlatform(account) === 'mastodon';
 }
 
 export type AutoWatermarkPosition = 'none' | 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';

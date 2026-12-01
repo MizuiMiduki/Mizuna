@@ -3,7 +3,7 @@ import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { escapeHtml } from '../utils/mfm';
 import { hasDrivePermission, hasHistoryPermission, getMissingPermissions } from '../utils/version';
-import { getAccountPlatform, isBlueskyAccount, type AccountRecord } from '../db/database';
+import { getAccountPlatform, isBlueskyAccount, isMastodonAccount, type AccountRecord } from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
 import { EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
 
@@ -345,10 +345,26 @@ export function AccountView() {
                     <span class="mizuna-acc-name">{account.name}</span>
                     <span
                       class={`mizuna-platform-icon-badge ${
-                        isBlueskyAccount(account) ? 'is-bluesky' : 'is-misskey'
+                        isBlueskyAccount(account)
+                          ? 'is-bluesky'
+                          : isMastodonAccount(account)
+                          ? 'is-mastodon'
+                          : 'is-misskey'
                       }`}
-                      title={isBlueskyAccount(account) ? 'Bluesky' : 'Misskey'}
-                      aria-label={isBlueskyAccount(account) ? 'Bluesky' : 'Misskey'}
+                      title={
+                        isBlueskyAccount(account)
+                          ? 'Bluesky'
+                          : isMastodonAccount(account)
+                          ? 'Mastodon'
+                          : 'Misskey'
+                      }
+                      aria-label={
+                        isBlueskyAccount(account)
+                          ? 'Bluesky'
+                          : isMastodonAccount(account)
+                          ? 'Mastodon'
+                          : 'Misskey'
+                      }
                     >
                       <PlatformIcon platform={getAccountPlatform(account)} size={14} />
                     </span>
@@ -377,7 +393,13 @@ export function AccountView() {
 
                 <Show when={!isReorderMode()}>
                   <div class="mizuna-acc-meta">
-                    <Show when={!isBlueskyAccount(account) && !hasDrivePermission(account.add_mizuna_versinon)}>
+                    <Show
+                      when={
+                        !isBlueskyAccount(account) &&
+                        !isMastodonAccount(account) &&
+                        !hasDrivePermission(account.add_mizuna_versinon)
+                      }
+                    >
                       <button
                         type="button"
                         class="mizuna-perm-warning-badge drive"
@@ -391,7 +413,13 @@ export function AccountView() {
                         <span>画像非対応</span>
                       </button>
                     </Show>
-                    <Show when={!isBlueskyAccount(account) && !hasHistoryPermission(account.add_mizuna_versinon)}>
+                    <Show
+                      when={
+                        !isBlueskyAccount(account) &&
+                        !isMastodonAccount(account) &&
+                        !hasHistoryPermission(account.add_mizuna_versinon)
+                      }
+                    >
                       <button
                         type="button"
                         class="mizuna-perm-warning-badge history"

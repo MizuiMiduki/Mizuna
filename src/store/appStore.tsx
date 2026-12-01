@@ -21,6 +21,7 @@ import {
   clearAllDraftsDb,
   countDraftsDb,
   isBlueskyAccount,
+  isMastodonAccount,
   type AccountRecord,
   type SettingRecord,
   type DraftRecord,
@@ -34,6 +35,13 @@ import {
   completeBlueskyOAuthCallback,
   startBlueskyOAuthLogin,
 } from '../services/blueskyOAuth';
+import {
+  buildMastodonAuthorizeUrl,
+  exchangeMastodonCode,
+  fetchMastodonProfile,
+  normalizeMastodonHost,
+  registerMastodonApp,
+} from '../services/mastodonApi';
 import {
   checkMiAuthSession,
   fetchLatestAccountInfo,
@@ -198,6 +206,7 @@ interface AppContextValue {
 
   // アカウント・設定操作
   startBlueskyOAuth: (identifierOrHost?: string) => Promise<void>;
+  startMastodonOAuth: (instanceHost: string) => Promise<void>;
   switchAccount: (accountId: number, silent?: boolean) => Promise<void>;
   deleteSelectedAccounts: (accountIds: number[]) => Promise<void>;
   reorderAccounts: (newOrderedIds: number[]) => Promise<void>;
@@ -488,6 +497,100 @@ export function AppProvider(props: { children: JSX.Element }) {
       }
     }
     return false;
+  };
+
+  const MASTODON_OAUTH_PENDING_KEY = 'mizuna_mastodon_oauth_pending';
+
+  const handleMastodonOAuthCallbackIfPresent = async (): Promise<boolean> => {
+    if (typeof window === 'undefined') return false;
+    const search = window.location.search;
+    if (!search) return false;
+    const rawPending = safeLocalStorage.getItem(MASTODON_OAUTH_PENDING_KEY);
+    if (!rawPending) return false;
+
+    const params = new URLSearchParams(search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (!code || !state) return false;
+
+    try {
+      const pending = JSON.parse(rawPending) as {
+        host: string;
+        clientId: string;
+        clientSecret: string;
+        redirectUri: string;
+        state: string;
+      };
+      if (pending.state !== state) {
+        return false;
+      }
+      safeLocalStorage.removeItem(MASTODON_OAUTH_PENDING_KEY);
+
+      const accessToken = await exchangeMastodonCode({
+        host: pending.host,
+        clientId: pending.clientId,
+        clientSecret: pending.clientSecret,
+        redirectUri: pending.redirectUri,
+        code,
+      });
+      const profile = await fetchMastodonProfile(pending.host, accessToken);
+
+      const existingAccounts = await db.account.toArray();
+      const existing = existingAccounts.find(
+        (acc) =>
+          isMastodonAccount(acc) &&
+          acc.address.toLowerCase() === pending.host.toLowerCase() &&
+          ((profile.accountId && acc.mastodonAccountId === profile.accountId) ||
+            acc.username.toLowerCase() === profile.username.toLowerCase())
+      );
+
+      let targetId: number;
+      if (existing && typeof existing.id === 'number') {
+        await db.account.update(existing.id, {
+          platform: 'mastodon',
+          token: accessToken,
+          mastodonAccountId: profile.accountId,
+          mastodonMaxChars: profile.maxChars,
+          mastodonMaxMedia: profile.maxMedia,
+          name: profile.name || profile.username,
+          username: profile.username,
+          address: pending.host,
+          avatarurl: profile.avatarUrl || '/icon.png',
+          add_mizuna_versinon: MIZUNA_VERSION,
+        });
+        targetId = existing.id;
+      } else {
+        targetId = (await db.account.add({
+          platform: 'mastodon',
+          token: accessToken,
+          mastodonAccountId: profile.accountId,
+          mastodonMaxChars: profile.maxChars,
+          mastodonMaxMedia: profile.maxMedia,
+          name: profile.name || profile.username,
+          username: profile.username,
+          address: pending.host,
+          avatarurl: profile.avatarUrl || '/icon.png',
+          add_mizuna_versinon: MIZUNA_VERSION,
+        })) as number;
+      }
+
+      await updateSettingDb({ select_user: targetId });
+      setSettings((prev) => ({ ...prev, select_user: targetId }));
+      window.history.replaceState({}, document.title, '/');
+      showToast(
+        existing
+          ? `@${profile.username}@${pending.host} (Mastodon) を更新しました！`
+          : `@${profile.username}@${pending.host} (Mastodon) を追加しました！`,
+        'success'
+      );
+      return true;
+    } catch (err: any) {
+      console.error('Mastodon OAuth callback error:', err);
+      safeLocalStorage.removeItem(MASTODON_OAUTH_PENDING_KEY);
+      window.history.replaceState({}, document.title, '/');
+      showToast(err?.message || 'Mastodon 認証コールバックの処理に失敗しました', 'error');
+      return false;
+    }
   };
 
   const handleWaitingWorker = async (worker: ServiceWorker, forceDialog = false) => {
@@ -1177,18 +1280,22 @@ export function AppProvider(props: { children: JSX.Element }) {
         setLocalOnly(Boolean(loadedSettings.default_local_only));
         setEndMizuna(loadedSettings.is_note_end_mizuna);
 
-        // MiAuth / Bluesky OAuth のコールバックがあれば処理
+        // MiAuth / Mastodon OAuth / Bluesky OAuth のコールバックがあれば処理
         const addedViaMiAuth = await handleMiAuthCallbackIfPresent();
-        const addedViaBlueskyOAuth = addedViaMiAuth
+        const addedViaMastodonOAuth = addedViaMiAuth
           ? false
-          : await handleBlueskyOAuthCallbackIfPresent();
+          : await handleMastodonOAuthCallbackIfPresent();
+        const addedViaBlueskyOAuth =
+          addedViaMiAuth || addedViaMastodonOAuth
+            ? false
+            : await handleBlueskyOAuthCallbackIfPresent();
 
         // アカウント読み込み
         const loadedAccounts = await reloadAccounts();
 
         if (loadedAccounts && loadedAccounts.length > 0) {
           applyWebShareTargetToForm();
-          if (addedViaMiAuth || addedViaBlueskyOAuth || hasShareParams) {
+          if (addedViaMiAuth || addedViaMastodonOAuth || addedViaBlueskyOAuth || hasShareParams) {
             setCurrentViewInternal('note');
           } else if (savedView && savedView !== 'add_account') {
             setCurrentViewInternal(savedView);
@@ -1926,6 +2033,21 @@ export function AppProvider(props: { children: JSX.Element }) {
                 },
               };
             }
+            if (isMastodonAccount(acc)) {
+              const data = await fetchMastodonProfile(acc);
+              return {
+                account: acc,
+                success: true,
+                changes: {
+                  name: data.name || data.username,
+                  username: data.username,
+                  avatarurl: data.avatarUrl || '/icon.png',
+                  mastodonAccountId: data.accountId,
+                  mastodonMaxChars: data.maxChars,
+                  mastodonMaxMedia: data.maxMedia,
+                },
+              };
+            }
             const data = await fetchLatestAccountInfo(acc);
             return {
               account: acc,
@@ -1997,6 +2119,53 @@ export function AppProvider(props: { children: JSX.Element }) {
     } catch (err: any) {
       console.error('Bluesky OAuth start error:', err);
       showToast(err?.message || 'Bluesky OAuth の開始に失敗しました', 'error');
+    }
+  };
+
+  const startMastodonOAuth = async (instanceHost: string): Promise<void> => {
+    const cleanHost = normalizeMastodonHost(instanceHost);
+    if (!cleanHost || !cleanHost.includes('.')) {
+      showToast('Mastodon サーバーアドレスを入力してください', 'warning');
+      return;
+    }
+
+    try {
+      const redirectUri = `${window.location.origin}/`;
+      const reg = await registerMastodonApp(
+        cleanHost,
+        redirectUri,
+        mizuna_options.app_name,
+        window.location.origin
+      );
+
+      let state = '';
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        state = crypto.randomUUID();
+      } else {
+        state = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      }
+
+      safeLocalStorage.setItem(
+        MASTODON_OAUTH_PENDING_KEY,
+        JSON.stringify({
+          host: cleanHost,
+          clientId: reg.clientId,
+          clientSecret: reg.clientSecret,
+          redirectUri,
+          state,
+        })
+      );
+
+      const authorizeUrl = buildMastodonAuthorizeUrl({
+        host: cleanHost,
+        clientId: reg.clientId,
+        redirectUri,
+        state,
+      });
+      location.assign(authorizeUrl);
+    } catch (err: any) {
+      console.error('Mastodon OAuth start error:', err);
+      showToast(err?.message || 'Mastodon 認証の開始に失敗しました', 'error');
     }
   };
 
@@ -2356,6 +2525,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     deleteDraftById,
     deleteAllDrafts,
     startBlueskyOAuth,
+    startMastodonOAuth,
     switchAccount,
     deleteSelectedAccounts,
     reorderAccounts,
