@@ -121,6 +121,14 @@ export interface AttachedImageItem {
   editState?: ImageEditState;
   /** Misskeyドライブに既にアップロード済みのファイルID（設定時は再圧縮・再アップロード不要） */
   driveFileId?: string;
+  /** 編集前のMisskeyドライブ情報（加工リセット時に元のドライブ画像へ戻すために保持） */
+  originalDriveFile?: {
+    id: string;
+    url: string;
+    thumbUrl: string;
+    name: string;
+    size: number;
+  };
 }
 
 // 添付画像のサムネイル生成・事前圧縮を直列化するキュー
@@ -189,6 +197,7 @@ interface AppContextValue {
   addAttachedFiles: (fileList: FileList | File[]) => void;
   addAttachedDriveFiles: (driveFiles: MisskeyFile[]) => void;
   removeAttachedImage: (id: string) => void;
+  setAttachedImageRawFile: (id: string, rawFile: File) => void;
   updateAttachedImage: (id: string, file: File, editState?: ImageEditState) => void;
   revertAttachedImage: (id: string) => void;
   reorderAttachedImages: (newOrderedIds: string[]) => void;
@@ -1553,10 +1562,28 @@ export function AppProvider(props: { children: JSX.Element }) {
     });
   };
 
+  const setAttachedImageRawFile = (id: string, rawFile: File) => {
+    setAttachedImages((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, rawFile } : item))
+    );
+  };
+
   const updateAttachedImage = (id: string, updatedFile: File, editState?: ImageEditState) => {
     const current = attachedImages();
     const target = current.find((item) => item.id === id);
     if (!target) return;
+
+    const originalDriveFile =
+      target.originalDriveFile ??
+      (target.driveFileId
+        ? {
+            id: target.driveFileId,
+            url: target.dataUrl,
+            thumbUrl: target.thumbUrl || target.dataUrl,
+            name: target.name,
+            size: target.originalSize,
+          }
+        : undefined);
 
     revokeAttachedUrls(target);
 
@@ -1571,6 +1598,9 @@ export function AppProvider(props: { children: JSX.Element }) {
       compressedFile: undefined,
       compressedSize: undefined,
       editState: editState ?? target.editState,
+      // 編集した場合は既存ドライブIDを解除し、新規画像としてアップロードする
+      driveFileId: undefined,
+      originalDriveFile,
     };
 
     setAttachedImages((prev) =>
@@ -1588,6 +1618,30 @@ export function AppProvider(props: { children: JSX.Element }) {
     if (!target) return;
 
     revokeAttachedUrls(target);
+
+    if (target.originalDriveFile) {
+      const orig = target.originalDriveFile;
+      const placeholderFile = new File([], orig.name, {
+        type: target.rawFile.type || 'image/webp',
+      });
+      const revertedDriveItem: AttachedImageItem = {
+        ...target,
+        name: orig.name,
+        file: placeholderFile,
+        dataUrl: orig.url,
+        thumbUrl: orig.thumbUrl,
+        originalSize: orig.size,
+        compressedFile: undefined,
+        compressedSize: orig.size,
+        editState: undefined,
+        driveFileId: orig.id,
+        originalDriveFile: undefined,
+      };
+      setAttachedImages((prev) =>
+        prev.map((item) => (item.id === id ? revertedDriveItem : item))
+      );
+      return;
+    }
 
     const newDataUrl = URL.createObjectURL(target.rawFile);
     const revertedItem: AttachedImageItem = {
@@ -2512,6 +2566,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     addAttachedFiles,
     addAttachedDriveFiles,
     removeAttachedImage,
+    setAttachedImageRawFile,
     updateAttachedImage,
     revertAttachedImage,
     reorderAttachedImages,

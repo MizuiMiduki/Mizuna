@@ -186,6 +186,75 @@ describe('appStore', () => {
       expect(reverted.editState).toBeUndefined();
     });
 
+    it('Misskeyドライブ画像を編集保存するとdriveFileIdが解除され新規画像扱いになり、リセットで元のドライブ画像に戻ること', () => {
+      const { result } = renderHook(() => useApp(), {
+        wrapper: (props) => <AppProvider>{props.children}</AppProvider>,
+      });
+
+      result.addAttachedDriveFiles([
+        {
+          id: 'drive-file-123',
+          name: 'drive_photo.webp',
+          type: 'image/webp',
+          size: 4096,
+          url: 'https://misskey.example/files/drive_photo.webp',
+          thumbnailUrl: 'https://misskey.example/files/thumb_drive_photo.webp',
+        },
+      ]);
+      flush();
+
+      expect(result.attachedImages().length).toBe(1);
+      const driveItem = result.attachedImages()[0];
+      expect(driveItem.driveFileId).toBe('drive-file-123');
+
+      const fetchedRawFile = new File(['drive-raw-bytes'], 'drive_photo.webp', { type: 'image/webp' });
+      result.setAttachedImageRawFile(driveItem.id, fetchedRawFile);
+      flush();
+
+      expect(result.attachedImages()[0].rawFile).toBe(fetchedRawFile);
+      expect(result.attachedImages()[0].driveFileId).toBe('drive-file-123');
+
+      const editedFile = new File(['edited-drive-bytes'], 'drive_photo_edited.webp', { type: 'image/webp' });
+      const editState = {
+        rotation: 90,
+        flipX: false,
+        brightness: 100,
+        contrast: 100,
+        saturation: 100,
+        aspectRatio: 'free' as const,
+        cropBox: { x: 0, y: 0, w: 1, h: 1 },
+        mosaics: [],
+        watermarkEnabled: false,
+        watermarkText: '',
+        watermarkPattern: 'diagonal' as const,
+        watermarkOpacity: 22,
+        watermarkScale: 100,
+        signatureEnabled: false,
+        signatureText: '',
+        signaturePosition: 'bottom-right' as const,
+        signatureOpacity: 85,
+        signatureScale: 100,
+      };
+      result.updateAttachedImage(driveItem.id, editedFile, editState);
+      flush();
+
+      const updated = result.attachedImages()[0];
+      expect(updated.driveFileId).toBeUndefined();
+      expect(updated.file).toBe(editedFile);
+      expect(updated.rawFile).toBe(fetchedRawFile);
+      expect(updated.originalDriveFile?.id).toBe('drive-file-123');
+
+      result.revertAttachedImage(driveItem.id);
+      flush();
+
+      const reverted = result.attachedImages()[0];
+      expect(reverted.driveFileId).toBe('drive-file-123');
+      expect(reverted.dataUrl).toBe('https://misskey.example/files/drive_photo.webp');
+      expect(reverted.thumbUrl).toBe('https://misskey.example/files/thumb_drive_photo.webp');
+      expect(reverted.editState).toBeUndefined();
+      expect(reverted.rawFile).toBe(fetchedRawFile);
+    });
+
     it('トーストの表示と手動クローズができること', () => {
       const { result } = renderHook(() => useApp(), {
         wrapper: (props) => <AppProvider>{props.children}</AppProvider>,

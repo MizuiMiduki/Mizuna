@@ -104,6 +104,7 @@ export function NoteView() {
     attachedImages,
     addAttachedFiles,
     removeAttachedImage,
+    setAttachedImageRawFile,
     updateAttachedImage,
     revertAttachedImage,
     reorderAttachedImages,
@@ -459,6 +460,7 @@ export function NoteView() {
   };
 
   const [editingImageItem, setEditingImageItem] = createSignal<AttachedImageItem | null>(null);
+  const [fetchingDriveImageId, setFetchingDriveImageId] = createSignal<string | null>(null);
   const [isDraggingOver, setIsDraggingOver] = createSignal(false);
   const [isAccountPickerOpen, setIsAccountPickerOpen] = createSignal(false);
   const [multiAccountIds, setMultiAccountIds] = createSignal<number[]>([]);
@@ -1612,6 +1614,40 @@ export function NoteView() {
     }, 10);
   };
 
+  const handleOpenImageEditor = async (item: AttachedImageItem) => {
+    if (item.rawFile && item.rawFile.size > 0) {
+      setEditingImageItem(item);
+      return;
+    }
+    if (fetchingDriveImageId()) return;
+
+    setFetchingDriveImageId(item.id);
+    try {
+      const res = await fetch(item.dataUrl);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      if (blob.size === 0) {
+        throw new Error('Empty image blob');
+      }
+      const fetchedFile = new File([blob], item.name, {
+        type: blob.type || item.file.type || 'image/png',
+      });
+      setAttachedImageRawFile(item.id, fetchedFile);
+      setEditingImageItem({ ...item, rawFile: fetchedFile });
+    } catch (err) {
+      console.error('Failed to fetch drive image for editing:', err);
+      showToast(
+        'サーバーのCORS制限などにより画像を取得できませんでした',
+        'error',
+        '画像編集エラー'
+      );
+    } finally {
+      setFetchingDriveImageId(null);
+    }
+  };
+
   const handleSaveEditedImage = (id: string, editedFile: File, editState: ImageEditState) => {
     updateAttachedImage(id, editedFile, editState);
     setEditingImageItem(null);
@@ -2523,20 +2559,19 @@ export function NoteView() {
                       <i>zoom_in</i>
                     </div>
 
-                    <Show when={!item.driveFileId}>
-                      <button
-                        type="button"
-                        class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
-                        title={t('note.edit_image')}
-                        aria-label={t('note.edit_image')}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingImageItem(item);
-                        }}
-                      >
-                        <i>edit</i>
-                      </button>
-                    </Show>
+                    <button
+                      type="button"
+                      class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
+                      title={t('note.edit_image')}
+                      aria-label={t('note.edit_image')}
+                      disabled={fetchingDriveImageId() === item.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleOpenImageEditor(item);
+                      }}
+                    >
+                      <i>{fetchingDriveImageId() === item.id ? 'hourglass_empty' : 'edit'}</i>
+                    </button>
                     <button
                       type="button"
                       class="mizuna-media-remove"
