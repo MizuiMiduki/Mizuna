@@ -137,7 +137,7 @@ describe('analytics utility', () => {
       const noteCall = Array.from(calls[2] as unknown as IArguments);
       expect(noteCall[2]).toEqual({
         page_path: '/',
-        page_title: `${appName} -ノート専用Misskeyクライアント`,
+        page_title: `${appName} - 投稿専用SNSクライアント`,
       });
 
       const aboutCall = Array.from(calls[3] as unknown as IArguments);

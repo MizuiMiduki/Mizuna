@@ -109,7 +109,7 @@ export function AddAccountView() {
             <img src="/icon.png" alt="Mizuna" class="mizuna-hero-icon" />
             <h1 class="mizuna-hero-title">Mizuna へようこそ</h1>
             <p class="mizuna-hero-sub">
-              無駄なタイムライン通信を省き、ノート投稿だけに特化した超軽量Misskeyクライアント
+              無駄なタイムライン通信を省き、投稿だけに特化した超軽量SNSクライアント
             </p>
           </div>
         }

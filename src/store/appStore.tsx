@@ -926,7 +926,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         tone: 'primary',
         badgeText: 'WELCOME',
         contentText:
-          'Mizuna はノート投稿機能のみに特化し、通信量削減と快適な操作性に重点を置いた Misskey クライアントです。',
+          'Mizuna は投稿機能のみに特化し、通信量削減と快適な操作性に重点を置いた SNS クライアントです。',
         showPrivacyPolicy: true,
         buttons: [
           {
@@ -1153,7 +1153,7 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     void (async () => {
       // Canary / 本番のタイトル・PWAマニフェスト同期
-      document.title = `${mizuna_options.app_name} -ノート専用Misskeyクライアント`;
+      document.title = `${mizuna_options.app_name} - 投稿専用SNSクライアント`;
       const appleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
       if (appleMeta) {
         appleMeta.setAttribute('content', mizuna_options.app_name);

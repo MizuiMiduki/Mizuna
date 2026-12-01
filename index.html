@@ -4,11 +4,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta content="width=device-width, initial-scale=1.0" name="viewport" />
-  <title>Mizuna - ノート専用Misskeyクライアント | Lightweight Misskey Client</title>
+  <title>Mizuna - 投稿専用SNSクライアント | Lightweight SNS Client</title>
   <meta name="apple-mobile-web-app-title" content="Mizuna" />
-  <meta content="Mizunaは機能をノート送信のみにすることで通信量削減に重点を置いた軽量Misskeyクライアントです。A lightweight Misskey client focusing on note posting to minimize network usage." name="description" />
-  <meta property="og:title" content="Mizuna - ノート専用Misskeyクライアント | Lightweight Misskey Client" />
-  <meta property="og:description" content="Mizunaは機能をノート送信のみにすることで通信量削減に重点を置いた軽量Misskeyクライアントです。A lightweight Misskey client focusing on note posting to minimize network usage." />
+  <meta content="Mizunaは機能を投稿のみにすることで通信量削減に重点を置いた軽量SNSクライアントです。A lightweight SNS client focusing on posting to minimize network usage." name="description" />
+  <meta property="og:title" content="Mizuna - 投稿専用SNSクライアント | Lightweight SNS Client" />
+  <meta property="og:description" content="Mizunaは機能を投稿のみにすることで通信量削減に重点を置いた軽量SNSクライアントです。A lightweight SNS client focusing on posting to minimize network usage." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://mizuna.blossomsarchive.com/" />
   <meta property="og:image" content="https://mizuna.blossomsarchive.com/icon.png" />
@@ -29,12 +29,12 @@
       "@context": "https://schema.org",
       "@type": "WebApplication",
       "name": "Mizuna",
-      "alternateName": ["Mizuna Misskey Client"],
+      "alternateName": ["Mizuna SNS Client"],
       "applicationCategory": "SocialNetworkingApplication",
       "operatingSystem": "All",
       "browserRequirements": "Requires JavaScript. Requires HTML5.",
       "inLanguage": ["ja", "en", "ru", "ko", "zh-CN", "zh-TW", "de", "fr", "es", "pt-BR"],
-      "description": "Mizunaは機能をノート送信のみにすることで通信量削減に重点を置いた軽量Misskeyクライアントです。A lightweight Misskey client focusing on note posting to minimize network usage.",
+      "description": "Mizunaは機能を投稿のみにすることで通信量削減に重点を置いた軽量SNSクライアントです。A lightweight SNS client focusing on posting to minimize network usage.",
       "url": "https://mizuna.blossomsarchive.com/",
       "image": "https://mizuna.blossomsarchive.com/icon.png"
     }
@@ -44,7 +44,7 @@
     (function () {
       var h = location.hostname.toLowerCase();
       if (h.indexOf('canary') !== -1 || h.indexOf('test') !== -1) {
-        document.title = 'Mizuna Canary - ノート専用Misskeyクライアント | Lightweight Misskey Client';
+        document.title = 'Mizuna Canary - 投稿専用SNSクライアント | Lightweight SNS Client';
         var appleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
         if (appleMeta) appleMeta.setAttribute('content', 'Mizuna Canary');
         var manifestLink = document.getElementById('mizuna-manifest-link');

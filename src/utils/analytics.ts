@@ -31,7 +31,7 @@ export function getViewMetadata(view: ViewType): { path: string; title: string }
       return { path: '/privacy', title: `プライバシーポリシー | ${appName}` };
     case 'note':
     default:
-      return { path: '/', title: `${appName} -ノート専用Misskeyクライアント` };
+      return { path: '/', title: `${appName} - 投稿専用SNSクライアント` };
   }
 }
 
