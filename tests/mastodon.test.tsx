@@ -86,7 +86,7 @@ describe('Mastodon Support (v6.0.0)', () => {
       expect(caps.supportsPoll).toBe(true);
     });
 
-    it('uses intersection of capabilities when mixing Misskey + Mastodon', () => {
+    it('uses intersection of capabilities when mixing Misskey + Mastodon (disables custom emoji across servers)', () => {
       const caps = getEffectivePlatformCapabilities([misskeyAcc, mastodonAcc]);
       expect(caps.maxChars).toBe(500);
       expect(caps.maxImages).toBe(4);
@@ -94,8 +94,18 @@ describe('Mastodon Support (v6.0.0)', () => {
       expect(caps.supportsLocalOnly).toBe(false);
       expect(caps.supportsCw).toBe(true);
       expect(caps.supportsMfm).toBe(false);
-      expect(caps.supportsCustomEmoji).toBe(true);
+      expect(caps.supportsCustomEmoji).toBe(false);
       expect(caps.supportsPoll).toBe(true);
+    });
+
+    it('disables custom emoji when selecting accounts on different servers of the same platform, but allows same server', () => {
+      const misskeyOther: AccountRecord = { ...misskeyAcc, id: 10, address: 'misskey.design' };
+      const misskeySame: AccountRecord = { ...misskeyAcc, id: 11, username: 'mk2' };
+      const mastoOther: AccountRecord = { ...mastodonAcc, id: 12, address: 'mstdn.jp' };
+
+      expect(getEffectivePlatformCapabilities([misskeyAcc, misskeyOther]).supportsCustomEmoji).toBe(false);
+      expect(getEffectivePlatformCapabilities([mastodonAcc, mastoOther]).supportsCustomEmoji).toBe(false);
+      expect(getEffectivePlatformCapabilities([misskeyAcc, misskeySame]).supportsCustomEmoji).toBe(true);
     });
 
     it('restricts to lowest common denominator when mixing Mastodon + Bluesky', () => {

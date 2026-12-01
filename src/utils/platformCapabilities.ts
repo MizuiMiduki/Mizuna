@@ -98,6 +98,14 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
   }
 
   const perAccount = accounts.map(getSingleAccountCapabilities);
+  const firstPlatform = getAccountPlatform(accounts[0]);
+  const firstAddress = accounts[0].address.trim().toLowerCase();
+  const isSameServer = accounts.every(
+    (acc) =>
+      getAccountPlatform(acc) === firstPlatform &&
+      acc.address.trim().toLowerCase() === firstAddress
+  );
+
   return {
     maxChars: Math.min(...perAccount.map((c) => c.maxChars)),
     maxImages: Math.min(...perAccount.map((c) => c.maxImages)),
@@ -105,7 +113,7 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
     supportsLocalOnly: perAccount.every((c) => c.supportsLocalOnly),
     supportsCw: perAccount.every((c) => c.supportsCw),
     supportsMfm: perAccount.every((c) => c.supportsMfm),
-    supportsCustomEmoji: perAccount.every((c) => c.supportsCustomEmoji),
+    supportsCustomEmoji: isSameServer && perAccount.every((c) => c.supportsCustomEmoji),
     supportsPoll: perAccount.every((c) => c.supportsPoll),
     supportsImageAttachment: perAccount.every((c) => c.supportsImageAttachment),
     supportsDrive: accounts.length === 1 && perAccount[0].supportsDrive,
