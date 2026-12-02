@@ -1703,6 +1703,72 @@ body {
   font-size: 14px !important;
 }
 
+.mizuna-media-alt {
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  height: 22px !important;
+  min-width: 34px !important;
+  padding: 0 7px !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  background: rgba(15, 20, 25, 0.78) !important;
+  backdrop-filter: blur(4px);
+  color: #fff !important;
+  font-size: 0.64rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+  transition: background-color 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-media-alt.is-active {
+  background: var(--primary) !important;
+  color: var(--on-primary) !important;
+  border-color: var(--primary) !important;
+}
+
+.mizuna-lightbox-alt-box {
+  width: 100%;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mizuna-lightbox-alt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.mizuna-lightbox-alt-input {
+  width: 100%;
+  min-height: 54px;
+  max-height: 110px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.75);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-family: inherit;
+  resize: vertical;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.mizuna-lightbox-alt-input:focus {
+  border-color: var(--primary);
+}
+
 .mizuna-lightbox-action-btn.is-sensitive-active {
   background: color-mix(in srgb, #ef4444 20%, transparent) !important;
   color: #fca5a5 !important;

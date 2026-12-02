@@ -272,11 +272,15 @@ export async function fetchMastodonProfile(
  */
 export async function uploadMastodonMedia(
   account: AccountRecord,
-  file: File
+  file: File,
+  description?: string
 ): Promise<string> {
   const serviceUrl = buildMastodonServiceUrl(account.address);
   const formData = new FormData();
   formData.append('file', file);
+  if (description && description.trim().length > 0) {
+    formData.append('description', description.trim());
+  }
 
   const res = await fetch(`${serviceUrl}/api/v2/media`, {
     method: 'POST',
@@ -405,6 +409,7 @@ export async function createMastodonStatus(
   appendFromMizuna: boolean,
   options?: {
     files?: File[];
+    fileAlts?: string[];
     fallbackFiles?: MisskeyFile[];
     replyNote?: MisskeyNote | null;
     poll?: MisskeyPollParam;
@@ -420,8 +425,10 @@ export async function createMastodonStatus(
 
   const uploadFiles = options?.files ?? [];
   const mediaIds: string[] = [];
-  for (const file of uploadFiles.slice(0, account.mastodonMaxMedia || 4)) {
-    const id = await uploadMastodonMedia(account, file);
+  const maxMedia = account.mastodonMaxMedia || 4;
+  for (let i = 0; i < Math.min(uploadFiles.length, maxMedia); i++) {
+    const file = uploadFiles[i];
+    const id = await uploadMastodonMedia(account, file, options?.fileAlts?.[i]);
     mediaIds.push(id);
   }
 

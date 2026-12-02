@@ -123,6 +123,8 @@ export interface AttachedImageItem {
   driveFileId?: string;
   /** Misskey向けの画像単位センシティブフラグ */
   isSensitive?: boolean;
+  /** Bluesky / Mastodon向けの画像代替テキスト (ALT) */
+  alt?: string;
   /** ドライブ取得時の初期センシティブ状態（リセット時および更新判定用） */
   initialDriveSensitive?: boolean;
   /** 編集前のMisskeyドライブ情報（加工リセット時に元のドライブ画像へ戻すために保持） */
@@ -203,6 +205,7 @@ interface AppContextValue {
   removeAttachedImage: (id: string) => void;
   setAttachedImageRawFile: (id: string, rawFile: File) => void;
   toggleAttachedImageSensitive: (id: string) => void;
+  updateAttachedImageAlt: (id: string, alt: string) => void;
   updateAttachedImage: (id: string, file: File, editState?: ImageEditState) => void;
   revertAttachedImage: (id: string) => void;
   reorderAttachedImages: (newOrderedIds: string[]) => void;
@@ -1581,6 +1584,12 @@ export function AppProvider(props: { children: JSX.Element }) {
     );
   };
 
+  const updateAttachedImageAlt = (id: string, alt: string) => {
+    setAttachedImages((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, alt } : item))
+    );
+  };
+
   const updateAttachedImage = (id: string, updatedFile: File, editState?: ImageEditState) => {
     const current = attachedImages();
     const target = current.find((item) => item.id === id);
@@ -1794,6 +1803,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       remoteUrl: img.driveFileId ? img.dataUrl : undefined,
       remoteThumbUrl: img.driveFileId ? img.thumbUrl : undefined,
       isSensitive: img.isSensitive,
+      alt: img.alt,
     }));
 
     try {
@@ -1919,6 +1929,7 @@ export function AppProvider(props: { children: JSX.Element }) {
             editState: img.editState,
             driveFileId: img.driveFileId,
             isSensitive: img.isSensitive,
+            alt: img.alt,
           };
         });
         setAttachedImages(restoredItems);
@@ -2587,6 +2598,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     removeAttachedImage,
     setAttachedImageRawFile,
     toggleAttachedImageSensitive,
+    updateAttachedImageAlt,
     updateAttachedImage,
     revertAttachedImage,
     reorderAttachedImages,

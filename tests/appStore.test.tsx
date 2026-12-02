@@ -279,6 +279,10 @@ describe('appStore', () => {
       flush();
 
       expect(result.attachedImages()[0].isSensitive).toBe(false);
+
+      result.updateAttachedImageAlt(img1.id, '夕焼けの風景');
+      flush();
+      expect(result.attachedImages()[0].alt).toBe('夕焼けの風景');
     });
 
     it('トーストの表示と手動クローズができること', () => {

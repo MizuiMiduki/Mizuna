@@ -63,6 +63,7 @@ export interface DraftAttachedImage {
   remoteUrl?: string;
   remoteThumbUrl?: string;
   isSensitive?: boolean;
+  alt?: string;
 }
 
 /**

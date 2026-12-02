@@ -43,7 +43,7 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
     });
 
     it('computes UTF-8 byte offsets for URLs, hashtags, and mentions in facets', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init?: any) => {
         if (String(url).includes('resolveHandle')) {
           return {
             ok: true,
@@ -96,7 +96,7 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
       const acc = (await db.account.get(accId)) as AccountRecord;
       let uploadAttempts = 0;
 
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init?: any) => {
         const u = String(url);
         if (u.includes('com.atproto.repo.uploadBlob')) {
           uploadAttempts++;
@@ -119,6 +119,8 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
           } as any;
         }
         if (u.includes('com.atproto.repo.createRecord')) {
+          const parsedBody = JSON.parse(String(init?.body || '{}'));
+          expect(parsedBody?.record?.embed?.images?.[0]?.alt).toBe('風景の写真');
           return {
             ok: true,
             json: async () => ({
@@ -133,6 +135,7 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
       const dummyFile = new File(['abc'], 'pic.webp', { type: 'image/webp' });
       const created = await createBlueskyPost(acc, '画像投稿 #Mizuna', null, false, {
         files: [dummyFile],
+        fileAlts: ['風景の写真'],
       });
 
       expect(uploadAttempts).toBe(2);
@@ -165,7 +168,7 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
         add_mizuna_versinon: '5.0.1',
       };
 
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init?: any) => {
         const u = String(url);
         if (u.includes('app.bsky.feed.getAuthorFeed')) {
           return {
@@ -540,7 +543,7 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
         add_mizuna_versinon: '5.0.1',
       });
 
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init?: any) => {
         if (String(url).includes('app.bsky.feed.getAuthorFeed')) {
           return {
             ok: true,

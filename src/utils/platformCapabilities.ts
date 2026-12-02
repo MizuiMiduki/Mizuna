@@ -17,6 +17,7 @@ export interface PlatformCapabilities {
   supportsPoll: boolean;
   supportsImageAttachment: boolean;
   supportsImageSensitive: boolean;
+  supportsImageAlt: boolean;
   supportsDrive: boolean;
   usesGraphemeCount: boolean;
   hasBlueskyTarget: boolean;
@@ -40,6 +41,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
       supportsPoll: false,
       supportsImageAttachment: true,
       supportsImageSensitive: false,
+      supportsImageAlt: true,
       supportsDrive: false,
       usesGraphemeCount: true,
     };
@@ -56,6 +58,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
       supportsPoll: true,
       supportsImageAttachment: true,
       supportsImageSensitive: false,
+      supportsImageAlt: true,
       supportsDrive: false,
       usesGraphemeCount: false,
     };
@@ -72,6 +75,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
     supportsPoll: true,
     supportsImageAttachment: hasDrive,
     supportsImageSensitive: hasDrive,
+    supportsImageAlt: false,
     supportsDrive: hasDrive,
     usesGraphemeCount: false,
   };
@@ -95,6 +99,7 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
       supportsPoll: true,
       supportsImageAttachment: false,
       supportsImageSensitive: true,
+      supportsImageAlt: false,
       supportsDrive: false,
       usesGraphemeCount: false,
       hasBlueskyTarget: false,
@@ -122,6 +127,7 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
     supportsPoll: perAccount.every((c) => c.supportsPoll),
     supportsImageAttachment: perAccount.every((c) => c.supportsImageAttachment),
     supportsImageSensitive: perAccount.every((c) => c.supportsImageSensitive),
+    supportsImageAlt: perAccount.every((c) => c.supportsImageAlt),
     supportsDrive: accounts.length === 1 && perAccount[0].supportsDrive,
     usesGraphemeCount: perAccount.some((c) => c.usesGraphemeCount),
     hasBlueskyTarget: accounts.some((acc) => isBlueskyAccount(acc)),

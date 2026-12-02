@@ -97,6 +97,7 @@ describe('Mastodon Support (v6.0.0)', () => {
       expect(caps.supportsCustomEmoji).toBe(false);
       expect(caps.supportsPoll).toBe(true);
       expect(caps.supportsImageSensitive).toBe(false);
+      expect(caps.supportsImageAlt).toBe(false);
     });
 
     it('disables custom emoji when selecting accounts on different servers of the same platform, but allows same server', () => {
@@ -120,6 +121,7 @@ describe('Mastodon Support (v6.0.0)', () => {
       expect(caps.supportsCustomEmoji).toBe(false);
       expect(caps.supportsPoll).toBe(false);
       expect(caps.supportsImageSensitive).toBe(false);
+      expect(caps.supportsImageAlt).toBe(true);
       expect(caps.usesGraphemeCount).toBe(true);
     });
   });
@@ -192,9 +194,11 @@ describe('Mastodon Support (v6.0.0)', () => {
       };
 
       let postedBody: any = null;
+      let uploadedMediaDescription: any = null;
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init: any) => {
         const u = String(url);
         if (u.includes('/api/v2/media')) {
+          uploadedMediaDescription = (init?.body as FormData)?.get('description');
           return {
             ok: true,
             status: 200,
@@ -256,9 +260,11 @@ describe('Mastodon Support (v6.0.0)', () => {
       const file = new File(['abc'], 'pic.webp', { type: 'image/webp' });
       const created = await createMastodonStatus(acc, 'Mastodon投稿', 'CW見出し', 'home', false, {
         files: [file],
+        fileAlts: ['猫のイラスト'],
         poll: { choices: ['A', 'B'], multiple: false, expiredAfter: 3600000 },
       });
 
+      expect(uploadedMediaDescription).toBe('猫のイラスト');
       expect(postedBody.visibility).toBe('unlisted');
       expect(postedBody.spoiler_text).toBe('CW見出し');
       expect(postedBody.media_ids).toEqual(['media_99']);

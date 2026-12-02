@@ -112,6 +112,7 @@ export function NoteView() {
     removeAttachedImage,
     setAttachedImageRawFile,
     toggleAttachedImageSensitive,
+    updateAttachedImageAlt,
     updateAttachedImage,
     revertAttachedImage,
     reorderAttachedImages,
@@ -1239,10 +1240,12 @@ export function NoteView() {
     try {
       const localFiles: File[] = [];
       const localSensitiveFlags: boolean[] = [];
+      const localFileAlts: string[] = [];
       for (const item of images) {
         if (!item.driveFileId) {
           localFiles.push(item.compressedFile ?? item.file);
           localSensitiveFlags.push(Boolean(item.isSensitive));
+          localFileAlts.push(item.alt ?? '');
         }
       }
 
@@ -1306,6 +1309,7 @@ export function NoteView() {
             endMizuna(),
             {
               files: localFiles,
+              fileAlts: localFileAlts,
               fallbackFiles,
               replyNote: replyTargetNote(),
             }
@@ -1328,6 +1332,7 @@ export function NoteView() {
             endMizuna(),
             {
               files: localFiles,
+              fileAlts: localFileAlts,
               fallbackFiles,
               replyNote: replyTargetNote(),
               poll: pollParam,
@@ -1410,6 +1415,7 @@ export function NoteView() {
                 endMizuna(),
                 {
                   files: localFiles,
+                  fileAlts: localFileAlts,
                   fallbackFiles: accFallbackFiles,
                 }
               );
@@ -1434,6 +1440,7 @@ export function NoteView() {
                 endMizuna(),
                 {
                   files: localFiles,
+                  fileAlts: localFileAlts,
                   fallbackFiles: accFallbackFiles,
                   poll: pollParam,
                 }
@@ -2660,6 +2667,24 @@ export function NoteView() {
                         <i>{item.isSensitive ? 'visibility_off' : 'visibility'}</i>
                       </button>
                     </Show>
+                    <Show when={platformCaps().supportsImageAlt}>
+                      <button
+                        type="button"
+                        class={`mizuna-media-alt ${item.alt?.trim() ? 'is-active' : ''}`}
+                        title="画像の説明 (ALT) を編集"
+                        aria-label="画像の説明 (ALT) を編集"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenPreview(item);
+                          requestAnimationFrame(() => {
+                            const altInput = document.getElementById('mizuna_lightbox_alt_input');
+                            altInput?.focus();
+                          });
+                        }}
+                      >
+                        ALT
+                      </button>
+                    </Show>
                     <button
                       type="button"
                       class="mizuna-media-remove"
@@ -3315,6 +3340,23 @@ export function NoteView() {
                           <i>close</i>
                         </button>
                       </div>
+                      <Show when={platformCaps().supportsImageAlt}>
+                        <div class="mizuna-lightbox-alt-box">
+                          <div class="mizuna-lightbox-alt-header">
+                            <label for="mizuna_lightbox_alt_input">ALT（画像の説明）</label>
+                            <span>{(img.alt ?? '').length} / 1500</span>
+                          </div>
+                          <textarea
+                            id="mizuna_lightbox_alt_input"
+                            class="mizuna-lightbox-alt-input"
+                            rows={2}
+                            maxlength={1500}
+                            placeholder="画像の内容を説明するテキストを入力..."
+                            value={img.alt ?? ''}
+                            onInput={(e) => updateAttachedImageAlt(img.id, e.currentTarget.value)}
+                          />
+                        </div>
+                      </Show>
                     </>
                   )}
                 </Show>

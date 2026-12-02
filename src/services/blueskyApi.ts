@@ -287,6 +287,7 @@ export async function createBlueskyPost(
   appendFromMizuna: boolean,
   options?: {
     files?: File[];
+    fileAlts?: string[];
     fallbackFiles?: MisskeyFile[];
     replyNote?: MisskeyNote | null;
   }
@@ -304,10 +305,11 @@ export async function createBlueskyPost(
   const uploadFiles = options?.files ?? [];
   if (uploadFiles.length > 0) {
     const uploadedImages = [];
-    for (const file of uploadFiles.slice(0, 4)) {
+    for (let i = 0; i < Math.min(uploadFiles.length, 4); i++) {
+      const file = uploadFiles[i];
       const uploaded = await uploadBlueskyBlob(account, file);
       uploadedImages.push({
-        alt: '',
+        alt: (options?.fileAlts?.[i] ?? '').trim(),
         image: uploaded.blob,
       });
     }
