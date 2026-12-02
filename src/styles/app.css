@@ -771,8 +771,8 @@ body {
 
 .mizuna-author-platform-badge {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
+  right: -3px;
+  bottom: -3px;
   width: 16px;
   height: 16px;
   border-radius: 999px;
@@ -781,7 +781,7 @@ body {
   justify-content: center;
   background: var(--surface-container-lowest, var(--surface));
   border: 2px solid var(--surface-container-high);
-  box-sizing: border-box;
+  box-sizing: content-box;
   pointer-events: none;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
 }
@@ -5815,8 +5815,8 @@ body.is-simple-mode .mizuna-author-platform-badge {
 
 body.is-simple-mode .mizuna-author-simple-platform-badge {
   display: inline-flex !important;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 body.is-simple-mode .mizuna-author-name {
@@ -9978,8 +9978,8 @@ body.dark .mizuna-mfm-toolbar-divider {
 }
 
 .mizuna-platform-icon-badge.is-compact {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .mizuna-platform-icon-badge.is-bluesky {
