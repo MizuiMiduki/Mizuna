@@ -7,7 +7,12 @@ import {
   onSettled,
   Show,
 } from 'solid-js';
-import { getAccountPlatform, isBlueskyAccount, isMastodonAccount } from '../db/database';
+import {
+  getAccountPlatform,
+  isBlueskyAccount,
+  isMastodonAccount,
+  type AccountRecord,
+} from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
 import { countBlueskyGraphemes, createBlueskyPost } from '../services/blueskyApi';
 import { createMastodonStatus } from '../services/mastodonApi';
@@ -15,6 +20,7 @@ import { getEffectivePlatformCapabilities } from '../utils/platformCapabilities'
 import {
   createMisskeyNote,
   fetchServerHashtagList,
+  updateMisskeyDriveFileSensitive,
   uploadImagesToDrive,
   type HashtagItem,
   type MisskeyFile,
@@ -105,6 +111,7 @@ export function NoteView() {
     addAttachedFiles,
     removeAttachedImage,
     setAttachedImageRawFile,
+    toggleAttachedImageSensitive,
     updateAttachedImage,
     revertAttachedImage,
     reorderAttachedImages,
@@ -1231,11 +1238,52 @@ export function NoteView() {
     setIsSending(true);
     try {
       const localFiles: File[] = [];
+      const localSensitiveFlags: boolean[] = [];
       for (const item of images) {
         if (!item.driveFileId) {
           localFiles.push(item.compressedFile ?? item.file);
+          localSensitiveFlags.push(Boolean(item.isSensitive));
         }
       }
+
+      const resolveMisskeyFileIds = async (
+        targetAcc: AccountRecord,
+        onStatus?: (status: string) => void
+      ): Promise<string[] | undefined> => {
+        if (images.length === 0) return undefined;
+        let uploadedIds: string[] = [];
+        if (localFiles.length > 0) {
+          uploadedIds = await uploadImagesToDrive(
+            localFiles,
+            targetAcc,
+            onStatus,
+            localSensitiveFlags
+          );
+        }
+        const driveSensitiveUpdates = images.filter(
+          (item) =>
+            Boolean(item.driveFileId) &&
+            Boolean(item.isSensitive) !== Boolean(item.initialDriveSensitive)
+        );
+        if (driveSensitiveUpdates.length > 0) {
+          await Promise.all(
+            driveSensitiveUpdates.map((item) =>
+              updateMisskeyDriveFileSensitive(
+                targetAcc,
+                item.driveFileId!,
+                Boolean(item.isSensitive)
+              )
+            )
+          );
+        }
+        let uploadCursor = 0;
+        return images.map((item) => {
+          if (item.driveFileId) {
+            return item.driveFileId;
+          }
+          return uploadedIds[uploadCursor++];
+        });
+      };
 
       if (targets.length === 1) {
         const targetAcc = targets[0];
@@ -1286,25 +1334,9 @@ export function NoteView() {
             }
           );
         } else {
-          let fileIds: string[] | undefined;
-          if (images.length > 0) {
-            let uploadedIds: string[] = [];
-            if (localFiles.length > 0) {
-              uploadedIds = await uploadImagesToDrive(
-                localFiles,
-                targetAcc,
-                (status) => setSendingStatus(status)
-              );
-            }
-
-            let uploadCursor = 0;
-            fileIds = images.map((item) => {
-              if (item.driveFileId) {
-                return item.driveFileId;
-              }
-              return uploadedIds[uploadCursor++];
-            });
-          }
+          const fileIds = await resolveMisskeyFileIds(targetAcc, (status) =>
+            setSendingStatus(status)
+          );
 
           setSendingStatus(t('note.submitting'));
           const fallbackFiles: MisskeyFile[] = images.map((item, idx) => ({
@@ -1314,6 +1346,7 @@ export function NoteView() {
             name: item.name,
             type: item.file.type || 'image/webp',
             size: item.compressedSize ?? item.originalSize,
+            ...(item.isSensitive ? { isSensitive: true } : {}),
           }));
 
           createdNote = await createMisskeyNote(
@@ -1411,20 +1444,7 @@ export function NoteView() {
               return targetAcc;
             }
 
-            let accFileIds: string[] | undefined;
-            if (images.length > 0) {
-              let uploadedIds: string[] = [];
-              if (localFiles.length > 0) {
-                uploadedIds = await uploadImagesToDrive(localFiles, targetAcc);
-              }
-              let uploadCursor = 0;
-              accFileIds = images.map((item) => {
-                if (item.driveFileId) {
-                  return item.driveFileId;
-                }
-                return uploadedIds[uploadCursor++];
-              });
-            }
+            const accFileIds = await resolveMisskeyFileIds(targetAcc);
 
             const accFallbackFiles: MisskeyFile[] = images.map((item, idx) => ({
               id: accFileIds?.[idx] || item.driveFileId || item.id,
@@ -1433,6 +1453,7 @@ export function NoteView() {
               name: item.name,
               type: item.file.type || 'image/webp',
               size: item.compressedSize ?? item.originalSize,
+              ...(item.isSensitive ? { isSensitive: true } : {}),
             }));
 
             const createdNote = await createMisskeyNote(
@@ -2624,6 +2645,21 @@ export function NoteView() {
                     >
                       <i>{fetchingDriveImageId() === item.id ? 'hourglass_empty' : 'edit'}</i>
                     </button>
+                    <Show when={platformCaps().supportsImageSensitive}>
+                      <button
+                        type="button"
+                        class={`mizuna-media-sensitive ${item.isSensitive ? 'is-active' : ''}`}
+                        title={item.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
+                        aria-label={item.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
+                        aria-pressed={item.isSensitive ? 'true' : 'false'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleAttachedImageSensitive(item.id);
+                        }}
+                      >
+                        <i>{item.isSensitive ? 'visibility_off' : 'visibility'}</i>
+                      </button>
+                    </Show>
                     <button
                       type="button"
                       class="mizuna-media-remove"
@@ -3242,6 +3278,21 @@ export function NoteView() {
                       </div>
 
                       <div class="mizuna-lightbox-actions">
+                        <Show when={platformCaps().supportsImageSensitive}>
+                          <button
+                            type="button"
+                            class={`mizuna-btn mizuna-btn-ghost mizuna-lightbox-action-btn ${
+                              img.isSensitive ? 'is-sensitive-active' : ''
+                            }`}
+                            aria-pressed={img.isSensitive ? 'true' : 'false'}
+                            onClick={() => {
+                              toggleAttachedImageSensitive(img.id);
+                            }}
+                          >
+                            <i>{img.isSensitive ? 'visibility_off' : 'visibility'}</i>
+                            <span>{img.isSensitive ? 'センシティブ ON' : 'センシティブ'}</span>
+                          </button>
+                        </Show>
                         <Show when={img.editState}>
                           <button
                             type="button"

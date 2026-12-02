@@ -1672,6 +1672,43 @@ body {
   color: var(--on-primary) !important;
 }
 
+.mizuna-media-sensitive {
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  border: none !important;
+  background: rgba(15, 20, 25, 0.75) !important;
+  backdrop-filter: blur(4px);
+  color: #fff !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+  transition: background-color 0.15s ease, transform 0.15s ease, color 0.15s ease;
+}
+
+.mizuna-media-sensitive.is-active {
+  background: rgba(239, 68, 68, 0.92) !important;
+  color: #fff !important;
+}
+
+.mizuna-media-sensitive i {
+  font-size: 14px !important;
+}
+
+.mizuna-lightbox-action-btn.is-sensitive-active {
+  background: color-mix(in srgb, #ef4444 20%, transparent) !important;
+  color: #fca5a5 !important;
+  border: 1px solid color-mix(in srgb, #ef4444 50%, transparent) !important;
+}
+
 .mizuna-media-edit i,
 .mizuna-media-remove i {
   font-size: 14px !important;
@@ -5907,6 +5944,18 @@ body.is-simple-mode .mizuna-media-remove {
   width: 20px !important;
   height: 20px !important;
   min-width: 20px !important;
+}
+
+body.is-simple-mode .mizuna-media-sensitive {
+  bottom: 3px;
+  left: 3px;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+}
+
+body.is-simple-mode .mizuna-media-sensitive i {
+  font-size: 11px !important;
 }
 
 body.is-simple-mode .mizuna-media-edit {

@@ -255,6 +255,32 @@ describe('appStore', () => {
       expect(reverted.rawFile).toBe(fetchedRawFile);
     });
 
+    it('画像単位でセンシティブフラグの切り替えができること', () => {
+      const { result } = renderHook(() => useApp(), {
+        wrapper: (props) => <AppProvider>{props.children}</AppProvider>,
+      });
+
+      const f1 = new File(['a'], 'a.png', { type: 'image/png' });
+      const f2 = new File(['b'], 'b.png', { type: 'image/png' });
+      result.addAttachedFiles([f1, f2]);
+      flush();
+
+      const [img1, img2] = result.attachedImages();
+      expect(Boolean(img1.isSensitive)).toBe(false);
+      expect(Boolean(img2.isSensitive)).toBe(false);
+
+      result.toggleAttachedImageSensitive(img1.id);
+      flush();
+
+      expect(result.attachedImages()[0].isSensitive).toBe(true);
+      expect(Boolean(result.attachedImages()[1].isSensitive)).toBe(false);
+
+      result.toggleAttachedImageSensitive(img1.id);
+      flush();
+
+      expect(result.attachedImages()[0].isSensitive).toBe(false);
+    });
+
     it('トーストの表示と手動クローズができること', () => {
       const { result } = renderHook(() => useApp(), {
         wrapper: (props) => <AppProvider>{props.children}</AppProvider>,

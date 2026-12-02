@@ -62,6 +62,7 @@ export interface DraftAttachedImage {
   driveFileId?: string;
   remoteUrl?: string;
   remoteThumbUrl?: string;
+  isSensitive?: boolean;
 }
 
 /**

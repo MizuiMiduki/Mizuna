@@ -121,6 +121,10 @@ export interface AttachedImageItem {
   editState?: ImageEditState;
   /** Misskeyドライブに既にアップロード済みのファイルID（設定時は再圧縮・再アップロード不要） */
   driveFileId?: string;
+  /** Misskey向けの画像単位センシティブフラグ */
+  isSensitive?: boolean;
+  /** ドライブ取得時の初期センシティブ状態（リセット時および更新判定用） */
+  initialDriveSensitive?: boolean;
   /** 編集前のMisskeyドライブ情報（加工リセット時に元のドライブ画像へ戻すために保持） */
   originalDriveFile?: {
     id: string;
@@ -198,6 +202,7 @@ interface AppContextValue {
   addAttachedDriveFiles: (driveFiles: MisskeyFile[]) => void;
   removeAttachedImage: (id: string) => void;
   setAttachedImageRawFile: (id: string, rawFile: File) => void;
+  toggleAttachedImageSensitive: (id: string) => void;
   updateAttachedImage: (id: string, file: File, editState?: ImageEditState) => void;
   revertAttachedImage: (id: string) => void;
   reorderAttachedImages: (newOrderedIds: string[]) => void;
@@ -1548,6 +1553,8 @@ export function AppProvider(props: { children: JSX.Element }) {
         originalSize: df.size ?? 0,
         compressedSize: df.size ?? 0,
         driveFileId: df.id,
+        isSensitive: Boolean(df.isSensitive),
+        initialDriveSensitive: Boolean(df.isSensitive),
       };
     });
 
@@ -1565,6 +1572,12 @@ export function AppProvider(props: { children: JSX.Element }) {
   const setAttachedImageRawFile = (id: string, rawFile: File) => {
     setAttachedImages((prev) =>
       prev.map((item) => (item.id === id ? { ...item, rawFile } : item))
+    );
+  };
+
+  const toggleAttachedImageSensitive = (id: string) => {
+    setAttachedImages((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, isSensitive: !item.isSensitive } : item))
     );
   };
 
@@ -1780,6 +1793,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       driveFileId: img.driveFileId,
       remoteUrl: img.driveFileId ? img.dataUrl : undefined,
       remoteThumbUrl: img.driveFileId ? img.thumbUrl : undefined,
+      isSensitive: img.isSensitive,
     }));
 
     try {
@@ -1904,6 +1918,7 @@ export function AppProvider(props: { children: JSX.Element }) {
             compressedSize: img.compressedSize,
             editState: img.editState,
             driveFileId: img.driveFileId,
+            isSensitive: img.isSensitive,
           };
         });
         setAttachedImages(restoredItems);
@@ -2571,6 +2586,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     addAttachedDriveFiles,
     removeAttachedImage,
     setAttachedImageRawFile,
+    toggleAttachedImageSensitive,
     updateAttachedImage,
     revertAttachedImage,
     reorderAttachedImages,
