@@ -124,6 +124,8 @@ export function NoteView() {
     drafts,
     draftCount,
     saveCurrentAsDraft,
+    pendingOpenDraftsModal,
+    setPendingOpenDraftsModal,
     replyTargetNote,
     cancelReply,
     showToast,
@@ -134,6 +136,15 @@ export function NoteView() {
   } = useApp();
 
   const [isDraftsModalOpen, setIsDraftsModalOpen] = createSignal(false);
+  createEffect(
+    () => pendingOpenDraftsModal(),
+    (shouldOpen) => {
+      if (shouldOpen) {
+        setIsDraftsModalOpen(true);
+        setPendingOpenDraftsModal(false);
+      }
+    }
+  );
   const [isDrivePickerOpen, setIsDrivePickerOpen] = createSignal(false);
   const [isCustomEmojiPickerOpen, setIsCustomEmojiPickerOpen] = createSignal(false);
   const [isInputFocused, setIsInputFocused] = createSignal(false);
@@ -3380,7 +3391,7 @@ export function NoteView() {
                             }}
                           >
                             <i>{img.isSensitive ? 'visibility_off' : 'visibility'}</i>
-                            <span>{img.isSensitive ? 'センシティブ ON' : 'センシティブ'}</span>
+                            <span>センシティブ</span>
                           </button>
                         </Show>
                         <Show when={img.editState}>

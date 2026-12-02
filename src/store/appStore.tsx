@@ -1,4 +1,5 @@
 import { compressAndConvertToWebP, createThumbnailUrl } from '../utils/image';
+import { clearAppCacheAndReload, parsePwaShortcutParam } from '../utils/cacheClear';
 import { editImageOptimized, type ImageEditState, type SignaturePosition } from '../utils/imageEditor';
 import {
   createContext,
@@ -223,6 +224,8 @@ interface AppContextValue {
   restoreDraft: (draft: DraftRecord) => Promise<boolean>;
   deleteDraftById: (id: number) => Promise<void>;
   deleteAllDrafts: () => Promise<void>;
+  pendingOpenDraftsModal: Accessor<boolean>;
+  setPendingOpenDraftsModal: Setter<boolean>;
 
   // アカウント・設定操作
   startBlueskyOAuth: (identifierOrHost?: string) => Promise<void>;
@@ -308,6 +311,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [currentUser, setCurrentUser] = createSignal<AccountRecord | null>(null);
   const [currentView, setCurrentViewSignal] = createSignal<ViewType>(getSavedView() ?? 'note');
   const [blueskyLabels, setBlueskyLabels] = createSignal<BlueskySelfLabel[]>([]);
+  const [pendingOpenDraftsModal, setPendingOpenDraftsModal] = createSignal(false);
 
   const setCurrentViewInternal = (view: ViewType) => {
     setCurrentViewSignal(view);
@@ -1311,12 +1315,35 @@ export function AppProvider(props: { children: JSX.Element }) {
             ? false
             : await handleBlueskyOAuthCallbackIfPresent();
 
+        const shortcutAction =
+          typeof window !== 'undefined' ? parsePwaShortcutParam(window.location.search) : null;
+        if (shortcutAction === 'clear_cache') {
+          await clearAppCacheAndReload();
+          return;
+        }
+        if (shortcutAction && typeof window !== 'undefined') {
+          try {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('shortcut');
+            window.history.replaceState({}, '', cleanUrl.toString());
+          } catch {
+            // ignore
+          }
+        }
+
         // アカウント読み込み
         const loadedAccounts = await reloadAccounts();
 
         if (loadedAccounts && loadedAccounts.length > 0) {
           applyWebShareTargetToForm();
-          if (addedViaMiAuth || addedViaMastodonOAuth || addedViaBlueskyOAuth || hasShareParams) {
+          if (shortcutAction === 'history') {
+            setCurrentViewInternal('history');
+          } else if (shortcutAction === 'accounts') {
+            setCurrentViewInternal('accounts');
+          } else if (shortcutAction === 'drafts') {
+            setCurrentViewInternal('note');
+            setPendingOpenDraftsModal(true);
+          } else if (addedViaMiAuth || addedViaMastodonOAuth || addedViaBlueskyOAuth || hasShareParams) {
             setCurrentViewInternal('note');
           } else if (savedView && savedView !== 'add_account') {
             setCurrentViewInternal(savedView);
@@ -2619,6 +2646,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     saveCurrentAsDraft,
     restoreDraft,
     deleteDraftById,
+    pendingOpenDraftsModal,
+    setPendingOpenDraftsModal,
     deleteAllDrafts,
     startBlueskyOAuth,
     startMastodonOAuth,
