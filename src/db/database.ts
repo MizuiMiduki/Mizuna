@@ -71,6 +71,7 @@ export interface DraftAttachedImage {
  */
 export type PollExpirationMode = 'preset' | 'custom_duration' | 'datetime';
 export type PollDurationUnit = 'minutes' | 'hours' | 'days';
+export type BlueskySelfLabel = 'sexual' | 'nudity' | 'porn' | 'graphic-media';
 
 export interface DraftPollData {
   choices: string[];
@@ -109,6 +110,7 @@ export interface DraftRecord {
   localOnly?: boolean;
   /** 末尾に (from Mizuna) を付与するか */
   endMizuna: boolean;
+  blueskyLabels?: BlueskySelfLabel[];
   /** 添付画像リスト */
   images?: DraftAttachedImage[];
   /** アンケート有効フラグ */

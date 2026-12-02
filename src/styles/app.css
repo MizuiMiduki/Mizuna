@@ -1769,6 +1769,57 @@ body {
   border-color: var(--primary);
 }
 
+.mizuna-bluesky-labels-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+  background: color-mix(in srgb, var(--surface-container) 55%, transparent);
+}
+
+.mizuna-bluesky-labels-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-bluesky-labels-title i {
+  font-size: 16px !important;
+  color: #1185fe;
+}
+
+.mizuna-bluesky-labels-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mizuna-bluesky-label-pill {
+  height: 28px !important;
+  padding: 0 11px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--outline-variant) !important;
+  background: var(--surface-container-low) !important;
+  color: var(--on-surface-variant) !important;
+  font-size: 0.74rem !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mizuna-bluesky-label-pill.is-active {
+  background: color-mix(in srgb, #1185fe 16%, transparent) !important;
+  border-color: #1185fe !important;
+  color: #1185fe !important;
+}
+
 .mizuna-lightbox-action-btn.is-sensitive-active {
   background: color-mix(in srgb, #ef4444 20%, transparent) !important;
   color: #fca5a5 !important;

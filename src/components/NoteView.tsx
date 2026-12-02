@@ -12,6 +12,7 @@ import {
   isBlueskyAccount,
   isMastodonAccount,
   type AccountRecord,
+  type BlueskySelfLabel,
 } from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
 import { countBlueskyGraphemes, createBlueskyPost } from '../services/blueskyApi';
@@ -107,6 +108,8 @@ export function NoteView() {
     setLocalOnly,
     endMizuna,
     setEndMizuna,
+    blueskyLabels,
+    setBlueskyLabels,
     attachedImages,
     addAttachedFiles,
     removeAttachedImage,
@@ -469,6 +472,20 @@ export function NoteView() {
 
   const [editingImageItem, setEditingImageItem] = createSignal<AttachedImageItem | null>(null);
   const [fetchingDriveImageId, setFetchingDriveImageId] = createSignal<string | null>(null);
+  const [isBlueskyLabelPanelOpen, setIsBlueskyLabelPanelOpen] = createSignal(false);
+
+  const BLUESKY_SELF_LABELS: { value: BlueskySelfLabel; label: string }[] = [
+    { value: 'sexual', label: '性的表現' },
+    { value: 'nudity', label: 'ヌード' },
+    { value: 'porn', label: 'アダルト' },
+    { value: 'graphic-media', label: '暴力的・グロ' },
+  ];
+
+  const toggleBlueskyLabel = (label: BlueskySelfLabel) => {
+    setBlueskyLabels((prev) =>
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
+    );
+  };
   const [isDraggingOver, setIsDraggingOver] = createSignal(false);
   const [isAccountPickerOpen, setIsAccountPickerOpen] = createSignal(false);
   const [multiAccountIds, setMultiAccountIds] = createSignal<number[]>([]);
@@ -1310,6 +1327,7 @@ export function NoteView() {
             {
               files: localFiles,
               fileAlts: localFileAlts,
+              selfLabels: blueskyLabels(),
               fallbackFiles,
               replyNote: replyTargetNote(),
             }
@@ -1416,6 +1434,7 @@ export function NoteView() {
                 {
                   files: localFiles,
                   fileAlts: localFileAlts,
+                  selfLabels: blueskyLabels(),
                   fallbackFiles: accFallbackFiles,
                 }
               );
@@ -2322,6 +2341,33 @@ export function NoteView() {
           </div>
         </Show>
 
+        {/* Bluesky コンテンツラベル選択パネル */}
+        <Show when={platformCaps().supportsSelfLabels && (isBlueskyLabelPanelOpen() || blueskyLabels().length > 0)}>
+          <div class="mizuna-bluesky-labels-panel" role="group" aria-label="Bluesky コンテンツラベル">
+            <span class="mizuna-bluesky-labels-title">
+              <i>label</i>
+              <span>コンテンツラベル</span>
+            </span>
+            <div class="mizuna-bluesky-labels-chips">
+              <For each={BLUESKY_SELF_LABELS}>
+                {(item) => {
+                  const isSelected = () => blueskyLabels().includes(item.value);
+                  return (
+                    <button
+                      type="button"
+                      class={`mizuna-bluesky-label-pill ${isSelected() ? 'is-active' : ''}`}
+                      aria-pressed={isSelected() ? 'true' : 'false'}
+                      onClick={() => toggleBlueskyLabel(item.value)}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                }}
+              </For>
+            </div>
+          </div>
+        </Show>
+
         {/* メインテキストエリア */}
         <div class="mizuna-editor-body">
           <textarea
@@ -2805,6 +2851,25 @@ export function NoteView() {
                 </Show>
               </button>
             </HoldHoverTip>
+
+            {/* Bluesky コンテンツラベルボタン */}
+            <Show when={platformCaps().supportsSelfLabels}>
+              <HoldHoverTip label="コンテンツラベル" sublabel="Blueskyの自己申告ラベルを設定" placement="top">
+                <button
+                  type="button"
+                  id="bluesky_labels_button"
+                  class={`mizuna-tool-chip ${isBlueskyLabelPanelOpen() || blueskyLabels().length > 0 ? 'is-active' : ''}`}
+                  onClick={() => setIsBlueskyLabelPanelOpen((prev) => !prev)}
+                  aria-label="コンテンツラベル"
+                >
+                  <i>label</i>
+                  <span>ラベル</span>
+                  <Show when={blueskyLabels().length > 0}>
+                    <span class="mizuna-chip-count">{blueskyLabels().length}</span>
+                  </Show>
+                </button>
+              </HoldHoverTip>
+            </Show>
 
             {/* カスタム絵文字選択ボタン */}
             <Show when={platformCaps().supportsCustomEmoji}>

@@ -121,6 +121,10 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
         if (u.includes('com.atproto.repo.createRecord')) {
           const parsedBody = JSON.parse(String(init?.body || '{}'));
           expect(parsedBody?.record?.embed?.images?.[0]?.alt).toBe('風景の写真');
+          expect(parsedBody?.record?.labels).toEqual({
+            $type: 'com.atproto.label.defs#selfLabels',
+            values: [{ val: 'sexual' }, { val: 'graphic-media' }],
+          });
           return {
             ok: true,
             json: async () => ({
@@ -136,6 +140,7 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
       const created = await createBlueskyPost(acc, '画像投稿 #Mizuna', null, false, {
         files: [dummyFile],
         fileAlts: ['風景の写真'],
+        selfLabels: ['sexual', 'graphic-media'],
       });
 
       expect(uploadAttempts).toBe(2);

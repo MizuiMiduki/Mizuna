@@ -122,6 +122,7 @@ describe('Mastodon Support (v6.0.0)', () => {
       expect(caps.supportsPoll).toBe(false);
       expect(caps.supportsImageSensitive).toBe(false);
       expect(caps.supportsImageAlt).toBe(true);
+      expect(caps.supportsSelfLabels).toBe(false);
       expect(caps.usesGraphemeCount).toBe(true);
     });
   });

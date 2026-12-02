@@ -23,6 +23,7 @@ import {
   isBlueskyAccount,
   isMastodonAccount,
   type AccountRecord,
+  type BlueskySelfLabel,
   type SettingRecord,
   type DraftRecord,
   type DraftAttachedImage,
@@ -199,6 +200,8 @@ interface AppContextValue {
   setLocalOnly: Setter<boolean>;
   endMizuna: Accessor<boolean>;
   setEndMizuna: Setter<boolean>;
+  blueskyLabels: Accessor<BlueskySelfLabel[]>;
+  setBlueskyLabels: Setter<BlueskySelfLabel[]>;
   attachedImages: Accessor<AttachedImageItem[]>;
   addAttachedFiles: (fileList: FileList | File[]) => void;
   addAttachedDriveFiles: (driveFiles: MisskeyFile[]) => void;
@@ -304,6 +307,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [accounts, setAccounts] = createSignal<AccountRecord[]>([]);
   const [currentUser, setCurrentUser] = createSignal<AccountRecord | null>(null);
   const [currentView, setCurrentViewSignal] = createSignal<ViewType>(getSavedView() ?? 'note');
+  const [blueskyLabels, setBlueskyLabels] = createSignal<BlueskySelfLabel[]>([]);
 
   const setCurrentViewInternal = (view: ViewType) => {
     setCurrentViewSignal(view);
@@ -1720,6 +1724,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     setCwText('');
     setNoteText('');
     setReplyTargetNote(null);
+    setBlueskyLabels([]);
     resetPollState();
     setAttachedImages((prev) => {
       prev.forEach(revokeAttachedUrls);
@@ -1819,6 +1824,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         visibility: visibility(),
         localOnly: localOnly(),
         endMizuna: endMizuna(),
+        blueskyLabels: blueskyLabels(),
         images: draftImages,
         pollEnabled: pollEnabled(),
         poll: pollEnabled()
@@ -1862,6 +1868,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       setVisibility(draft.visibility || 'public');
       setLocalOnly(Boolean(draft.localOnly));
       setEndMizuna(Boolean(draft.endMizuna));
+      setBlueskyLabels(Array.isArray(draft.blueskyLabels) ? draft.blueskyLabels : []);
 
       if (draft.pollEnabled && draft.poll) {
         const restoredChoices =
@@ -2592,6 +2599,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     setLocalOnly,
     endMizuna,
     setEndMizuna,
+    blueskyLabels,
+    setBlueskyLabels,
     attachedImages,
     addAttachedFiles,
     addAttachedDriveFiles,

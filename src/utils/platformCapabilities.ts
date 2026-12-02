@@ -18,6 +18,7 @@ export interface PlatformCapabilities {
   supportsImageAttachment: boolean;
   supportsImageSensitive: boolean;
   supportsImageAlt: boolean;
+  supportsSelfLabels: boolean;
   supportsDrive: boolean;
   usesGraphemeCount: boolean;
   hasBlueskyTarget: boolean;
@@ -42,6 +43,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
       supportsImageAttachment: true,
       supportsImageSensitive: false,
       supportsImageAlt: true,
+      supportsSelfLabels: true,
       supportsDrive: false,
       usesGraphemeCount: true,
     };
@@ -59,6 +61,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
       supportsImageAttachment: true,
       supportsImageSensitive: false,
       supportsImageAlt: true,
+      supportsSelfLabels: false,
       supportsDrive: false,
       usesGraphemeCount: false,
     };
@@ -76,6 +79,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
     supportsImageAttachment: hasDrive,
     supportsImageSensitive: hasDrive,
     supportsImageAlt: false,
+    supportsSelfLabels: false,
     supportsDrive: hasDrive,
     usesGraphemeCount: false,
   };
@@ -100,6 +104,7 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
       supportsImageAttachment: false,
       supportsImageSensitive: true,
       supportsImageAlt: false,
+      supportsSelfLabels: false,
       supportsDrive: false,
       usesGraphemeCount: false,
       hasBlueskyTarget: false,
@@ -128,6 +133,7 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
     supportsImageAttachment: perAccount.every((c) => c.supportsImageAttachment),
     supportsImageSensitive: perAccount.every((c) => c.supportsImageSensitive),
     supportsImageAlt: perAccount.every((c) => c.supportsImageAlt),
+    supportsSelfLabels: perAccount.every((c) => c.supportsSelfLabels),
     supportsDrive: accounts.length === 1 && perAccount[0].supportsDrive,
     usesGraphemeCount: perAccount.some((c) => c.usesGraphemeCount),
     hasBlueskyTarget: accounts.some((acc) => isBlueskyAccount(acc)),
