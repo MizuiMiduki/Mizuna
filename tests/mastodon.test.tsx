@@ -96,8 +96,8 @@ describe('Mastodon Support (v6.0.0)', () => {
       expect(caps.supportsMfm).toBe(false);
       expect(caps.supportsCustomEmoji).toBe(false);
       expect(caps.supportsPoll).toBe(true);
-      expect(caps.supportsImageSensitive).toBe(false);
-      expect(caps.supportsImageAlt).toBe(false);
+      expect(caps.supportsImageSensitive).toBe(true);
+      expect(caps.supportsImageAlt).toBe(true);
     });
 
     it('disables custom emoji when selecting accounts on different servers of the same platform, but allows same server', () => {
@@ -122,7 +122,7 @@ describe('Mastodon Support (v6.0.0)', () => {
       expect(caps.supportsPoll).toBe(false);
       expect(caps.supportsImageSensitive).toBe(false);
       expect(caps.supportsImageAlt).toBe(true);
-      expect(caps.supportsSelfLabels).toBe(false);
+      expect(caps.supportsSelfLabels).toBe(true);
       expect(caps.usesGraphemeCount).toBe(true);
     });
   });

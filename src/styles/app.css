@@ -1706,7 +1706,7 @@ body {
 .mizuna-media-alt {
   position: absolute;
   bottom: 5px;
-  left: 5px;
+  right: 5px;
   height: 22px !important;
   min-width: 34px !important;
   padding: 0 7px !important;
@@ -1735,7 +1735,9 @@ body {
 
 .mizuna-lightbox-alt-box {
   width: 100%;
-  margin-top: 10px;
+  flex: 1 0 100%;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1746,23 +1748,29 @@ body {
   align-items: center;
   justify-content: space-between;
   font-size: 0.76rem;
-  color: rgba(255, 255, 255, 0.8);
+  font-weight: 600;
+  color: var(--on-surface-variant);
 }
 
 .mizuna-lightbox-alt-input {
   width: 100%;
-  min-height: 54px;
+  min-height: 52px;
   max-height: 110px;
   padding: 8px 10px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(15, 23, 42, 0.75);
-  color: #ffffff;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-container-low);
+  color: var(--on-surface);
   font-size: 0.84rem;
   font-family: inherit;
   resize: vertical;
   box-sizing: border-box;
   outline: none;
+}
+
+.mizuna-lightbox-alt-input::placeholder {
+  color: var(--on-surface-variant);
+  opacity: 0.75;
 }
 
 .mizuna-lightbox-alt-input:focus {
@@ -1821,9 +1829,9 @@ body {
 }
 
 .mizuna-lightbox-action-btn.is-sensitive-active {
-  background: color-mix(in srgb, #ef4444 20%, transparent) !important;
-  color: #fca5a5 !important;
-  border: 1px solid color-mix(in srgb, #ef4444 50%, transparent) !important;
+  background: color-mix(in srgb, #ef4444 16%, transparent) !important;
+  color: var(--error, #dc2626) !important;
+  border: 1px solid color-mix(in srgb, #ef4444 45%, transparent) !important;
 }
 
 .mizuna-media-edit i,
@@ -2345,9 +2353,10 @@ body {
   min-height: 60px;
   pointer-events: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
   padding: 10px 16px;
   border-radius: var(--mizuna-radius-xl);
   background: color-mix(in srgb, var(--surface-container-high) 88%, transparent);
@@ -2426,6 +2435,10 @@ body {
 .mizuna-lightbox-badge {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.70rem;
   font-weight: 800;
   padding: 2px 8px;
