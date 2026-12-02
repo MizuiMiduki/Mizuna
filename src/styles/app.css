@@ -748,6 +748,14 @@ body {
   transform: scale(0.98);
 }
 
+.mizuna-author-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .mizuna-author-avatar {
   width: 34px !important;
   height: 34px !important;
@@ -758,6 +766,54 @@ body {
   margin: 0 !important;
   border-radius: 50% !important;
   object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mizuna-author-platform-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-container-lowest, var(--surface));
+  border: 2px solid var(--surface-container-high);
+  box-sizing: border-box;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+}
+
+.mizuna-author-platform-badge.is-bluesky {
+  color: #1185fe;
+}
+
+.mizuna-author-platform-badge.is-misskey {
+  color: #76a100;
+}
+
+.mizuna-author-platform-badge.is-mastodon {
+  color: #6364ff;
+}
+
+.mizuna-author-name-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+.mizuna-author-simple-platform-badge {
+  display: none !important;
+}
+
+.mizuna-author-multi-platforms {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   flex-shrink: 0;
 }
 
@@ -802,7 +858,8 @@ body {
   display: block;
   font-size: 0.84rem;
   font-weight: 700;
-  width: 100%;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
@@ -5752,6 +5809,16 @@ body.is-simple-mode .mizuna-author-avatar {
   min-height: 22px !important;
 }
 
+body.is-simple-mode .mizuna-author-platform-badge {
+  display: none !important;
+}
+
+body.is-simple-mode .mizuna-author-simple-platform-badge {
+  display: inline-flex !important;
+  width: 16px;
+  height: 16px;
+}
+
 body.is-simple-mode .mizuna-author-name {
   font-size: 0.78rem !important;
 }
@@ -9908,6 +9975,11 @@ body.dark .mizuna-mfm-toolbar-divider {
   height: 22px;
   border-radius: 999px;
   flex-shrink: 0;
+}
+
+.mizuna-platform-icon-badge.is-compact {
+  width: 16px;
+  height: 16px;
 }
 
 .mizuna-platform-icon-badge.is-bluesky {

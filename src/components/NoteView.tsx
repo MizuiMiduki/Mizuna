@@ -1937,18 +1937,55 @@ export function NoteView() {
               when={isMultiAccountMode()}
               fallback={
                 <>
-                  <img
-                    class="mizuna-author-avatar"
-                    src={getDisplayAvatarUrl(currentUser()?.avatarurl, settings().is_visible_icon)}
-                    alt="user_icon"
-                    decoding="async"
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = '/icon.png';
-                    }}
-                  />
+                  <div class="mizuna-author-avatar-wrap">
+                    <img
+                      class="mizuna-author-avatar"
+                      src={getDisplayAvatarUrl(currentUser()?.avatarurl, settings().is_visible_icon)}
+                      alt="user_icon"
+                      decoding="async"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = '/icon.png';
+                      }}
+                    />
+                    <Show when={currentUser()}>
+                      {(user) => {
+                        const platform = () => getAccountPlatform(user());
+                        const platformLabel = () =>
+                          platform() === 'bluesky'
+                            ? 'Bluesky'
+                            : platform() === 'mastodon'
+                            ? 'Mastodon'
+                            : 'Misskey';
+                        return (
+                          <span
+                            class={`mizuna-author-platform-badge is-${platform()}`}
+                            title={platformLabel()}
+                            aria-label={platformLabel()}
+                          >
+                            <PlatformIcon platform={platform()} size={10} />
+                          </span>
+                        );
+                      }}
+                    </Show>
+                  </div>
                   <div class="mizuna-author-info">
-                    <span class="mizuna-author-name">{currentUser()?.name ?? 'User'}</span>
+                    <div class="mizuna-author-name-row">
+                      <span class="mizuna-author-name">{currentUser()?.name ?? 'User'}</span>
+                      <Show when={currentUser()}>
+                        {(user) => {
+                          const platform = () => getAccountPlatform(user());
+                          return (
+                            <span
+                              class={`mizuna-platform-icon-badge is-${platform()} mizuna-author-simple-platform-badge`}
+                              aria-hidden="true"
+                            >
+                              <PlatformIcon platform={platform()} size={11} />
+                            </span>
+                          );
+                        }}
+                      </Show>
+                    </div>
                     <span class="mizuna-author-instance">
                       {isBlueskyAccount(currentUser())
                         ? `@${currentUser()?.username ?? ''}`
@@ -1975,9 +2012,27 @@ export function NoteView() {
                 </For>
               </div>
               <div class="mizuna-author-info">
-                <span class="mizuna-author-name">
-                  {t('note.multi_account_title', { count: targetAccounts().length })}
-                </span>
+                <div class="mizuna-author-name-row">
+                  <span class="mizuna-author-name">
+                    {t('note.multi_account_title', { count: targetAccounts().length })}
+                  </span>
+                  <div class="mizuna-author-multi-platforms">
+                    <For
+                      each={Array.from(
+                        new Set(targetAccounts().map((a) => getAccountPlatform(a)))
+                      )}
+                    >
+                      {(platform) => (
+                        <span
+                          class={`mizuna-platform-icon-badge is-compact is-${platform}`}
+                          aria-hidden="true"
+                        >
+                          <PlatformIcon platform={platform} size={10} />
+                        </span>
+                      )}
+                    </For>
+                  </div>
+                </div>
                 <span class="mizuna-author-instance">
                   {targetAccounts()
                     .map((a) => `@${a.username}`)
@@ -1990,10 +2045,7 @@ export function NoteView() {
 
           {/* 右側グループ：公開範囲ピル ＆ 連合トグル ＆ 下書き統合ボタン */}
           <div class="mizuna-composer-header-right">
-            <Show
-              when={platformCaps().supportsVisibility}
-              fallback={<span class="mizuna-platform-badge is-bluesky">Bluesky</span>}
-            >
+            <Show when={platformCaps().supportsVisibility}>
               {/* モダンなピル型公開範囲セレクター */}
               <div class="mizuna-visibility-pills" role="radiogroup" aria-label={t('settings.default_visibility')}>
               <HoldHoverTip label={t('note.visibility_public')} sublabel="全ユーザーに公開 (Ctrl+Alt+P)" placement="bottom">
