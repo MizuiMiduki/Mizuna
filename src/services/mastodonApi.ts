@@ -59,23 +59,45 @@ export function mapMastodonVisibilityToMisskey(
   return 'public';
 }
 
+const HTML_ENTITY_MAP: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&nbsp;': ' ',
+};
+
 /**
  * Mastodon HTML 本文を読みやすいプレーンテキストへ変換する
  */
 export function stripMastodonHtml(html: string): string {
   if (!html) return '';
-  let text = html
+  const normalized = html
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
-    .replace(/<[^>]+>/g, '');
+    .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n');
 
-  text = text
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const doc = new DOMParser().parseFromString(normalized, 'text/html');
+      return (doc.body.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+    } catch {
+      // フォールバック
+    }
+  }
+
+  let text = normalized;
+  let prev = '';
+  do {
+    prev = text;
+    text = text.replace(/<[^>]*>/g, '');
+  } while (text !== prev);
+
+  text = text.replace(
+    /&(amp|lt|gt|quot|#39|apos|nbsp);/g,
+    (entity) => HTML_ENTITY_MAP[entity] ?? entity
+  );
 
   return text.trim();
 }

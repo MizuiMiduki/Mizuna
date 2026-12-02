@@ -127,6 +127,8 @@ describe('Mastodon Support (v6.0.0)', () => {
       expect(stripMastodonHtml('<p>Hello<br>World</p><p>Second &amp; &lt;tag&gt;</p>')).toBe(
         'Hello\nWorld\n\nSecond & <tag>'
       );
+      expect(stripMastodonHtml('<scr<script>ipt>alert(1)</script>')).not.toContain('<script>');
+      expect(stripMastodonHtml('&amp;lt;script&amp;gt;')).toBe('&lt;script&gt;');
     });
 
     it('registers app, builds authorize URL, and exchanges code', async () => {

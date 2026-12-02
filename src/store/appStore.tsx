@@ -2195,8 +2195,12 @@ export function AppProvider(props: { children: JSX.Element }) {
       let state = '';
       if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
         state = crypto.randomUUID();
+      } else if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        state = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
       } else {
-        state = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        throw new Error('安全な乱数生成器 (Web Crypto API) が利用できません');
       }
 
       safeLocalStorage.setItem(
