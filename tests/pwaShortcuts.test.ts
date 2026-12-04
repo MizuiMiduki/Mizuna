@@ -28,6 +28,11 @@ describe('PWA App Shortcuts & Cache Clear', () => {
         '/?shortcut=history',
         '/?shortcut=accounts',
       ]);
+      for (const s of json.shortcuts) {
+        expect(s.icons[0].sizes).toBe('192x192');
+        expect(s.icons[0].type).toBe('image/png');
+        expect(s.icons[0].src).toMatch(/^\/icons\/shortcut-.*\.png$/);
+      }
     }
   });
 

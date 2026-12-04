@@ -33,28 +33,28 @@
       "short_name": "キャッシュ消去",
       "description": "アプリキャッシュを削除して最新状態で再読み込みします",
       "url": "/?shortcut=clear_cache",
-      "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }]
+      "icons": [{ "src": "/icons/shortcut-clear-cache.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "下書きを開く",
       "short_name": "下書き",
       "description": "保存した下書き一覧を開きます",
       "url": "/?shortcut=drafts",
-      "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }]
+      "icons": [{ "src": "/icons/shortcut-drafts.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "投稿履歴",
       "short_name": "投稿履歴",
       "description": "投稿履歴画面を開きます",
       "url": "/?shortcut=history",
-      "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }]
+      "icons": [{ "src": "/icons/shortcut-history.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "アカウント管理",
       "short_name": "アカウント",
       "description": "アカウントの切り替え・追加画面を開きます",
       "url": "/?shortcut=accounts",
-      "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }]
+      "icons": [{ "src": "/icons/shortcut-accounts.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

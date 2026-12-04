@@ -10,6 +10,10 @@ const PRECACHE_ASSETS = [
   '/manifest.json',
   '/manifest-canary.json',
   '/icon.png',
+  '/icons/shortcut-clear-cache.png',
+  '/icons/shortcut-drafts.png',
+  '/icons/shortcut-history.png',
+  '/icons/shortcut-accounts.png',
   OFFLINE_URL,
 ];
 
