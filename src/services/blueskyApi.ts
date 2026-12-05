@@ -1,4 +1,4 @@
-import { db, type AccountRecord } from '../db/database';
+import { db, type AccountRecord, type BlueskySelfLabel } from '../db/database';
 import { createDpopProof, refreshBlueskyOAuthToken } from './blueskyOAuth';
 import type { MisskeyFile, MisskeyNote } from './misskeyApi';
 import { detectUrlsInText } from '../utils/urlLinks';
@@ -287,6 +287,8 @@ export async function createBlueskyPost(
   appendFromMizuna: boolean,
   options?: {
     files?: File[];
+    fileAlts?: string[];
+    selfLabels?: BlueskySelfLabel[];
     fallbackFiles?: MisskeyFile[];
     replyNote?: MisskeyNote | null;
   }
@@ -304,10 +306,11 @@ export async function createBlueskyPost(
   const uploadFiles = options?.files ?? [];
   if (uploadFiles.length > 0) {
     const uploadedImages = [];
-    for (const file of uploadFiles.slice(0, 4)) {
+    for (let i = 0; i < Math.min(uploadFiles.length, 4); i++) {
+      const file = uploadFiles[i];
       const uploaded = await uploadBlueskyBlob(account, file);
       uploadedImages.push({
-        alt: '',
+        alt: (options?.fileAlts?.[i] ?? '').trim(),
         image: uploaded.blob,
       });
     }
@@ -336,6 +339,13 @@ export async function createBlueskyPost(
   if (facets.length > 0) record.facets = facets;
   if (embed) record.embed = embed;
   if (reply) record.reply = reply;
+  const uniqueLabels = Array.from(new Set(options?.selfLabels ?? []));
+  if (uniqueLabels.length > 0) {
+    record.labels = {
+      $type: 'com.atproto.label.defs#selfLabels',
+      values: uniqueLabels.map((val) => ({ val })),
+    };
+  }
 
   const repo = account.did || account.username;
   const res = await fetchBlueskyWithAuth(account, '/xrpc/com.atproto.repo.createRecord', {

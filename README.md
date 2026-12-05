@@ -5,6 +5,7 @@ SNS投稿時に無駄な通信を行わず通信量を削減したい方向け�
 対応SNS
 - Misskey
 - Bluesky
+- Mastodon
 
 # 公式サーバー
 

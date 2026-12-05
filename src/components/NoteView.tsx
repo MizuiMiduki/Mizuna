@@ -7,12 +7,21 @@ import {
   onSettled,
   Show,
 } from 'solid-js';
-import { getAccountPlatform, isBlueskyAccount } from '../db/database';
+import {
+  getAccountPlatform,
+  isBlueskyAccount,
+  isMastodonAccount,
+  type AccountRecord,
+  type BlueskySelfLabel,
+} from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
 import { countBlueskyGraphemes, createBlueskyPost } from '../services/blueskyApi';
+import { createMastodonStatus } from '../services/mastodonApi';
+import { getEffectivePlatformCapabilities } from '../utils/platformCapabilities';
 import {
   createMisskeyNote,
   fetchServerHashtagList,
+  updateMisskeyDriveFileSensitive,
   uploadImagesToDrive,
   type HashtagItem,
   type MisskeyFile,
@@ -99,9 +108,14 @@ export function NoteView() {
     setLocalOnly,
     endMizuna,
     setEndMizuna,
+    blueskyLabels,
+    setBlueskyLabels,
     attachedImages,
     addAttachedFiles,
     removeAttachedImage,
+    setAttachedImageRawFile,
+    toggleAttachedImageSensitive,
+    updateAttachedImageAlt,
     updateAttachedImage,
     revertAttachedImage,
     reorderAttachedImages,
@@ -110,6 +124,8 @@ export function NoteView() {
     drafts,
     draftCount,
     saveCurrentAsDraft,
+    pendingOpenDraftsModal,
+    setPendingOpenDraftsModal,
     replyTargetNote,
     cancelReply,
     showToast,
@@ -120,6 +136,15 @@ export function NoteView() {
   } = useApp();
 
   const [isDraftsModalOpen, setIsDraftsModalOpen] = createSignal(false);
+  createEffect(
+    () => pendingOpenDraftsModal(),
+    (shouldOpen) => {
+      if (shouldOpen) {
+        setIsDraftsModalOpen(true);
+        setPendingOpenDraftsModal(false);
+      }
+    }
+  );
   const [isDrivePickerOpen, setIsDrivePickerOpen] = createSignal(false);
   const [isCustomEmojiPickerOpen, setIsCustomEmojiPickerOpen] = createSignal(false);
   const [isInputFocused, setIsInputFocused] = createSignal(false);
@@ -457,6 +482,21 @@ export function NoteView() {
   };
 
   const [editingImageItem, setEditingImageItem] = createSignal<AttachedImageItem | null>(null);
+  const [fetchingDriveImageId, setFetchingDriveImageId] = createSignal<string | null>(null);
+  const [isBlueskyLabelPanelOpen, setIsBlueskyLabelPanelOpen] = createSignal(false);
+
+  const BLUESKY_SELF_LABELS: { value: BlueskySelfLabel; label: string }[] = [
+    { value: 'sexual', label: '性的表現' },
+    { value: 'nudity', label: 'ヌード' },
+    { value: 'porn', label: 'アダルト' },
+    { value: 'graphic-media', label: '暴力的・グロ' },
+  ];
+
+  const toggleBlueskyLabel = (label: BlueskySelfLabel) => {
+    setBlueskyLabels((prev) =>
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
+    );
+  };
   const [isDraggingOver, setIsDraggingOver] = createSignal(false);
   const [isAccountPickerOpen, setIsAccountPickerOpen] = createSignal(false);
   const [multiAccountIds, setMultiAccountIds] = createSignal<number[]>([]);
@@ -658,19 +698,16 @@ export function NoteView() {
   let pickerCardRef: HTMLDivElement | undefined;
   let pickerBackdropRef: HTMLDivElement | undefined;
 
-  const hasBlueskyTarget = createMemo(() => targetAccounts().some((acc) => isBlueskyAccount(acc)));
+  const platformCaps = createMemo(() => getEffectivePlatformCapabilities(targetAccounts()));
+  const hasBlueskyTarget = createMemo(() => platformCaps().hasBlueskyTarget);
 
   const maxCharCount = createMemo(() => {
-    if (hasBlueskyTarget()) {
-      return endMizuna() ? 286 : 300;
-    }
-    return endMizuna() ? 2986 : 3000;
+    const base = platformCaps().maxChars;
+    return endMizuna() ? Math.max(1, base - 14) : base;
   });
-  const isImageSupported = createMemo(
-    () => isBlueskyAccount(currentUser()) || hasDrivePermission(currentUser()?.add_mizuna_versinon)
-  );
+  const isImageSupported = createMemo(() => platformCaps().supportsImageAttachment);
   const noteLength = createMemo(() =>
-    hasBlueskyTarget() ? countBlueskyGraphemes(noteText()) : noteText().length
+    platformCaps().usesGraphemeCount ? countBlueskyGraphemes(noteText()) : noteText().length
   );
   const cwLength = createMemo(() => cwText().length);
 
@@ -912,7 +949,7 @@ export function NoteView() {
 
   const handleCheckAutocomplete = (field: 'note' | 'cw', text: string, targetEl: HTMLTextAreaElement) => {
     const cursorPos = targetEl.selectionStart ?? text.length;
-    if (!hasBlueskyTarget()) {
+    if (platformCaps().supportsMfm) {
       const { active, query, startPos } = getMfmTriggerInfo(text, cursorPos);
       if (active) {
         setAcActive(true);
@@ -1113,7 +1150,7 @@ export function NoteView() {
     const rawNote = noteText();
     const rawCw = cwText();
 
-    const includeCw = !hasBlueskyTarget() && cwEnabled();
+    const includeCw = platformCaps().supportsCw && cwEnabled();
 
     // CWバリデーション
     if (includeCw) {
@@ -1129,7 +1166,7 @@ export function NoteView() {
     }
 
     // ノート本文バリデーション（アンケート有効時は本文なしでも送信可）
-    const includePoll = !hasBlueskyTarget() && pollEnabled();
+    const includePoll = platformCaps().supportsPoll && pollEnabled();
     const trimmedNote = rawNote.replace(/[\s\u3000]/g, '');
     if (trimmedNote.length === 0 && !includePoll) {
       showToast(t('note.empty_desc'), 'warning', t('note.empty'));
@@ -1191,7 +1228,11 @@ export function NoteView() {
     const images = attachedImages();
     if (images.length > 0) {
       if (targets.length === 1) {
-        if (!isBlueskyAccount(targets[0]) && !hasDrivePermission(targets[0].add_mizuna_versinon)) {
+        if (
+          !isBlueskyAccount(targets[0]) &&
+          !isMastodonAccount(targets[0]) &&
+          !hasDrivePermission(targets[0].add_mizuna_versinon)
+        ) {
           showToast(
             'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
             'warning',
@@ -1201,7 +1242,10 @@ export function NoteView() {
         }
       } else {
         const unsupported = targets.filter(
-          (acc) => !isBlueskyAccount(acc) && !hasDrivePermission(acc.add_mizuna_versinon)
+          (acc) =>
+            !isBlueskyAccount(acc) &&
+            !isMastodonAccount(acc) &&
+            !hasDrivePermission(acc.add_mizuna_versinon)
         );
         if (unsupported.length > 0) {
           showToast(
@@ -1223,11 +1267,54 @@ export function NoteView() {
     setIsSending(true);
     try {
       const localFiles: File[] = [];
+      const localSensitiveFlags: boolean[] = [];
+      const localFileAlts: string[] = [];
       for (const item of images) {
         if (!item.driveFileId) {
           localFiles.push(item.compressedFile ?? item.file);
+          localSensitiveFlags.push(Boolean(item.isSensitive));
+          localFileAlts.push(item.alt ?? '');
         }
       }
+
+      const resolveMisskeyFileIds = async (
+        targetAcc: AccountRecord,
+        onStatus?: (status: string) => void
+      ): Promise<string[] | undefined> => {
+        if (images.length === 0) return undefined;
+        let uploadedIds: string[] = [];
+        if (localFiles.length > 0) {
+          uploadedIds = await uploadImagesToDrive(
+            localFiles,
+            targetAcc,
+            onStatus,
+            localSensitiveFlags
+          );
+        }
+        const driveSensitiveUpdates = images.filter(
+          (item) =>
+            Boolean(item.driveFileId) &&
+            Boolean(item.isSensitive) !== Boolean(item.initialDriveSensitive)
+        );
+        if (driveSensitiveUpdates.length > 0) {
+          await Promise.all(
+            driveSensitiveUpdates.map((item) =>
+              updateMisskeyDriveFileSensitive(
+                targetAcc,
+                item.driveFileId!,
+                Boolean(item.isSensitive)
+              )
+            )
+          );
+        }
+        let uploadCursor = 0;
+        return images.map((item) => {
+          if (item.driveFileId) {
+            return item.driveFileId;
+          }
+          return uploadedIds[uploadCursor++];
+        });
+      };
 
       if (targets.length === 1) {
         const targetAcc = targets[0];
@@ -1250,30 +1337,40 @@ export function NoteView() {
             endMizuna(),
             {
               files: localFiles,
+              fileAlts: localFileAlts,
+              selfLabels: blueskyLabels(),
               fallbackFiles,
               replyNote: replyTargetNote(),
             }
           );
-        } else {
-          let fileIds: string[] | undefined;
-          if (images.length > 0) {
-            let uploadedIds: string[] = [];
-            if (localFiles.length > 0) {
-              uploadedIds = await uploadImagesToDrive(
-                localFiles,
-                targetAcc,
-                (status) => setSendingStatus(status)
-              );
+        } else if (isMastodonAccount(targetAcc)) {
+          setSendingStatus(t('note.submitting'));
+          const fallbackFiles: MisskeyFile[] = images.map((item) => ({
+            id: item.driveFileId || item.id,
+            url: item.dataUrl,
+            thumbnailUrl: item.thumbUrl || item.dataUrl,
+            name: item.name,
+            type: item.file.type || 'image/webp',
+            size: item.compressedSize ?? item.originalSize,
+          }));
+          createdNote = await createMastodonStatus(
+            targetAcc,
+            rawNote,
+            cwEnabled() ? rawCw : null,
+            visibility(),
+            endMizuna(),
+            {
+              files: localFiles,
+              fileAlts: localFileAlts,
+              fallbackFiles,
+              replyNote: replyTargetNote(),
+              poll: pollParam,
             }
-
-            let uploadCursor = 0;
-            fileIds = images.map((item) => {
-              if (item.driveFileId) {
-                return item.driveFileId;
-              }
-              return uploadedIds[uploadCursor++];
-            });
-          }
+          );
+        } else {
+          const fileIds = await resolveMisskeyFileIds(targetAcc, (status) =>
+            setSendingStatus(status)
+          );
 
           setSendingStatus(t('note.submitting'));
           const fallbackFiles: MisskeyFile[] = images.map((item, idx) => ({
@@ -1283,6 +1380,7 @@ export function NoteView() {
             name: item.name,
             type: item.file.type || 'image/webp',
             size: item.compressedSize ?? item.originalSize,
+            ...(item.isSensitive ? { isSensitive: true } : {}),
           }));
 
           createdNote = await createMisskeyNote(
@@ -1346,6 +1444,8 @@ export function NoteView() {
                 endMizuna(),
                 {
                   files: localFiles,
+                  fileAlts: localFileAlts,
+                  selfLabels: blueskyLabels(),
                   fallbackFiles: accFallbackFiles,
                 }
               );
@@ -1353,20 +1453,35 @@ export function NoteView() {
               return targetAcc;
             }
 
-            let accFileIds: string[] | undefined;
-            if (images.length > 0) {
-              let uploadedIds: string[] = [];
-              if (localFiles.length > 0) {
-                uploadedIds = await uploadImagesToDrive(localFiles, targetAcc);
-              }
-              let uploadCursor = 0;
-              accFileIds = images.map((item) => {
-                if (item.driveFileId) {
-                  return item.driveFileId;
+            if (isMastodonAccount(targetAcc)) {
+              const accFallbackFiles: MisskeyFile[] = images.map((item) => ({
+                id: item.driveFileId || item.id,
+                url: item.dataUrl,
+                thumbnailUrl: item.thumbUrl || item.dataUrl,
+                name: item.name,
+                type: item.file.type || 'image/webp',
+                size: item.compressedSize ?? item.originalSize,
+              }));
+              const createdNote = await createMastodonStatus(
+                targetAcc,
+                misskeyNoteText,
+                misskeyCwText,
+                visibility(),
+                endMizuna(),
+                {
+                  files: localFiles,
+                  fileAlts: localFileAlts,
+                  fallbackFiles: accFallbackFiles,
+                  poll: pollParam,
                 }
-                return uploadedIds[uploadCursor++];
-              });
+              );
+              prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
+              recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+              recordUsedCustomEmojis(targetAcc.address, misskeyNoteText, misskeyCwText);
+              return targetAcc;
             }
+
+            const accFileIds = await resolveMisskeyFileIds(targetAcc);
 
             const accFallbackFiles: MisskeyFile[] = images.map((item, idx) => ({
               id: accFileIds?.[idx] || item.driveFileId || item.id,
@@ -1375,6 +1490,7 @@ export function NoteView() {
               name: item.name,
               type: item.file.type || 'image/webp',
               size: item.compressedSize ?? item.originalSize,
+              ...(item.isSensitive ? { isSensitive: true } : {}),
             }));
 
             const createdNote = await createMisskeyNote(
@@ -1554,6 +1670,40 @@ export function NoteView() {
         );
       }
     }, 10);
+  };
+
+  const handleOpenImageEditor = async (item: AttachedImageItem) => {
+    if (item.rawFile && item.rawFile.size > 0) {
+      setEditingImageItem(item);
+      return;
+    }
+    if (fetchingDriveImageId()) return;
+
+    setFetchingDriveImageId(item.id);
+    try {
+      const res = await fetch(item.dataUrl);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      if (blob.size === 0) {
+        throw new Error('Empty image blob');
+      }
+      const fetchedFile = new File([blob], item.name, {
+        type: blob.type || item.file.type || 'image/png',
+      });
+      setAttachedImageRawFile(item.id, fetchedFile);
+      setEditingImageItem({ ...item, rawFile: fetchedFile });
+    } catch (err) {
+      console.error('Failed to fetch drive image for editing:', err);
+      showToast(
+        'サーバーのCORS制限などにより画像を取得できませんでした',
+        'error',
+        '画像編集エラー'
+      );
+    } finally {
+      setFetchingDriveImageId(null);
+    }
   };
 
   const handleSaveEditedImage = (id: string, editedFile: File, editState: ImageEditState) => {
@@ -1845,22 +1995,59 @@ export function NoteView() {
               when={isMultiAccountMode()}
               fallback={
                 <>
-                  <img
-                    class="mizuna-author-avatar"
-                    src={getDisplayAvatarUrl(currentUser()?.avatarurl, settings().is_visible_icon)}
-                    alt="user_icon"
-                    decoding="async"
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = '/icon.png';
-                    }}
-                  />
+                  <div class="mizuna-author-avatar-wrap">
+                    <img
+                      class="mizuna-author-avatar"
+                      src={getDisplayAvatarUrl(currentUser()?.avatarurl, settings().is_visible_icon)}
+                      alt="user_icon"
+                      decoding="async"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = '/icon.png';
+                      }}
+                    />
+                    <Show when={currentUser()}>
+                      {(user) => {
+                        const platform = () => getAccountPlatform(user());
+                        const platformLabel = () =>
+                          platform() === 'bluesky'
+                            ? 'Bluesky'
+                            : platform() === 'mastodon'
+                            ? 'Mastodon'
+                            : 'Misskey';
+                        return (
+                          <span
+                            class={`mizuna-author-platform-badge is-${platform()}`}
+                            title={platformLabel()}
+                            aria-label={platformLabel()}
+                          >
+                            <PlatformIcon platform={platform()} size={10} />
+                          </span>
+                        );
+                      }}
+                    </Show>
+                  </div>
                   <div class="mizuna-author-info">
-                    <span class="mizuna-author-name">{currentUser()?.name ?? 'User'}</span>
+                    <div class="mizuna-author-name-row">
+                      <span class="mizuna-author-name">{currentUser()?.name ?? 'User'}</span>
+                      <Show when={currentUser()}>
+                        {(user) => {
+                          const platform = () => getAccountPlatform(user());
+                          return (
+                            <span
+                              class={`mizuna-platform-icon-badge is-${platform()} mizuna-author-simple-platform-badge`}
+                              aria-hidden="true"
+                            >
+                              <PlatformIcon platform={platform()} size={11} />
+                            </span>
+                          );
+                        }}
+                      </Show>
+                    </div>
                     <span class="mizuna-author-instance">
                       {isBlueskyAccount(currentUser())
                         ? `@${currentUser()?.username ?? ''}`
-                        : currentUser()?.address}
+                        : `@${currentUser()?.username ?? ''}@${currentUser()?.address ?? ''}`}
                     </span>
                   </div>
                 </>
@@ -1883,9 +2070,27 @@ export function NoteView() {
                 </For>
               </div>
               <div class="mizuna-author-info">
-                <span class="mizuna-author-name">
-                  {t('note.multi_account_title', { count: targetAccounts().length })}
-                </span>
+                <div class="mizuna-author-name-row">
+                  <span class="mizuna-author-name">
+                    {t('note.multi_account_title', { count: targetAccounts().length })}
+                  </span>
+                  <div class="mizuna-author-multi-platforms">
+                    <For
+                      each={Array.from(
+                        new Set(targetAccounts().map((a) => getAccountPlatform(a)))
+                      )}
+                    >
+                      {(platform) => (
+                        <span
+                          class={`mizuna-platform-icon-badge is-compact is-${platform}`}
+                          aria-hidden="true"
+                        >
+                          <PlatformIcon platform={platform} size={10} />
+                        </span>
+                      )}
+                    </For>
+                  </div>
+                </div>
                 <span class="mizuna-author-instance">
                   {targetAccounts()
                     .map((a) => `@${a.username}`)
@@ -1898,10 +2103,7 @@ export function NoteView() {
 
           {/* 右側グループ：公開範囲ピル ＆ 連合トグル ＆ 下書き統合ボタン */}
           <div class="mizuna-composer-header-right">
-            <Show
-              when={!hasBlueskyTarget()}
-              fallback={<span class="mizuna-platform-badge is-bluesky">Bluesky</span>}
-            >
+            <Show when={platformCaps().supportsVisibility}>
               {/* モダンなピル型公開範囲セレクター */}
               <div class="mizuna-visibility-pills" role="radiogroup" aria-label={t('settings.default_visibility')}>
               <HoldHoverTip label={t('note.visibility_public')} sublabel="全ユーザーに公開 (Ctrl+Alt+P)" placement="bottom">
@@ -1940,6 +2142,7 @@ export function NoteView() {
             </div>
 
             {/* 連合機能オンオフ トグル */}
+            <Show when={platformCaps().supportsLocalOnly}>
             <HoldHoverTip
               label={localOnly() ? t('note.federation_off_tip') : t('note.federation_on_tip')}
               sublabel={localOnly() ? t('note.federation_off_tip_sub') : t('note.federation_on_tip_sub')}
@@ -1956,6 +2159,7 @@ export function NoteView() {
                 <i>rocket_launch</i>
               </button>
             </HoldHoverTip>
+            </Show>
             </Show>
           </div>
         </div>
@@ -1994,7 +2198,7 @@ export function NoteView() {
         </Show>
 
         {/* MFM ツールバー */}
-        <Show when={!hasBlueskyTarget()}>
+        <Show when={platformCaps().supportsMfm}>
         <div class="mizuna-composer-subbar">
           <div class="mizuna-mfm-toolbar" role="toolbar" aria-label="MFM Insertion Toolbar">
             <button
@@ -2106,7 +2310,7 @@ export function NoteView() {
         </Show>
 
         {/* CW（閲覧注意）折りたたみ入力欄 */}
-        <Show when={!hasBlueskyTarget() && cwEnabled()}>
+        <Show when={platformCaps().supportsCw && cwEnabled()}>
           <div ref={cwSectionRef} class="mizuna-cw-box">
             <div class="mizuna-cw-inner">
               <i class="mizuna-cw-icon">visibility_off</i>
@@ -2148,12 +2352,39 @@ export function NoteView() {
           </div>
         </Show>
 
+        {/* Bluesky コンテンツラベル選択パネル */}
+        <Show when={platformCaps().supportsSelfLabels && (isBlueskyLabelPanelOpen() || blueskyLabels().length > 0)}>
+          <div class="mizuna-bluesky-labels-panel" role="group" aria-label="Bluesky コンテンツラベル">
+            <span class="mizuna-bluesky-labels-title">
+              <i>label</i>
+              <span>コンテンツラベル</span>
+            </span>
+            <div class="mizuna-bluesky-labels-chips">
+              <For each={BLUESKY_SELF_LABELS}>
+                {(item) => {
+                  const isSelected = () => blueskyLabels().includes(item.value);
+                  return (
+                    <button
+                      type="button"
+                      class={`mizuna-bluesky-label-pill ${isSelected() ? 'is-active' : ''}`}
+                      aria-pressed={isSelected() ? 'true' : 'false'}
+                      onClick={() => toggleBlueskyLabel(item.value)}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                }}
+              </For>
+            </div>
+          </div>
+        </Show>
+
         {/* メインテキストエリア */}
         <div class="mizuna-editor-body">
           <textarea
             ref={noteInputRef}
             class="note_content mizuna-main-textarea"
-            maxlength={hasBlueskyTarget() ? 600 : 3000}
+            maxlength={hasBlueskyTarget() ? 600 : Math.max(3000, platformCaps().maxChars)}
             rows={6}
             placeholder={t('note.placeholder')}
             value={noteText()}
@@ -2238,7 +2469,7 @@ export function NoteView() {
         </Show>
 
         {/* アンケート作成パネル */}
-        <Show when={!hasBlueskyTarget() && pollEnabled()}>
+        <Show when={platformCaps().supportsPoll && pollEnabled()}>
           <div class="mizuna-poll-editor" aria-label={t('note.poll_title')}>
             <div class="mizuna-poll-editor-header">
               <div class="mizuna-poll-editor-title">
@@ -2465,18 +2696,50 @@ export function NoteView() {
                       <i>zoom_in</i>
                     </div>
 
-                    <Show when={!item.driveFileId}>
+                    <button
+                      type="button"
+                      class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
+                      title={t('note.edit_image')}
+                      aria-label={t('note.edit_image')}
+                      disabled={fetchingDriveImageId() === item.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleOpenImageEditor(item);
+                      }}
+                    >
+                      <i>{fetchingDriveImageId() === item.id ? 'hourglass_empty' : 'edit'}</i>
+                    </button>
+                    <Show when={platformCaps().supportsImageSensitive}>
                       <button
                         type="button"
-                        class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
-                        title={t('note.edit_image')}
-                        aria-label={t('note.edit_image')}
+                        class={`mizuna-media-sensitive ${item.isSensitive ? 'is-active' : ''}`}
+                        title={item.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
+                        aria-label={item.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
+                        aria-pressed={item.isSensitive ? 'true' : 'false'}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setEditingImageItem(item);
+                          toggleAttachedImageSensitive(item.id);
                         }}
                       >
-                        <i>edit</i>
+                        <i>{item.isSensitive ? 'visibility_off' : 'visibility'}</i>
+                      </button>
+                    </Show>
+                    <Show when={platformCaps().supportsImageAlt}>
+                      <button
+                        type="button"
+                        class={`mizuna-media-alt ${item.alt?.trim() ? 'is-active' : ''}`}
+                        title="画像の説明 (ALT) を編集"
+                        aria-label="画像の説明 (ALT) を編集"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenPreview(item);
+                          requestAnimationFrame(() => {
+                            const altInput = document.getElementById('mizuna_lightbox_alt_input');
+                            altInput?.focus();
+                          });
+                        }}
+                      >
+                        ALT
                       </button>
                     </Show>
                     <button
@@ -2533,7 +2796,7 @@ export function NoteView() {
         <div class="mizuna-composer-footer">
           <div class="mizuna-tool-group">
             {/* CWトグル */}
-            <Show when={!hasBlueskyTarget()}>
+            <Show when={platformCaps().supportsCw}>
             <HoldHoverTip label={t('note.cw_tip')} sublabel={t('note.cw_tip_sub')} placement="top">
               <button
                 type="button"
@@ -2584,7 +2847,7 @@ export function NoteView() {
                     );
                     return;
                   }
-                  if (hasBlueskyTarget()) {
+                  if (!platformCaps().supportsDrive) {
                     fileInputRef?.click();
                     return;
                   }
@@ -2600,8 +2863,27 @@ export function NoteView() {
               </button>
             </HoldHoverTip>
 
+            {/* Bluesky コンテンツラベルボタン */}
+            <Show when={platformCaps().supportsSelfLabels}>
+              <HoldHoverTip label="コンテンツラベル" sublabel="Blueskyの自己申告ラベルを設定" placement="top">
+                <button
+                  type="button"
+                  id="bluesky_labels_button"
+                  class={`mizuna-tool-chip ${isBlueskyLabelPanelOpen() || blueskyLabels().length > 0 ? 'is-active' : ''}`}
+                  onClick={() => setIsBlueskyLabelPanelOpen((prev) => !prev)}
+                  aria-label="コンテンツラベル"
+                >
+                  <i>label</i>
+                  <span>ラベル</span>
+                  <Show when={blueskyLabels().length > 0}>
+                    <span class="mizuna-chip-count">{blueskyLabels().length}</span>
+                  </Show>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
             {/* カスタム絵文字選択ボタン */}
-            <Show when={!hasBlueskyTarget()}>
+            <Show when={platformCaps().supportsCustomEmoji}>
             <HoldHoverTip
               label={
                 settings().is_enable_custom_emoji
@@ -2629,7 +2911,7 @@ export function NoteView() {
             </Show>
 
             {/* アンケートトグル */}
-            <Show when={!hasBlueskyTarget()}>
+            <Show when={platformCaps().supportsPoll}>
             <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
               <button
                 type="button"
@@ -2852,10 +3134,26 @@ export function NoteView() {
                             <span class="mizuna-picker-name">{acc.name}</span>
                             <span
                               class={`mizuna-platform-icon-badge ${
-                                isBlueskyAccount(acc) ? 'is-bluesky' : 'is-misskey'
+                                isBlueskyAccount(acc)
+                                  ? 'is-bluesky'
+                                  : isMastodonAccount(acc)
+                                  ? 'is-mastodon'
+                                  : 'is-misskey'
                               }`}
-                              title={isBlueskyAccount(acc) ? 'Bluesky' : 'Misskey'}
-                              aria-label={isBlueskyAccount(acc) ? 'Bluesky' : 'Misskey'}
+                              title={
+                                isBlueskyAccount(acc)
+                                  ? 'Bluesky'
+                                  : isMastodonAccount(acc)
+                                  ? 'Mastodon'
+                                  : 'Misskey'
+                              }
+                              aria-label={
+                                isBlueskyAccount(acc)
+                                  ? 'Bluesky'
+                                  : isMastodonAccount(acc)
+                                  ? 'Mastodon'
+                                  : 'Misskey'
+                              }
                             >
                               <PlatformIcon platform={getAccountPlatform(acc)} size={12} />
                             </span>
@@ -3081,6 +3379,21 @@ export function NoteView() {
                       </div>
 
                       <div class="mizuna-lightbox-actions">
+                        <Show when={platformCaps().supportsImageSensitive}>
+                          <button
+                            type="button"
+                            class={`mizuna-btn mizuna-btn-ghost mizuna-lightbox-action-btn ${
+                              img.isSensitive ? 'is-sensitive-active' : ''
+                            }`}
+                            aria-pressed={img.isSensitive ? 'true' : 'false'}
+                            onClick={() => {
+                              toggleAttachedImageSensitive(img.id);
+                            }}
+                          >
+                            <i>{img.isSensitive ? 'visibility_off' : 'visibility'}</i>
+                            <span>センシティブ</span>
+                          </button>
+                        </Show>
                         <Show when={img.editState}>
                           <button
                             type="button"
@@ -3103,6 +3416,23 @@ export function NoteView() {
                           <i>close</i>
                         </button>
                       </div>
+                      <Show when={platformCaps().supportsImageAlt}>
+                        <div class="mizuna-lightbox-alt-box">
+                          <div class="mizuna-lightbox-alt-header">
+                            <label for="mizuna_lightbox_alt_input">ALT（画像の説明）</label>
+                            <span>{(img.alt ?? '').length} / 1500</span>
+                          </div>
+                          <textarea
+                            id="mizuna_lightbox_alt_input"
+                            class="mizuna-lightbox-alt-input"
+                            rows={2}
+                            maxlength={1500}
+                            placeholder="画像の内容を説明するテキストを入力..."
+                            value={img.alt ?? ''}
+                            onInput={(e) => updateAttachedImageAlt(img.id, e.currentTarget.value)}
+                          />
+                        </div>
+                      </Show>
                     </>
                   )}
                 </Show>

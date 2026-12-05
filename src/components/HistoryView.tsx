@@ -8,13 +8,19 @@ import {
   untrack,
 } from 'solid-js';
 import { Portal } from '@solidjs/web';
-import { isBlueskyAccount } from '../db/database';
+import { isBlueskyAccount, isMastodonAccount } from '../db/database';
 import {
   buildBlueskyWebUrl,
   deleteBlueskyPost,
   fetchBlueskyNotifications,
   fetchBlueskyUserFeed,
 } from '../services/blueskyApi';
+import {
+  deleteMastodonStatus,
+  fetchMastodonNotifications,
+  fetchMastodonStatusContext,
+  fetchMastodonUserStatuses,
+} from '../services/mastodonApi';
 import {
   deleteMisskeyNote,
   fetchNoteChildren,
@@ -81,9 +87,13 @@ export function HistoryView() {
   let startAngle = 0;
 
   const isHistorySupported = createMemo(
-    () => isBlueskyAccount(currentUser()) || hasHistoryPermission(currentUser()?.add_mizuna_versinon)
+    () =>
+      isBlueskyAccount(currentUser()) ||
+      isMastodonAccount(currentUser()) ||
+      hasHistoryPermission(currentUser()?.add_mizuna_versinon)
   );
   const bskyCursorMap = new Map<string, string | undefined>();
+  const mastoCursorMap = new Map<string, string | undefined>();
 
   const [activeTab, setActiveTab] = createSignal<HistoryTab>('my_notes');
   const [notes, setNotes] = createSignal<MisskeyNote[]>([]);
@@ -382,6 +392,16 @@ export function HistoryView() {
         fetched = res.notes;
         bskyCursorMap.set(cursorKey, res.nextCursor);
         nextHasMore = Boolean(res.nextCursor) && fetched.length > 0;
+      } else if (isMastodonAccount(user)) {
+        const cursorKey = `${reqAccountKey}:${targetTab}`;
+        const maxId = reset ? undefined : mastoCursorMap.get(cursorKey);
+        const res =
+          targetTab === 'my_notes'
+            ? await fetchMastodonUserStatuses(user, maxId, 10)
+            : await fetchMastodonNotifications(user, maxId, 10);
+        fetched = res.notes;
+        mastoCursorMap.set(cursorKey, res.nextMaxId);
+        nextHasMore = Boolean(res.nextMaxId) && fetched.length > 0;
       } else {
         if (targetTab === 'my_notes') {
           fetched = await fetchUserNotes(user, { limit: 10, untilId });
@@ -564,7 +584,9 @@ export function HistoryView() {
     }));
 
     try {
-      const children = await fetchNoteChildren(user, noteId, { limit: 10 });
+      const children = isMastodonAccount(user)
+        ? await fetchMastodonStatusContext(user, noteId)
+        : await fetchNoteChildren(user, noteId, { limit: 10 });
       setRepliesMap((prev) => {
         const next = {
           ...prev,
@@ -596,6 +618,8 @@ export function HistoryView() {
     if (!user) return;
     const url = isBlueskyAccount(user)
       ? buildBlueskyWebUrl(user.username, noteId)
+      : isMastodonAccount(user)
+      ? `https://${user.address}/@${user.username}/${noteId}`
       : `https://${user.address}/notes/${noteId}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -647,6 +671,8 @@ export function HistoryView() {
     try {
       if (isBlueskyAccount(user)) {
         await deleteBlueskyPost(user, noteId);
+      } else if (isMastodonAccount(user)) {
+        await deleteMastodonStatus(user, noteId);
       } else {
         await deleteMisskeyNote(user, noteId);
       }

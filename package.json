@@ -1,7 +1,7 @@
 {
   "name": "mizuna",
   "private": true,
-  "version": "5.0.1",
+  "version": "6.0.0",
   "type": "module",
   "packageManager": "pnpm@11.7.0",
   "scripts": {

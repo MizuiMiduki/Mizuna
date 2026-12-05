@@ -1,4 +1,5 @@
 import { compressAndConvertToWebP, createThumbnailUrl } from '../utils/image';
+import { clearAppCacheAndReload, parsePwaShortcutParam } from '../utils/cacheClear';
 import { editImageOptimized, type ImageEditState, type SignaturePosition } from '../utils/imageEditor';
 import {
   createContext,
@@ -21,7 +22,9 @@ import {
   clearAllDraftsDb,
   countDraftsDb,
   isBlueskyAccount,
+  isMastodonAccount,
   type AccountRecord,
+  type BlueskySelfLabel,
   type SettingRecord,
   type DraftRecord,
   type DraftAttachedImage,
@@ -34,6 +37,13 @@ import {
   completeBlueskyOAuthCallback,
   startBlueskyOAuthLogin,
 } from '../services/blueskyOAuth';
+import {
+  buildMastodonAuthorizeUrl,
+  exchangeMastodonCode,
+  fetchMastodonProfile,
+  normalizeMastodonHost,
+  registerMastodonApp,
+} from '../services/mastodonApi';
 import {
   checkMiAuthSession,
   fetchLatestAccountInfo,
@@ -113,6 +123,20 @@ export interface AttachedImageItem {
   editState?: ImageEditState;
   /** Misskeyドライブに既にアップロード済みのファイルID（設定時は再圧縮・再アップロード不要） */
   driveFileId?: string;
+  /** Misskey向けの画像単位センシティブフラグ */
+  isSensitive?: boolean;
+  /** Bluesky / Mastodon向けの画像代替テキスト (ALT) */
+  alt?: string;
+  /** ドライブ取得時の初期センシティブ状態（リセット時および更新判定用） */
+  initialDriveSensitive?: boolean;
+  /** 編集前のMisskeyドライブ情報（加工リセット時に元のドライブ画像へ戻すために保持） */
+  originalDriveFile?: {
+    id: string;
+    url: string;
+    thumbUrl: string;
+    name: string;
+    size: number;
+  };
 }
 
 // 添付画像のサムネイル生成・事前圧縮を直列化するキュー
@@ -177,10 +201,15 @@ interface AppContextValue {
   setLocalOnly: Setter<boolean>;
   endMizuna: Accessor<boolean>;
   setEndMizuna: Setter<boolean>;
+  blueskyLabels: Accessor<BlueskySelfLabel[]>;
+  setBlueskyLabels: Setter<BlueskySelfLabel[]>;
   attachedImages: Accessor<AttachedImageItem[]>;
   addAttachedFiles: (fileList: FileList | File[]) => void;
   addAttachedDriveFiles: (driveFiles: MisskeyFile[]) => void;
   removeAttachedImage: (id: string) => void;
+  setAttachedImageRawFile: (id: string, rawFile: File) => void;
+  toggleAttachedImageSensitive: (id: string) => void;
+  updateAttachedImageAlt: (id: string, alt: string) => void;
   updateAttachedImage: (id: string, file: File, editState?: ImageEditState) => void;
   revertAttachedImage: (id: string) => void;
   reorderAttachedImages: (newOrderedIds: string[]) => void;
@@ -195,9 +224,12 @@ interface AppContextValue {
   restoreDraft: (draft: DraftRecord) => Promise<boolean>;
   deleteDraftById: (id: number) => Promise<void>;
   deleteAllDrafts: () => Promise<void>;
+  pendingOpenDraftsModal: Accessor<boolean>;
+  setPendingOpenDraftsModal: Setter<boolean>;
 
   // アカウント・設定操作
   startBlueskyOAuth: (identifierOrHost?: string) => Promise<void>;
+  startMastodonOAuth: (instanceHost: string) => Promise<void>;
   switchAccount: (accountId: number, silent?: boolean) => Promise<void>;
   deleteSelectedAccounts: (accountIds: number[]) => Promise<void>;
   reorderAccounts: (newOrderedIds: number[]) => Promise<void>;
@@ -278,6 +310,8 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [accounts, setAccounts] = createSignal<AccountRecord[]>([]);
   const [currentUser, setCurrentUser] = createSignal<AccountRecord | null>(null);
   const [currentView, setCurrentViewSignal] = createSignal<ViewType>(getSavedView() ?? 'note');
+  const [blueskyLabels, setBlueskyLabels] = createSignal<BlueskySelfLabel[]>([]);
+  const [pendingOpenDraftsModal, setPendingOpenDraftsModal] = createSignal(false);
 
   const setCurrentViewInternal = (view: ViewType) => {
     setCurrentViewSignal(view);
@@ -488,6 +522,100 @@ export function AppProvider(props: { children: JSX.Element }) {
       }
     }
     return false;
+  };
+
+  const MASTODON_OAUTH_PENDING_KEY = 'mizuna_mastodon_oauth_pending';
+
+  const handleMastodonOAuthCallbackIfPresent = async (): Promise<boolean> => {
+    if (typeof window === 'undefined') return false;
+    const search = window.location.search;
+    if (!search) return false;
+    const rawPending = safeLocalStorage.getItem(MASTODON_OAUTH_PENDING_KEY);
+    if (!rawPending) return false;
+
+    const params = new URLSearchParams(search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (!code || !state) return false;
+
+    try {
+      const pending = JSON.parse(rawPending) as {
+        host: string;
+        clientId: string;
+        clientSecret: string;
+        redirectUri: string;
+        state: string;
+      };
+      if (pending.state !== state) {
+        return false;
+      }
+      safeLocalStorage.removeItem(MASTODON_OAUTH_PENDING_KEY);
+
+      const accessToken = await exchangeMastodonCode({
+        host: pending.host,
+        clientId: pending.clientId,
+        clientSecret: pending.clientSecret,
+        redirectUri: pending.redirectUri,
+        code,
+      });
+      const profile = await fetchMastodonProfile(pending.host, accessToken);
+
+      const existingAccounts = await db.account.toArray();
+      const existing = existingAccounts.find(
+        (acc) =>
+          isMastodonAccount(acc) &&
+          acc.address.toLowerCase() === pending.host.toLowerCase() &&
+          ((profile.accountId && acc.mastodonAccountId === profile.accountId) ||
+            acc.username.toLowerCase() === profile.username.toLowerCase())
+      );
+
+      let targetId: number;
+      if (existing && typeof existing.id === 'number') {
+        await db.account.update(existing.id, {
+          platform: 'mastodon',
+          token: accessToken,
+          mastodonAccountId: profile.accountId,
+          mastodonMaxChars: profile.maxChars,
+          mastodonMaxMedia: profile.maxMedia,
+          name: profile.name || profile.username,
+          username: profile.username,
+          address: pending.host,
+          avatarurl: profile.avatarUrl || '/icon.png',
+          add_mizuna_versinon: MIZUNA_VERSION,
+        });
+        targetId = existing.id;
+      } else {
+        targetId = (await db.account.add({
+          platform: 'mastodon',
+          token: accessToken,
+          mastodonAccountId: profile.accountId,
+          mastodonMaxChars: profile.maxChars,
+          mastodonMaxMedia: profile.maxMedia,
+          name: profile.name || profile.username,
+          username: profile.username,
+          address: pending.host,
+          avatarurl: profile.avatarUrl || '/icon.png',
+          add_mizuna_versinon: MIZUNA_VERSION,
+        })) as number;
+      }
+
+      await updateSettingDb({ select_user: targetId });
+      setSettings((prev) => ({ ...prev, select_user: targetId }));
+      window.history.replaceState({}, document.title, '/');
+      showToast(
+        existing
+          ? `@${profile.username}@${pending.host} (Mastodon) を更新しました！`
+          : `@${profile.username}@${pending.host} (Mastodon) を追加しました！`,
+        'success'
+      );
+      return true;
+    } catch (err: any) {
+      console.error('Mastodon OAuth callback error:', err);
+      safeLocalStorage.removeItem(MASTODON_OAUTH_PENDING_KEY);
+      window.history.replaceState({}, document.title, '/');
+      showToast(err?.message || 'Mastodon 認証コールバックの処理に失敗しました', 'error');
+      return false;
+    }
   };
 
   const handleWaitingWorker = async (worker: ServiceWorker, forceDialog = false) => {
@@ -1177,18 +1305,45 @@ export function AppProvider(props: { children: JSX.Element }) {
         setLocalOnly(Boolean(loadedSettings.default_local_only));
         setEndMizuna(loadedSettings.is_note_end_mizuna);
 
-        // MiAuth / Bluesky OAuth のコールバックがあれば処理
+        // MiAuth / Mastodon OAuth / Bluesky OAuth のコールバックがあれば処理
         const addedViaMiAuth = await handleMiAuthCallbackIfPresent();
-        const addedViaBlueskyOAuth = addedViaMiAuth
+        const addedViaMastodonOAuth = addedViaMiAuth
           ? false
-          : await handleBlueskyOAuthCallbackIfPresent();
+          : await handleMastodonOAuthCallbackIfPresent();
+        const addedViaBlueskyOAuth =
+          addedViaMiAuth || addedViaMastodonOAuth
+            ? false
+            : await handleBlueskyOAuthCallbackIfPresent();
+
+        const shortcutAction =
+          typeof window !== 'undefined' ? parsePwaShortcutParam(window.location.search) : null;
+        if (shortcutAction === 'clear_cache') {
+          await clearAppCacheAndReload();
+          return;
+        }
+        if (shortcutAction && typeof window !== 'undefined') {
+          try {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('shortcut');
+            window.history.replaceState({}, '', cleanUrl.toString());
+          } catch {
+            // ignore
+          }
+        }
 
         // アカウント読み込み
         const loadedAccounts = await reloadAccounts();
 
         if (loadedAccounts && loadedAccounts.length > 0) {
           applyWebShareTargetToForm();
-          if (addedViaMiAuth || addedViaBlueskyOAuth || hasShareParams) {
+          if (shortcutAction === 'history') {
+            setCurrentViewInternal('history');
+          } else if (shortcutAction === 'accounts') {
+            setCurrentViewInternal('accounts');
+          } else if (shortcutAction === 'drafts') {
+            setCurrentViewInternal('note');
+            setPendingOpenDraftsModal(true);
+          } else if (addedViaMiAuth || addedViaMastodonOAuth || addedViaBlueskyOAuth || hasShareParams) {
             setCurrentViewInternal('note');
           } else if (savedView && savedView !== 'add_account') {
             setCurrentViewInternal(savedView);
@@ -1432,6 +1587,8 @@ export function AppProvider(props: { children: JSX.Element }) {
         originalSize: df.size ?? 0,
         compressedSize: df.size ?? 0,
         driveFileId: df.id,
+        isSensitive: Boolean(df.isSensitive),
+        initialDriveSensitive: Boolean(df.isSensitive),
       };
     });
 
@@ -1446,10 +1603,40 @@ export function AppProvider(props: { children: JSX.Element }) {
     });
   };
 
+  const setAttachedImageRawFile = (id: string, rawFile: File) => {
+    setAttachedImages((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, rawFile } : item))
+    );
+  };
+
+  const toggleAttachedImageSensitive = (id: string) => {
+    setAttachedImages((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, isSensitive: !item.isSensitive } : item))
+    );
+  };
+
+  const updateAttachedImageAlt = (id: string, alt: string) => {
+    setAttachedImages((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, alt } : item))
+    );
+  };
+
   const updateAttachedImage = (id: string, updatedFile: File, editState?: ImageEditState) => {
     const current = attachedImages();
     const target = current.find((item) => item.id === id);
     if (!target) return;
+
+    const originalDriveFile =
+      target.originalDriveFile ??
+      (target.driveFileId
+        ? {
+            id: target.driveFileId,
+            url: target.dataUrl,
+            thumbUrl: target.thumbUrl || target.dataUrl,
+            name: target.name,
+            size: target.originalSize,
+          }
+        : undefined);
 
     revokeAttachedUrls(target);
 
@@ -1464,6 +1651,9 @@ export function AppProvider(props: { children: JSX.Element }) {
       compressedFile: undefined,
       compressedSize: undefined,
       editState: editState ?? target.editState,
+      // 編集した場合は既存ドライブIDを解除し、新規画像としてアップロードする
+      driveFileId: undefined,
+      originalDriveFile,
     };
 
     setAttachedImages((prev) =>
@@ -1481,6 +1671,30 @@ export function AppProvider(props: { children: JSX.Element }) {
     if (!target) return;
 
     revokeAttachedUrls(target);
+
+    if (target.originalDriveFile) {
+      const orig = target.originalDriveFile;
+      const placeholderFile = new File([], orig.name, {
+        type: target.rawFile.type || 'image/webp',
+      });
+      const revertedDriveItem: AttachedImageItem = {
+        ...target,
+        name: orig.name,
+        file: placeholderFile,
+        dataUrl: orig.url,
+        thumbUrl: orig.thumbUrl,
+        originalSize: orig.size,
+        compressedFile: undefined,
+        compressedSize: orig.size,
+        editState: undefined,
+        driveFileId: orig.id,
+        originalDriveFile: undefined,
+      };
+      setAttachedImages((prev) =>
+        prev.map((item) => (item.id === id ? revertedDriveItem : item))
+      );
+      return;
+    }
 
     const newDataUrl = URL.createObjectURL(target.rawFile);
     const revertedItem: AttachedImageItem = {
@@ -1537,6 +1751,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     setCwText('');
     setNoteText('');
     setReplyTargetNote(null);
+    setBlueskyLabels([]);
     resetPollState();
     setAttachedImages((prev) => {
       prev.forEach(revokeAttachedUrls);
@@ -1619,6 +1834,8 @@ export function AppProvider(props: { children: JSX.Element }) {
       driveFileId: img.driveFileId,
       remoteUrl: img.driveFileId ? img.dataUrl : undefined,
       remoteThumbUrl: img.driveFileId ? img.thumbUrl : undefined,
+      isSensitive: img.isSensitive,
+      alt: img.alt,
     }));
 
     try {
@@ -1634,6 +1851,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         visibility: visibility(),
         localOnly: localOnly(),
         endMizuna: endMizuna(),
+        blueskyLabels: blueskyLabels(),
         images: draftImages,
         pollEnabled: pollEnabled(),
         poll: pollEnabled()
@@ -1677,6 +1895,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       setVisibility(draft.visibility || 'public');
       setLocalOnly(Boolean(draft.localOnly));
       setEndMizuna(Boolean(draft.endMizuna));
+      setBlueskyLabels(Array.isArray(draft.blueskyLabels) ? draft.blueskyLabels : []);
 
       if (draft.pollEnabled && draft.poll) {
         const restoredChoices =
@@ -1743,6 +1962,8 @@ export function AppProvider(props: { children: JSX.Element }) {
             compressedSize: img.compressedSize,
             editState: img.editState,
             driveFileId: img.driveFileId,
+            isSensitive: img.isSensitive,
+            alt: img.alt,
           };
         });
         setAttachedImages(restoredItems);
@@ -1926,6 +2147,21 @@ export function AppProvider(props: { children: JSX.Element }) {
                 },
               };
             }
+            if (isMastodonAccount(acc)) {
+              const data = await fetchMastodonProfile(acc);
+              return {
+                account: acc,
+                success: true,
+                changes: {
+                  name: data.name || data.username,
+                  username: data.username,
+                  avatarurl: data.avatarUrl || '/icon.png',
+                  mastodonAccountId: data.accountId,
+                  mastodonMaxChars: data.maxChars,
+                  mastodonMaxMedia: data.maxMedia,
+                },
+              };
+            }
             const data = await fetchLatestAccountInfo(acc);
             return {
               account: acc,
@@ -1997,6 +2233,57 @@ export function AppProvider(props: { children: JSX.Element }) {
     } catch (err: any) {
       console.error('Bluesky OAuth start error:', err);
       showToast(err?.message || 'Bluesky OAuth の開始に失敗しました', 'error');
+    }
+  };
+
+  const startMastodonOAuth = async (instanceHost: string): Promise<void> => {
+    const cleanHost = normalizeMastodonHost(instanceHost);
+    if (!cleanHost || !cleanHost.includes('.')) {
+      showToast('Mastodon サーバーアドレスを入力してください', 'warning');
+      return;
+    }
+
+    try {
+      const redirectUri = `${window.location.origin}/`;
+      const reg = await registerMastodonApp(
+        cleanHost,
+        redirectUri,
+        mizuna_options.app_name,
+        window.location.origin
+      );
+
+      let state = '';
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        state = crypto.randomUUID();
+      } else if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        state = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      } else {
+        throw new Error('安全な乱数生成器 (Web Crypto API) が利用できません');
+      }
+
+      safeLocalStorage.setItem(
+        MASTODON_OAUTH_PENDING_KEY,
+        JSON.stringify({
+          host: cleanHost,
+          clientId: reg.clientId,
+          clientSecret: reg.clientSecret,
+          redirectUri,
+          state,
+        })
+      );
+
+      const authorizeUrl = buildMastodonAuthorizeUrl({
+        host: cleanHost,
+        clientId: reg.clientId,
+        redirectUri,
+        state,
+      });
+      location.assign(authorizeUrl);
+    } catch (err: any) {
+      console.error('Mastodon OAuth start error:', err);
+      showToast(err?.message || 'Mastodon 認証の開始に失敗しました', 'error');
     }
   };
 
@@ -2339,10 +2626,15 @@ export function AppProvider(props: { children: JSX.Element }) {
     setLocalOnly,
     endMizuna,
     setEndMizuna,
+    blueskyLabels,
+    setBlueskyLabels,
     attachedImages,
     addAttachedFiles,
     addAttachedDriveFiles,
     removeAttachedImage,
+    setAttachedImageRawFile,
+    toggleAttachedImageSensitive,
+    updateAttachedImageAlt,
     updateAttachedImage,
     revertAttachedImage,
     reorderAttachedImages,
@@ -2354,8 +2646,11 @@ export function AppProvider(props: { children: JSX.Element }) {
     saveCurrentAsDraft,
     restoreDraft,
     deleteDraftById,
+    pendingOpenDraftsModal,
+    setPendingOpenDraftsModal,
     deleteAllDrafts,
     startBlueskyOAuth,
+    startMastodonOAuth,
     switchAccount,
     deleteSelectedAccounts,
     reorderAccounts,

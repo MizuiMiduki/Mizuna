@@ -1,6 +1,6 @@
 // Mizuna Service Worker - App Cache & Controlled Update
-const SW_VERSION = '5.0.1';
-const CACHE_NAME = 'mizuna-cache-v5.0.1';
+const SW_VERSION = '6.0.0';
+const CACHE_NAME = 'mizuna-cache-v6.0.0';
 const OFFLINE_URL = '/offline.html';
 
 // 事前キャッシュするコアアセット
@@ -10,6 +10,10 @@ const PRECACHE_ASSETS = [
   '/manifest.json',
   '/manifest-canary.json',
   '/icon.png',
+  '/icons/shortcut-clear-cache.png',
+  '/icons/shortcut-drafts.png',
+  '/icons/shortcut-history.png',
+  '/icons/shortcut-accounts.png',
   OFFLINE_URL,
 ];
 

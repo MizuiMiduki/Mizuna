@@ -10,6 +10,8 @@ import {
   fetchServerCustomEmojiList,
   type CustomEmojiItem,
 } from '../services/misskeyApi';
+import { fetchMastodonCustomEmojiList } from '../services/mastodonApi';
+import { isMastodonAccount } from '../db/database';
 import {
   getRecentEmojis,
   getPinnedEmojis,
@@ -67,7 +69,9 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
     setErrorMessage(null);
 
     try {
-      const list = await fetchServerCustomEmojiList(address);
+      const list = isMastodonAccount(currentUser())
+        ? await fetchMastodonCustomEmojiList(address)
+        : await fetchServerCustomEmojiList(address);
       setEmojis(list);
     } catch (err: any) {
       console.error('Failed to load custom emojis:', err);

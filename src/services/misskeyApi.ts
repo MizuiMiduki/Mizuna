@@ -659,7 +659,8 @@ export async function fetchLatestAccountInfo(
 export async function uploadImagesToDrive(
   files: File[],
   account: AccountRecord,
-  onStatusChange?: (statusText: string) => void
+  onStatusChange?: (statusText: string) => void,
+  sensitiveFlags?: boolean[]
 ): Promise<string[]> {
   onStatusChange?.('画像圧縮中...');
   const compressedFiles = await Promise.all(
@@ -677,6 +678,9 @@ export async function uploadImagesToDrive(
       const formData = new FormData();
       formData.append('file', file);
       formData.append('i', account.token);
+      if (sensitiveFlags?.[index]) {
+        formData.append('isSensitive', 'true');
+      }
 
       const res = await fetch(`https://${account.address}/api/drive/files/create`, {
         method: 'POST',
@@ -695,6 +699,28 @@ export async function uploadImagesToDrive(
   );
 
   return fileIds;
+}
+
+/**
+ * 既存のMisskeyドライブファイルのセンシティブ設定を更新する
+ */
+export async function updateMisskeyDriveFileSensitive(
+  account: AccountRecord,
+  fileId: string,
+  isSensitive: boolean
+): Promise<void> {
+  const res = await fetch(`https://${account.address}/api/drive/files/update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      i: account.token,
+      fileId,
+      isSensitive,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`画像のセンシティブ設定の更新に失敗しました (HTTP ${res.status})`);
+  }
 }
 
 /**
