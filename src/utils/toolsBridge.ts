@@ -55,7 +55,7 @@ export interface ToolsEditorPresets {
 
 export interface ToolsBridgeSessionOptions {
   file: File | (() => File);
-  presets?: ToolsEditorPresets;
+  presets?: ToolsEditorPresets | (() => ToolsEditorPresets | undefined);
   getTargetWindow: () => Window | null;
   onResult: (editedFile: File) => void;
   onHandoffResult?: (handoffFile: File) => void;
@@ -170,6 +170,8 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
   const targetOrigin = options.targetOrigin ?? BLOSSOMS_TOOLS_ORIGIN;
   const resolveFile = (): File =>
     typeof options.file === 'function' ? options.file() : options.file;
+  const resolvePresets = (): ToolsEditorPresets | undefined =>
+    typeof options.presets === 'function' ? options.presets() : options.presets;
 
   const handleMessage = (event: MessageEvent) => {
     if (event.origin !== targetOrigin) return;
@@ -185,7 +187,7 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
         (event.source && typeof (event.source as Window).postMessage === 'function'
           ? (event.source as Window)
           : null);
-      sendImageToToolsWindow(targetWin, currentFile, targetOrigin, options.presets);
+      sendImageToToolsWindow(targetWin, currentFile, targetOrigin, resolvePresets());
       options.onReady?.();
       return;
     }

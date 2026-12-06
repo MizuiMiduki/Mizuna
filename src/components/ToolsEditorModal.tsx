@@ -25,6 +25,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const [toolsReady, setToolsReady] = createSignal(false);
   const [isApplying, setIsApplying] = createSignal(false);
   const [workingFile, setWorkingFile] = createSignal<File>(props.file);
+  const [hasHandedOff, setHasHandedOff] = createSignal(false);
   const [pendingTargetPath, setPendingTargetPath] = createSignal<string | null>(null);
   const [selectedToolsPath, setSelectedToolsPath] = createSignal(
     props.initialPath ?? BLOSSOMS_TOOLS_PRESETS[0].path
@@ -50,11 +51,21 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     }
   };
 
+  const resolvedPresets = (): ToolsEditorPresets | undefined => {
+    const base = props.presets;
+    if (!base || !hasHandedOff()) return base;
+    return {
+      ...(base.watermark ? { watermark: { ...base.watermark, enabled: false } } : {}),
+      ...(base.signature ? { signature: { ...base.signature, enabled: false } } : {}),
+    };
+  };
+
   const commitTabSwitch = (nextPath: string, nextFile?: File) => {
     clearHandoffTimeout();
     setPendingTargetPath(null);
     if (nextFile) {
       setWorkingFile(nextFile);
+      setHasHandedOff(true);
     }
     setToolsReady(false);
     setSelectedToolsPath(nextPath);
@@ -64,9 +75,10 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     () => props.file,
     (file) => {
       setWorkingFile(file);
+      setHasHandedOff(false);
       const cleanup = createToolsEditSession({
         file: () => workingFile(),
-        presets: props.presets,
+        presets: () => resolvedPresets(),
         getTargetWindow,
         onReady: () => {
           setToolsReady(true);
@@ -198,7 +210,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
                       toolsIframeRef?.contentWindow,
                       workingFile(),
                       BLOSSOMS_TOOLS_ORIGIN,
-                      props.presets
+                      resolvedPresets()
                     );
                   }
                 }, 150);

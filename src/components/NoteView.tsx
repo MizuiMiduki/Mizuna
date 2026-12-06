@@ -3452,18 +3452,19 @@ export function NoteView() {
           const hasSigPos = Boolean(sigPos && sigPos !== 'none');
           const resolvedSigPos =
             sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
+          const alreadyEdited = Boolean(item.isToolsEdited);
           return (
             <ToolsEditorModal
-              file={item.rawFile || item.file}
+              file={alreadyEdited ? item.file : (item.rawFile || item.file)}
               presets={{
                 watermark: {
-                  enabled: Boolean(s.watermark_enabled && s.watermark_text),
+                  enabled: !alreadyEdited && Boolean(s.watermark_enabled && s.watermark_text),
                   text: s.watermark_text || '',
                   pattern: s.watermark_pattern || 'diagonal',
                   opacity: (s.watermark_opacity ?? 22) / 100,
                 },
                 signature: {
-                  enabled: hasSigPos,
+                  enabled: !alreadyEdited && hasSigPos,
                   text: s.signature_text || defaultSigText,
                   position: resolvedSigPos,
                   opacity: 0.85,

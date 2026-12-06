@@ -123,6 +123,8 @@ export interface AttachedImageItem {
   compressedSize?: number;
   /** 編集モーダルで適用された加工ステート（再編集時に復元して継続編集が可能） */
   editState?: ImageEditState;
+  /** BlossomsArchive Tools で編集・保存済みかどうか */
+  isToolsEdited?: boolean;
   /** Misskeyドライブに既にアップロード済みのファイルID（設定時は再圧縮・再アップロード不要） */
   driveFileId?: string;
   /** Misskey向けの画像単位センシティブフラグ */
@@ -1674,6 +1676,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       compressedFile: undefined,
       compressedSize: undefined,
       editState: editState ?? target.editState,
+      isToolsEdited: editState === undefined ? true : target.isToolsEdited,
       // 編集した場合は既存ドライブIDを解除し、新規画像としてアップロードする
       driveFileId: undefined,
       originalDriveFile,
@@ -1710,6 +1713,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         compressedFile: undefined,
         compressedSize: orig.size,
         editState: undefined,
+        isToolsEdited: false,
         driveFileId: orig.id,
         originalDriveFile: undefined,
       };
@@ -1730,6 +1734,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       compressedFile: undefined,
       compressedSize: undefined,
       editState: undefined,
+      isToolsEdited: false,
     };
 
     setAttachedImages((prev) =>
