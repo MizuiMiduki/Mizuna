@@ -58,6 +58,29 @@ export function extractEditedFileFromToolsMessage(
 }
 
 /**
+ * 指定ウィンドウへ編集対象画像を送信する
+ */
+export function sendImageToToolsWindow(
+  targetWindow: Window | null | undefined,
+  file: File,
+  targetOrigin: string = BLOSSOMS_TOOLS_ORIGIN
+): boolean {
+  if (!targetWindow || typeof targetWindow.postMessage !== 'function') {
+    return false;
+  }
+  targetWindow.postMessage(
+    {
+      type: TOOLS_MSG_EDIT_IMAGE,
+      file,
+      name: file.name,
+      mimeType: file.type,
+    },
+    targetOrigin
+  );
+  return true;
+}
+
+/**
  * BlossomsArchive Tools との postMessage 双方向連携セッションを開始する
  */
 export function createToolsEditSession(options: ToolsBridgeSessionOptions): () => void {
@@ -80,17 +103,7 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
         (event.source && typeof (event.source as Window).postMessage === 'function'
           ? (event.source as Window)
           : null);
-      if (targetWin) {
-        targetWin.postMessage(
-          {
-            type: TOOLS_MSG_EDIT_IMAGE,
-            file: options.file,
-            name: options.file.name,
-            mimeType: options.file.type,
-          },
-          targetOrigin
-        );
-      }
+      sendImageToToolsWindow(targetWin, options.file, targetOrigin);
       options.onReady?.();
       return;
     }

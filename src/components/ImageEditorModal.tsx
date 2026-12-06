@@ -22,7 +22,11 @@ import {
   isColorLight,
 } from '../utils/imageEditor';
 import { useApp } from '../store/appStore';
-import { BLOSSOMS_TOOLS_URL, createToolsEditSession } from '../utils/toolsBridge';
+import {
+  BLOSSOMS_TOOLS_URL,
+  createToolsEditSession,
+  sendImageToToolsWindow,
+} from '../utils/toolsBridge';
 
 export interface ImageEditorModalProps {
   file: File;
@@ -108,7 +112,10 @@ export function ImageEditorModal(props: ImageEditorModalProps) {
 
       const cleanup = createToolsEditSession({
         file: props.file,
-        getTargetWindow: () => toolsPopupRef ?? toolsIframeRef?.contentWindow ?? null,
+        getTargetWindow: () =>
+          toolsPopupRef && !toolsPopupRef.closed
+            ? toolsPopupRef
+            : (toolsIframeRef?.contentWindow ?? null),
         onReady: () => {
           setToolsReady(true);
         },
@@ -2290,6 +2297,15 @@ export function ImageEditorModal(props: ImageEditorModalProps) {
               class="mizuna-tools-iframe"
               title="BlossomsArchive Tools"
               allow="clipboard-read; clipboard-write"
+              onLoad={() => {
+                if (!toolsReady() && toolsIframeRef?.contentWindow) {
+                  setTimeout(() => {
+                    if (showToolsModal() && !toolsReady()) {
+                      sendImageToToolsWindow(toolsIframeRef?.contentWindow, props.file);
+                    }
+                  }, 150);
+                }
+              }}
             />
           </div>
         </div>
