@@ -1180,16 +1180,6 @@ export function ImageEditorModal(props: ImageEditorModalProps) {
             <button
               type="button"
               class="mizuna-btn mizuna-btn-ghost"
-              onClick={() => setShowToolsModal(true)}
-              disabled={isProcessing()}
-              title="BlossomsArchive Tools で高度な画像編集を行う"
-            >
-              <i>auto_fix_high</i>
-              <span>Tools</span>
-            </button>
-            <button
-              type="button"
-              class="mizuna-btn mizuna-btn-ghost"
               onClick={handleResetAll}
               disabled={isProcessing()}
               title="編集内容を初期状態に戻す"
@@ -2252,6 +2242,19 @@ export function ImageEditorModal(props: ImageEditorModalProps) {
                 </button>
               </div>
             </Show>
+          </div>
+
+          <div class="mizuna-editor-advanced-bar">
+            <button
+              type="button"
+              class="mizuna-btn mizuna-btn-ghost mizuna-editor-advanced-btn"
+              onClick={() => setShowToolsModal(true)}
+              disabled={isProcessing()}
+              title="BlossomsArchive Tools で高度な画像編集を行う"
+            >
+              <i>auto_fix_high</i>
+              <span>高度な編集 (BlossomsArchive Tools)</span>
+            </button>
           </div>
         </div>
       </div>
