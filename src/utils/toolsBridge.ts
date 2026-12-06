@@ -23,7 +23,9 @@ export function buildBlossomsToolsUrl(path: string = BLOSSOMS_TOOLS_PRESETS[0].p
 
 export const TOOLS_MSG_READY = 'mizuna:tools-ready';
 export const TOOLS_MSG_EDIT_IMAGE = 'mizuna:edit-image';
+export const TOOLS_MSG_REQUEST_RESULT = 'mizuna:request-result';
 export const TOOLS_MSG_IMAGE_RESULT = 'mizuna:image-result';
+export const TOOLS_MSG_EXPORT_ERROR = 'mizuna:export-error';
 export const TOOLS_MSG_CANCEL = 'mizuna:tools-cancel';
 
 export interface ToolsImageResultPayload {
@@ -53,6 +55,7 @@ export interface ToolsBridgeSessionOptions {
   presets?: ToolsEditorPresets;
   getTargetWindow: () => Window | null;
   onResult: (editedFile: File) => void;
+  onExportError?: (message: string) => void;
   onCancel?: () => void;
   onReady?: () => void;
   targetOrigin?: string;
@@ -119,6 +122,20 @@ export function sendImageToToolsWindow(
 }
 
 /**
+ * 指定ウィンドウへ編集結果の書き出しを要求する
+ */
+export function requestResultFromToolsWindow(
+  targetWindow: Window | null | undefined,
+  targetOrigin: string = BLOSSOMS_TOOLS_ORIGIN
+): boolean {
+  if (!targetWindow || typeof targetWindow.postMessage !== 'function') {
+    return false;
+  }
+  targetWindow.postMessage({ type: TOOLS_MSG_REQUEST_RESULT }, targetOrigin);
+  return true;
+}
+
+/**
  * BlossomsArchive Tools との postMessage 双方向連携セッションを開始する
  */
 export function createToolsEditSession(options: ToolsBridgeSessionOptions): () => void {
@@ -151,6 +168,16 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
       if (editedFile) {
         options.onResult(editedFile);
       }
+      return;
+    }
+
+    if (msgType === TOOLS_MSG_EXPORT_ERROR) {
+      const rawMsg = (data as { message?: unknown }).message;
+      const msg =
+        typeof rawMsg === 'string' && rawMsg.trim().length > 0
+          ? rawMsg.trim()
+          : '画像を書き出せませんでした';
+      options.onExportError?.(msg);
       return;
     }
 

@@ -3,11 +3,14 @@ import {
   BLOSSOMS_TOOLS_ORIGIN,
   TOOLS_MSG_CANCEL,
   TOOLS_MSG_EDIT_IMAGE,
+  TOOLS_MSG_EXPORT_ERROR,
   TOOLS_MSG_IMAGE_RESULT,
   TOOLS_MSG_READY,
+  TOOLS_MSG_REQUEST_RESULT,
   buildBlossomsToolsUrl,
   createToolsEditSession,
   extractEditedFileFromToolsMessage,
+  requestResultFromToolsWindow,
 } from '../src/utils/toolsBridge';
 
 describe('toolsBridge', () => {
@@ -136,6 +139,13 @@ describe('toolsBridge', () => {
       );
       expect(onCancel).toHaveBeenCalledTimes(1);
 
+      // requestResultFromToolsWindow -> sends mizuna:request-result
+      expect(requestResultFromToolsWindow(targetWindow)).toBe(true);
+      expect(postMessageMock).toHaveBeenLastCalledWith(
+        { type: TOOLS_MSG_REQUEST_RESULT },
+        BLOSSOMS_TOOLS_ORIGIN
+      );
+
       // After cleanup, further messages are ignored
       cleanup();
       window.dispatchEvent(
@@ -145,6 +155,27 @@ describe('toolsBridge', () => {
         })
       );
       expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('invokes onExportError when mizuna:export-error arrives from trusted origin', () => {
+      const sourceFile = new File(['original'], 'source.png', { type: 'image/png' });
+      const onExportError = vi.fn();
+
+      const cleanup = createToolsEditSession({
+        file: sourceFile,
+        getTargetWindow: () => null,
+        onResult: vi.fn(),
+        onExportError,
+      });
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: TOOLS_MSG_EXPORT_ERROR, message: '画像がありません' },
+        })
+      );
+      expect(onExportError).toHaveBeenCalledWith('画像がありません');
+      cleanup();
     });
   });
 });
