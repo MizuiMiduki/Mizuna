@@ -3444,16 +3444,39 @@ export function NoteView() {
 
       {/* 画像加工モーダル */}
       <Show when={editingImageItem()} keyed>
-        {(item) => (
-          <ToolsEditorModal
-            file={item.rawFile || item.file}
-            onClose={() => setEditingImageItem(null)}
-            onSave={(updatedFile) => {
-              showToast('画像を編集しました', 'success');
-              handleSaveEditedImage(item.id, updatedFile);
-            }}
-          />
-        )}
+        {(item) => {
+          const s = settings();
+          const u = currentUser();
+          const defaultSigText = u ? `@${u.username}@${u.address}` : '';
+          const sigPos = s.signature_position;
+          const hasSigPos = Boolean(sigPos && sigPos !== 'none');
+          const resolvedSigPos =
+            sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
+          return (
+            <ToolsEditorModal
+              file={item.rawFile || item.file}
+              presets={{
+                watermark: {
+                  enabled: Boolean(s.watermark_enabled && s.watermark_text),
+                  text: s.watermark_text || '',
+                  pattern: s.watermark_pattern || 'diagonal',
+                  opacity: (s.watermark_opacity ?? 22) / 100,
+                },
+                signature: {
+                  enabled: hasSigPos,
+                  text: s.signature_text || defaultSigText,
+                  position: resolvedSigPos,
+                  opacity: 0.85,
+                },
+              }}
+              onClose={() => setEditingImageItem(null)}
+              onSave={(updatedFile) => {
+                showToast('画像を編集しました', 'success');
+                handleSaveEditedImage(item.id, updatedFile);
+              }}
+            />
+          );
+        }}
       </Show>
 
       {/* 下書き一覧モーダル */}

@@ -33,8 +33,24 @@ export interface ToolsImageResultPayload {
   mimeType?: string;
 }
 
+export interface ToolsEditorPresets {
+  watermark?: {
+    enabled?: boolean;
+    text?: string;
+    pattern?: 'diagonal' | 'grid' | 'center-huge';
+    opacity?: number;
+  };
+  signature?: {
+    enabled?: boolean;
+    text?: string;
+    position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center';
+    opacity?: number;
+  };
+}
+
 export interface ToolsBridgeSessionOptions {
   file: File;
+  presets?: ToolsEditorPresets;
   getTargetWindow: () => Window | null;
   onResult: (editedFile: File) => void;
   onCancel?: () => void;
@@ -83,7 +99,8 @@ export function extractEditedFileFromToolsMessage(
 export function sendImageToToolsWindow(
   targetWindow: Window | null | undefined,
   file: File,
-  targetOrigin: string = BLOSSOMS_TOOLS_ORIGIN
+  targetOrigin: string = BLOSSOMS_TOOLS_ORIGIN,
+  presets?: ToolsEditorPresets
 ): boolean {
   if (!targetWindow || typeof targetWindow.postMessage !== 'function') {
     return false;
@@ -94,6 +111,7 @@ export function sendImageToToolsWindow(
       file,
       name: file.name,
       mimeType: file.type,
+      ...(presets ? { presets } : {}),
     },
     targetOrigin
   );
@@ -123,7 +141,7 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
         (event.source && typeof (event.source as Window).postMessage === 'function'
           ? (event.source as Window)
           : null);
-      sendImageToToolsWindow(targetWin, options.file, targetOrigin);
+      sendImageToToolsWindow(targetWin, options.file, targetOrigin, options.presets);
       options.onReady?.();
       return;
     }

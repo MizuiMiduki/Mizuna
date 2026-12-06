@@ -1,15 +1,18 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import {
+  BLOSSOMS_TOOLS_ORIGIN,
   BLOSSOMS_TOOLS_PRESETS,
   buildBlossomsToolsUrl,
   createToolsEditSession,
   sendImageToToolsWindow,
+  type ToolsEditorPresets,
 } from '../utils/toolsBridge';
 
 export interface ToolsEditorModalProps {
   file: File;
   initialPath?: string;
+  presets?: ToolsEditorPresets;
   onSave: (editedFile: File) => void;
   onClose: () => void;
 }
@@ -29,6 +32,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     (file) => {
       const cleanup = createToolsEditSession({
         file,
+        presets: props.presets,
         getTargetWindow: () =>
           toolsPopupRef && !toolsPopupRef.closed
             ? toolsPopupRef
@@ -107,7 +111,12 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
               if (!toolsReady() && toolsIframeRef?.contentWindow) {
                 setTimeout(() => {
                   if (!toolsReady()) {
-                    sendImageToToolsWindow(toolsIframeRef?.contentWindow, props.file);
+                    sendImageToToolsWindow(
+                      toolsIframeRef?.contentWindow,
+                      props.file,
+                      BLOSSOMS_TOOLS_ORIGIN,
+                      props.presets
+                    );
                   }
                 }, 150);
               }
