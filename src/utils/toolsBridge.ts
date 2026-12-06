@@ -1,0 +1,115 @@
+export const BLOSSOMS_TOOLS_ORIGIN = 'https://tools.blossomsarchive.com';
+export const BLOSSOMS_TOOLS_URL = `${BLOSSOMS_TOOLS_ORIGIN}/?from=mizuna`;
+
+export const TOOLS_MSG_READY = 'mizuna:tools-ready';
+export const TOOLS_MSG_EDIT_IMAGE = 'mizuna:edit-image';
+export const TOOLS_MSG_IMAGE_RESULT = 'mizuna:image-result';
+export const TOOLS_MSG_CANCEL = 'mizuna:tools-cancel';
+
+export interface ToolsImageResultPayload {
+  type: typeof TOOLS_MSG_IMAGE_RESULT;
+  file?: Blob;
+  name?: string;
+  mimeType?: string;
+}
+
+export interface ToolsBridgeSessionOptions {
+  file: File;
+  getTargetWindow: () => Window | null;
+  onResult: (editedFile: File) => void;
+  onCancel?: () => void;
+  onReady?: () => void;
+  targetOrigin?: string;
+}
+
+/**
+ * postMessage で受け取った結果ペイロードから File オブジェクトを取り出す
+ */
+export function extractEditedFileFromToolsMessage(
+  data: unknown,
+  fallbackName: string
+): File | null {
+  if (!data || typeof data !== 'object') return null;
+  const payload = data as Partial<ToolsImageResultPayload>;
+  if (payload.type !== TOOLS_MSG_IMAGE_RESULT) return null;
+
+  const raw = payload.file;
+  if (!raw || !(raw instanceof Blob) || raw.size === 0) {
+    return null;
+  }
+
+  const resolvedName =
+    typeof payload.name === 'string' && payload.name.trim().length > 0
+      ? payload.name.trim()
+      : raw instanceof File && raw.name
+        ? raw.name
+        : fallbackName || 'edited.png';
+
+  const resolvedType =
+    typeof payload.mimeType === 'string' && payload.mimeType.trim().length > 0
+      ? payload.mimeType.trim()
+      : raw.type || 'image/png';
+
+  if (raw instanceof File && raw.name === resolvedName && raw.type === resolvedType) {
+    return raw;
+  }
+
+  return new File([raw], resolvedName, { type: resolvedType });
+}
+
+/**
+ * BlossomsArchive Tools との postMessage 双方向連携セッションを開始する
+ */
+export function createToolsEditSession(options: ToolsBridgeSessionOptions): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const targetOrigin = options.targetOrigin ?? BLOSSOMS_TOOLS_ORIGIN;
+
+  const handleMessage = (event: MessageEvent) => {
+    if (event.origin !== targetOrigin) return;
+    const data = event.data;
+    if (!data || typeof data !== 'object') return;
+
+    const msgType = (data as { type?: unknown }).type;
+
+    if (msgType === TOOLS_MSG_READY) {
+      const targetWin =
+        options.getTargetWindow() ??
+        (event.source && typeof (event.source as Window).postMessage === 'function'
+          ? (event.source as Window)
+          : null);
+      if (targetWin) {
+        targetWin.postMessage(
+          {
+            type: TOOLS_MSG_EDIT_IMAGE,
+            file: options.file,
+            name: options.file.name,
+            mimeType: options.file.type,
+          },
+          targetOrigin
+        );
+      }
+      options.onReady?.();
+      return;
+    }
+
+    if (msgType === TOOLS_MSG_IMAGE_RESULT) {
+      const editedFile = extractEditedFileFromToolsMessage(data, options.file.name);
+      if (editedFile) {
+        options.onResult(editedFile);
+      }
+      return;
+    }
+
+    if (msgType === TOOLS_MSG_CANCEL) {
+      options.onCancel?.();
+    }
+  };
+
+  window.addEventListener('message', handleMessage);
+  return () => {
+    window.removeEventListener('message', handleMessage);
+  };
+}

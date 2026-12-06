@@ -62,6 +62,7 @@ import {
   captureWebShareTargetFromUrl,
   getWebShareTargetStorage,
   clearWebShareTargetStorage,
+  consumePostShareTargetPayload,
   combineNoteWithShareData,
 } from '../utils/webShare';
 
@@ -813,10 +814,28 @@ export function AppProvider(props: { children: JSX.Element }) {
   /**
    * Web Share Target から渡された共有データをフォームに反映する
    */
-  const applyWebShareTargetToForm = () => {
+  const applyWebShareTargetToForm = async () => {
     const data = getWebShareTargetStorage();
     if (data) {
       setNoteText(combineNoteWithShareData(noteText(), data));
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('share_target') === '1') {
+          url.searchParams.delete('share_target');
+          window.history.replaceState({}, '', url.toString());
+          const payload = await consumePostShareTargetPayload();
+          if (payload.data) {
+            setNoteText(combineNoteWithShareData(noteText(), payload.data));
+          }
+          if (payload.files.length > 0) {
+            addAttachedFiles(payload.files);
+          }
+        }
+      } catch {
+        // ignore
+      }
     }
   };
 
@@ -1295,7 +1314,10 @@ export function AppProvider(props: { children: JSX.Element }) {
         );
       }
 
-      const hasShareParams = captureWebShareTargetFromUrl();
+      const hasPostShareParam =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('share_target') === '1';
+      const hasShareParams = captureWebShareTargetFromUrl() || hasPostShareParam;
       const savedView = getSavedView();
 
       try {
@@ -1336,7 +1358,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         const loadedAccounts = await reloadAccounts();
 
         if (loadedAccounts && loadedAccounts.length > 0) {
-          applyWebShareTargetToForm();
+          await applyWebShareTargetToForm();
           if (shortcutAction === 'history') {
             setCurrentViewInternal('history');
           } else if (shortcutAction === 'accounts') {

@@ -1,0 +1,138 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  BLOSSOMS_TOOLS_ORIGIN,
+  TOOLS_MSG_CANCEL,
+  TOOLS_MSG_EDIT_IMAGE,
+  TOOLS_MSG_IMAGE_RESULT,
+  TOOLS_MSG_READY,
+  createToolsEditSession,
+  extractEditedFileFromToolsMessage,
+} from '../src/utils/toolsBridge';
+
+describe('toolsBridge', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('extractEditedFileFromToolsMessage', () => {
+    it('returns File directly when payload contains a matching File', () => {
+      const file = new File(['abc'], 'photo.png', { type: 'image/png' });
+      const result = extractEditedFileFromToolsMessage(
+        { type: TOOLS_MSG_IMAGE_RESULT, file },
+        'fallback.png'
+      );
+      expect(result).toBe(file);
+    });
+
+    it('converts a Blob payload into a File using fallback name and type', () => {
+      const blob = new Blob(['image-data'], { type: 'image/webp' });
+      const result = extractEditedFileFromToolsMessage(
+        { type: TOOLS_MSG_IMAGE_RESULT, file: blob, name: 'edited.webp' },
+        'fallback.png'
+      );
+      expect(result).toBeInstanceOf(File);
+      expect(result?.name).toBe('edited.webp');
+      expect(result?.type).toBe('image/webp');
+      expect(result?.size).toBe(blob.size);
+    });
+
+    it('returns null for empty blob or unrelated message type', () => {
+      expect(
+        extractEditedFileFromToolsMessage(
+          { type: TOOLS_MSG_IMAGE_RESULT, file: new Blob([]) },
+          'fallback.png'
+        )
+      ).toBeNull();
+      expect(
+        extractEditedFileFromToolsMessage(
+          { type: 'other', file: new Blob(['abc'], { type: 'image/png' }) },
+          'fallback.png'
+        )
+      ).toBeNull();
+    });
+  });
+
+  describe('createToolsEditSession', () => {
+    it('sends image on tools-ready and handles image-result and cancel only from trusted origin', () => {
+      const sourceFile = new File(['original'], 'source.png', { type: 'image/png' });
+      const postMessageMock = vi.fn();
+      const targetWindow = { postMessage: postMessageMock } as unknown as Window;
+      const onReady = vi.fn();
+      const onResult = vi.fn();
+      const onCancel = vi.fn();
+
+      const cleanup = createToolsEditSession({
+        file: sourceFile,
+        getTargetWindow: () => targetWindow,
+        onReady,
+        onResult,
+        onCancel,
+      });
+
+      // Untrusted origin should be ignored
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://evil.example',
+          data: { type: TOOLS_MSG_READY },
+        })
+      );
+      expect(postMessageMock).not.toHaveBeenCalled();
+      expect(onReady).not.toHaveBeenCalled();
+
+      // Trusted ready -> sends mizuna:edit-image
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: TOOLS_MSG_READY },
+        })
+      );
+      expect(onReady).toHaveBeenCalledTimes(1);
+      expect(postMessageMock).toHaveBeenCalledWith(
+        {
+          type: TOOLS_MSG_EDIT_IMAGE,
+          file: sourceFile,
+          name: 'source.png',
+          mimeType: 'image/png',
+        },
+        BLOSSOMS_TOOLS_ORIGIN
+      );
+
+      // Trusted result -> invokes onResult with File
+      const editedBlob = new Blob(['edited'], { type: 'image/jpeg' });
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: TOOLS_MSG_IMAGE_RESULT, file: editedBlob, name: 'out.jpg', mimeType: 'image/jpeg' },
+        })
+      );
+      expect(onResult).toHaveBeenCalledTimes(1);
+      const savedFile = onResult.mock.calls[0][0] as File;
+      expect(savedFile).toBeInstanceOf(File);
+      expect(savedFile.name).toBe('out.jpg');
+      expect(savedFile.type).toBe('image/jpeg');
+
+      // Trusted cancel -> invokes onCancel
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: TOOLS_MSG_CANCEL },
+        })
+      );
+      expect(onCancel).toHaveBeenCalledTimes(1);
+
+      // After cleanup, further messages are ignored
+      cleanup();
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: TOOLS_MSG_CANCEL },
+        })
+      );
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+  });
+});

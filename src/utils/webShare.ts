@@ -62,6 +62,61 @@ export function clearWebShareTargetStorage(): void {
   safeLocalStorage.removeItem(WST_URL_KEY);
 }
 
+export const SHARE_TARGET_CACHE_NAME = 'mizuna-share-target-v1';
+
+export interface ConsumedShareTargetPayload {
+  data: WebShareData | null;
+  files: File[];
+}
+
+/**
+ * Service Worker が一時保存した POST Web Share Target データ（画像・テキスト）を取得して削除する
+ */
+export async function consumePostShareTargetPayload(): Promise<ConsumedShareTargetPayload> {
+  if (typeof caches === 'undefined') {
+    return { data: null, files: [] };
+  }
+  try {
+    const cache = await caches.open(SHARE_TARGET_CACHE_NAME);
+    const metaRes = await cache.match('/__share_target__/meta.json');
+    if (!metaRes) {
+      return { data: null, files: [] };
+    }
+    const meta = await metaRes.json();
+    const files: File[] = [];
+    if (Array.isArray(meta?.files)) {
+      for (const entry of meta.files) {
+        if (!entry?.path) continue;
+        const fileRes = await cache.match(String(entry.path));
+        if (!fileRes) continue;
+        const blob = await fileRes.blob();
+        if (blob.size > 0) {
+          files.push(
+            new File([blob], String(entry.name || 'shared.png'), {
+              type: String(entry.type || blob.type || 'image/png'),
+            })
+          );
+        }
+      }
+    }
+    await caches.delete(SHARE_TARGET_CACHE_NAME);
+
+    const hasText = Boolean(meta?.title || meta?.text || meta?.url);
+    return {
+      data: hasText
+        ? {
+            title: meta.title || null,
+            text: meta.text || null,
+            url: meta.url || null,
+          }
+        : null,
+      files,
+    };
+  } catch {
+    return { data: null, files: [] };
+  }
+}
+
 /**
  * 既存のノート本文と Web Share Target の各項目を適切に結合する
  */
