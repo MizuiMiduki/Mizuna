@@ -124,7 +124,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
             src={currentToolsUrl()}
             class="mizuna-tools-iframe"
             title="BlossomsArchive Tools"
-            allow="clipboard-read; clipboard-write"
+            allow="clipboard-read; clipboard-write; camera"
             onLoad={() => {
               if (!toolsReady() && toolsIframeRef?.contentWindow) {
                 setTimeout(() => {
