@@ -80,6 +80,7 @@ export interface ToolsEditorPresets {
 
 export interface ToolsBridgeSessionOptions {
   file: File | (() => File);
+  exifSourceFile?: File;
   presets?: ToolsEditorPresets | (() => ToolsEditorPresets | undefined);
   getTargetWindow: () => Window | null;
   onResult: (editedFile: File) => void;
@@ -138,7 +139,8 @@ export function sendImageToToolsWindow(
   targetWindow: Window | null | undefined,
   file: File,
   targetOrigin: string = BLOSSOMS_TOOLS_ORIGIN,
-  presets?: ToolsEditorPresets
+  presets?: ToolsEditorPresets,
+  exifSourceFile?: File
 ): boolean {
   if (!targetWindow || typeof targetWindow.postMessage !== 'function') {
     return false;
@@ -149,6 +151,7 @@ export function sendImageToToolsWindow(
       file,
       name: file.name,
       mimeType: file.type,
+      ...(exifSourceFile ? { exifSourceFile } : {}),
       ...(presets ? { presets } : {}),
     },
     targetOrigin
@@ -213,7 +216,13 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
           : null;
       const targetWin = sourceWin ?? options.getTargetWindow();
       const dynamicTools = normalizeToolsPresetList((data as { tools?: unknown }).tools);
-      sendImageToToolsWindow(targetWin, currentFile, targetOrigin, resolvePresets());
+      sendImageToToolsWindow(
+        targetWin,
+        currentFile,
+        targetOrigin,
+        resolvePresets(),
+        options.exifSourceFile
+      );
       options.onReady?.(sourceWin, dynamicTools ?? undefined);
       return;
     }

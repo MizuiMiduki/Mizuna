@@ -16,6 +16,7 @@ import { useApp } from '../store/appStore';
 export interface ToolsEditorModalProps {
   file: File;
   unframedFile?: File;
+  exifSourceFile?: File;
   initialPath?: string;
   presets?: ToolsEditorPresets;
   onSave: (editedFile: File, meta?: { appliedExifFrame?: boolean }) => void;
@@ -105,7 +106,8 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         getWindowForPath(nextPath),
         nextFile,
         BLOSSOMS_TOOLS_ORIGIN,
-        resolvedPresets(nextPath)
+        resolvedPresets(nextPath),
+        props.exifSourceFile ?? props.file
       );
     }
 
@@ -113,13 +115,14 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   };
 
   createEffect(
-    () => [props.file, props.unframedFile] as const,
-    ([file]) => {
+    () => [props.file, props.unframedFile, props.exifSourceFile] as const,
+    ([file, _unframed, exifSrc]) => {
       setWorkingFile(file);
       setHasHandedOff(false);
       setReadyPaths({});
       const cleanup = createToolsEditSession({
         file: () => getFileForPath(selectedToolsPath()),
+        exifSourceFile: exifSrc ?? file,
         presets: () => resolvedPresets(selectedToolsPath()),
         getTargetWindow,
         onReady: (sourceWin, dynamicTools) => {
@@ -273,7 +276,8 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
                           iframeRefs[path]?.contentWindow,
                           getFileForPath(path),
                           BLOSSOMS_TOOLS_ORIGIN,
-                          resolvedPresets(path)
+                          resolvedPresets(path),
+                          props.exifSourceFile ?? props.file
                         );
                       }
                     }, 150);

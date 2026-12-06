@@ -3463,10 +3463,12 @@ export function NoteView() {
             sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
           const alreadyEdited = Boolean(item.isToolsEdited);
           const unframedFile = item.hasExifFrame ? (item.rawFile || undefined) : undefined;
+          const exifSourceFile = item.rawFile || item.file;
           return (
             <ToolsEditorModal
               file={alreadyEdited ? item.file : (item.rawFile || item.file)}
               unframedFile={unframedFile}
+              exifSourceFile={exifSourceFile}
               presets={{
                 watermark: {
                   enabled: !alreadyEdited && Boolean(s.watermark_enabled && watermarkText),
