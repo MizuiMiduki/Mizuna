@@ -613,15 +613,49 @@ export function HistoryView() {
     startReply(note);
   };
 
-  const openNoteInBrowser = (noteId: string) => {
+  const getNoteWebUrl = (noteId: string): string | null => {
     const user = currentUser();
-    if (!user) return;
-    const url = isBlueskyAccount(user)
+    if (!user) return null;
+    return isBlueskyAccount(user)
       ? buildBlueskyWebUrl(user.username, noteId)
       : isMastodonAccount(user)
       ? `https://${user.address}/@${user.username}/${noteId}`
       : `https://${user.address}/notes/${noteId}`;
+  };
+
+  const openNoteInBrowser = (noteId: string) => {
+    const url = getNoteWebUrl(noteId);
+    if (!url) return;
     window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShareNote = async (note: MisskeyNote) => {
+    const url = getNoteWebUrl(note.id);
+    if (!url) return;
+
+    const text = (note.text ?? '').trim();
+    const shareData: ShareData = text ? { url, text } : { url };
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('投稿リンクをコピーしました', 'info');
+        return;
+      } catch {
+        // fallback below
+      }
+    }
+
+    showToast('この環境では共有機能を利用できません', 'warning');
   };
 
   const handleVotePoll = async (targetNote: MisskeyNote, choiceIndex: number) => {
@@ -1122,6 +1156,15 @@ export function HistoryView() {
                           <button
                             type="button"
                             class="mizuna-note-action-icon-btn"
+                            onClick={() => void handleShareNote(note)}
+                            title="共有"
+                            aria-label="共有"
+                          >
+                            <i>share</i>
+                          </button>
+                          <button
+                            type="button"
+                            class="mizuna-note-action-icon-btn"
                             onClick={() => openNoteInBrowser(note.id)}
                             title={t('history.open_in_browser')}
                           >
@@ -1222,6 +1265,15 @@ export function HistoryView() {
                                             <i>delete_outline</i>
                                           </button>
                                         </Show>
+                                        <button
+                                          type="button"
+                                          class="mizuna-reply-action-icon-btn"
+                                          onClick={() => void handleShareNote(childNote)}
+                                          title="共有"
+                                          aria-label="共有"
+                                        >
+                                          <i>share</i>
+                                        </button>
                                         <button
                                           type="button"
                                           class="mizuna-reply-action-icon-btn"

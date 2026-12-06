@@ -951,12 +951,12 @@ describe('UI Components', () => {
       expect(editBtn).toBeInTheDocument();
       fireEvent.click(editBtn);
 
-      // 画像加工モーダルが開き、キャンセルボタンと下部タブバーが表示されること
-      const cancelBtn = await screen.findByRole('button', { name: /(キャンセル|Cancel)/i });
-      expect(cancelBtn).toBeInTheDocument();
-      expect(document.querySelector('.mizuna-image-editor-portal')).toBeInTheDocument();
-      expect(document.querySelector('.mizuna-editor-tabs-wrap')).toBeInTheDocument();
-      expect(document.querySelector('.mizuna-editor-tabs')).toBeInTheDocument();
+      // BlossomsArchive Tools 連携モーダルが開き、戻るボタンとツール切り替えバーが表示されること
+      const backBtn = await screen.findByRole('button', { name: /(戻る|Back)/i });
+      expect(backBtn).toBeInTheDocument();
+      expect(document.querySelector('.mizuna-tools-overlay')).toBeInTheDocument();
+      expect(document.querySelector('.mizuna-tools-preset-bar')).toBeInTheDocument();
+      expect(document.querySelector('.mizuna-tools-iframe')).toBeInTheDocument();
     });
 
     it('サムネイルのドラッグ＆ドロップで画像の並べ替えができ、プレビューモーダルで左右ナビゲーションボタンで別画像を閲覧できること', async () => {

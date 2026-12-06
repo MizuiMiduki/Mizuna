@@ -1,6 +1,6 @@
 // Mizuna Service Worker - App Cache & Controlled Update
-const SW_VERSION = '6.0.0';
-const CACHE_NAME = 'mizuna-cache-v6.0.0';
+const SW_VERSION = '6.1.0';
+const CACHE_NAME = 'mizuna-cache-v6.1.0';
 const OFFLINE_URL = '/offline.html';
 
 // 事前キャッシュするコアアセット
@@ -72,10 +72,62 @@ self.addEventListener('fetch', (event) => {
   // HTTP/HTTPS 以外のスキーム（chrome-extension等）は無視
   if (!request.url.startsWith('http')) return;
 
+  const url = new URL(request.url);
+
+  // Web Share Target (POST /share-target): 画像・テキストをキャッシュへ一時保存してリダイレクト
+  if (request.method === 'POST' && url.origin === self.location.origin && url.pathname === '/share-target') {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await request.formData();
+          const title = formData.get('title');
+          const text = formData.get('text');
+          const sharedUrl = formData.get('url');
+          const files = formData
+            .getAll('media')
+            .filter((entry) => entry && typeof entry === 'object' && typeof entry.arrayBuffer === 'function');
+
+          const shareCache = await caches.open('mizuna-share-target-v1');
+          const fileMeta = [];
+          for (let i = 0; i < files.length; i++) {
+            const f = files[i];
+            const path = `/__share_target__/file_${i}`;
+            await shareCache.put(
+              path,
+              new Response(f, {
+                headers: { 'Content-Type': f.type || 'application/octet-stream' },
+              })
+            );
+            fileMeta.push({
+              path,
+              name: f.name || `shared_${i + 1}.png`,
+              type: f.type || 'image/png',
+            });
+          }
+
+          await shareCache.put(
+            '/__share_target__/meta.json',
+            new Response(
+              JSON.stringify({
+                title: typeof title === 'string' ? title : '',
+                text: typeof text === 'string' ? text : '',
+                url: typeof sharedUrl === 'string' ? sharedUrl : '',
+                files: fileMeta,
+              }),
+              { headers: { 'Content-Type': 'application/json' } }
+            )
+          );
+        } catch (err) {
+          console.warn('Share target handling failed:', err);
+        }
+        return Response.redirect('/?share_target=1', 303);
+      })()
+    );
+    return;
+  }
+
   // GET メソッド以外（POST/PUT/DELETE等）はネットワーク直通
   if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
 
   // 外部オリジン（Misskey APIサーバーや外部画像など）はキャッシュせずネットワーク直通
   if (url.origin !== self.location.origin) {

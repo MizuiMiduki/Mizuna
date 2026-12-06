@@ -66,7 +66,7 @@ import { getRecentHashtags, addRecentHashtag } from '../utils/hashtagStorage';
 import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmojiStorage';
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
-import { ImageEditorModal } from './ImageEditorModal';
+import { ToolsEditorModal } from './ToolsEditorModal';
 import { DraftsModal } from './DraftsModal';
 import { DriveImagePickerModal } from './DriveImagePickerModal';
 import { CustomEmojiPickerModal } from './CustomEmojiPickerModal';
@@ -1706,8 +1706,13 @@ export function NoteView() {
     }
   };
 
-  const handleSaveEditedImage = (id: string, editedFile: File, editState: ImageEditState) => {
-    updateAttachedImage(id, editedFile, editState);
+  const handleSaveEditedImage = (
+    id: string,
+    editedFile: File,
+    editState?: ImageEditState,
+    toolsMeta?: { appliedExifFrame?: boolean }
+  ) => {
+    updateAttachedImage(id, editedFile, editState, toolsMeta);
     setEditingImageItem(null);
     if (previewModalImageId() === id) {
       setPreviewModalImageId(null);
@@ -3444,16 +3449,48 @@ export function NoteView() {
 
       {/* 画像加工モーダル */}
       <Show when={editingImageItem()} keyed>
-        {(item) => (
-          <ImageEditorModal
-            file={item.rawFile || item.file}
-            initialState={item.editState}
-            onClose={() => setEditingImageItem(null)}
-            onSave={(updatedFile, editState) =>
-              handleSaveEditedImage(item.id, updatedFile, editState)
-            }
-          />
-        )}
+        {(item) => {
+          const s = settings();
+          const u = currentUser();
+          const defaultUserText = u ? `@${u.username}@${u.address}` : '';
+          const signatureText =
+            s.signature_text?.trim() || s.watermark_text?.trim() || defaultUserText;
+          const watermarkText =
+            s.watermark_text?.trim() || defaultUserText || '@username@instance';
+          const sigPos = s.signature_position ?? s.watermark_position;
+          const hasSigPos = Boolean(sigPos && sigPos !== 'none');
+          const resolvedSigPos =
+            sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
+          const alreadyEdited = Boolean(item.isToolsEdited);
+          const unframedFile = item.hasExifFrame ? (item.rawFile || undefined) : undefined;
+          const exifSourceFile = item.rawFile || item.file;
+          return (
+            <ToolsEditorModal
+              file={alreadyEdited ? item.file : (item.rawFile || item.file)}
+              unframedFile={unframedFile}
+              exifSourceFile={exifSourceFile}
+              presets={{
+                watermark: {
+                  enabled: !alreadyEdited && Boolean(s.watermark_enabled && watermarkText),
+                  text: watermarkText,
+                  pattern: s.watermark_pattern || 'diagonal',
+                  opacity: (s.watermark_opacity ?? 22) / 100,
+                },
+                signature: {
+                  enabled: !alreadyEdited && Boolean(hasSigPos && signatureText),
+                  text: signatureText,
+                  position: resolvedSigPos,
+                  opacity: 0.85,
+                },
+              }}
+              onClose={() => setEditingImageItem(null)}
+              onSave={(updatedFile, meta) => {
+                showToast('画像を編集しました', 'success');
+                handleSaveEditedImage(item.id, updatedFile, undefined, meta);
+              }}
+            />
+          );
+        }}
       </Show>
 
       {/* 下書き一覧モーダル */}

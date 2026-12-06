@@ -21,6 +21,7 @@ import {
   deleteDraftDb,
   clearAllDraftsDb,
   countDraftsDb,
+  getAccountPlatform,
   isBlueskyAccount,
   isMastodonAccount,
   type AccountRecord,
@@ -61,6 +62,7 @@ import {
   captureWebShareTargetFromUrl,
   getWebShareTargetStorage,
   clearWebShareTargetStorage,
+  consumePostShareTargetPayload,
   combineNoteWithShareData,
 } from '../utils/webShare';
 
@@ -121,6 +123,10 @@ export interface AttachedImageItem {
   compressedSize?: number;
   /** 編集モーダルで適用された加工ステート（再編集時に復元して継続編集が可能） */
   editState?: ImageEditState;
+  /** BlossomsArchive Tools で編集・保存済みかどうか */
+  isToolsEdited?: boolean;
+  /** EXIF フレームが既に適用されているかどうか */
+  hasExifFrame?: boolean;
   /** Misskeyドライブに既にアップロード済みのファイルID（設定時は再圧縮・再アップロード不要） */
   driveFileId?: string;
   /** Misskey向けの画像単位センシティブフラグ */
@@ -210,7 +216,12 @@ interface AppContextValue {
   setAttachedImageRawFile: (id: string, rawFile: File) => void;
   toggleAttachedImageSensitive: (id: string) => void;
   updateAttachedImageAlt: (id: string, alt: string) => void;
-  updateAttachedImage: (id: string, file: File, editState?: ImageEditState) => void;
+  updateAttachedImage: (
+    id: string,
+    file: File,
+    editState?: ImageEditState,
+    toolsMeta?: { appliedExifFrame?: boolean }
+  ) => void;
   revertAttachedImage: (id: string) => void;
   reorderAttachedImages: (newOrderedIds: string[]) => void;
   moveAttachedImage: (id: string, direction: -1 | 1) => void;
@@ -812,10 +823,28 @@ export function AppProvider(props: { children: JSX.Element }) {
   /**
    * Web Share Target から渡された共有データをフォームに反映する
    */
-  const applyWebShareTargetToForm = () => {
+  const applyWebShareTargetToForm = async () => {
     const data = getWebShareTargetStorage();
     if (data) {
       setNoteText(combineNoteWithShareData(noteText(), data));
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('share_target') === '1') {
+          url.searchParams.delete('share_target');
+          window.history.replaceState({}, '', url.toString());
+          const payload = await consumePostShareTargetPayload();
+          if (payload.data) {
+            setNoteText(combineNoteWithShareData(noteText(), payload.data));
+          }
+          if (payload.files.length > 0) {
+            addAttachedFiles(payload.files);
+          }
+        }
+      } catch {
+        // ignore
+      }
     }
   };
 
@@ -1294,7 +1323,10 @@ export function AppProvider(props: { children: JSX.Element }) {
         );
       }
 
-      const hasShareParams = captureWebShareTargetFromUrl();
+      const hasPostShareParam =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('share_target') === '1';
+      const hasShareParams = captureWebShareTargetFromUrl() || hasPostShareParam;
       const savedView = getSavedView();
 
       try {
@@ -1335,7 +1367,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         const loadedAccounts = await reloadAccounts();
 
         if (loadedAccounts && loadedAccounts.length > 0) {
-          applyWebShareTargetToForm();
+          await applyWebShareTargetToForm();
           if (shortcutAction === 'history') {
             setCurrentViewInternal('history');
           } else if (shortcutAction === 'accounts') {
@@ -1621,7 +1653,12 @@ export function AppProvider(props: { children: JSX.Element }) {
     );
   };
 
-  const updateAttachedImage = (id: string, updatedFile: File, editState?: ImageEditState) => {
+  const updateAttachedImage = (
+    id: string,
+    updatedFile: File,
+    editState?: ImageEditState,
+    toolsMeta?: { appliedExifFrame?: boolean }
+  ) => {
     const current = attachedImages();
     const target = current.find((item) => item.id === id);
     if (!target) return;
@@ -1651,6 +1688,8 @@ export function AppProvider(props: { children: JSX.Element }) {
       compressedFile: undefined,
       compressedSize: undefined,
       editState: editState ?? target.editState,
+      isToolsEdited: editState === undefined ? true : target.isToolsEdited,
+      hasExifFrame: toolsMeta?.appliedExifFrame ? true : target.hasExifFrame,
       // 編集した場合は既存ドライブIDを解除し、新規画像としてアップロードする
       driveFileId: undefined,
       originalDriveFile,
@@ -1687,6 +1726,8 @@ export function AppProvider(props: { children: JSX.Element }) {
         compressedFile: undefined,
         compressedSize: orig.size,
         editState: undefined,
+        isToolsEdited: false,
+        hasExifFrame: false,
         driveFileId: orig.id,
         originalDriveFile: undefined,
       };
@@ -1707,6 +1748,8 @@ export function AppProvider(props: { children: JSX.Element }) {
       compressedFile: undefined,
       compressedSize: undefined,
       editState: undefined,
+      isToolsEdited: false,
+      hasExifFrame: false,
     };
 
     setAttachedImages((prev) =>
@@ -2522,8 +2565,14 @@ export function AppProvider(props: { children: JSX.Element }) {
                     /^https?:\/\//i.test(rawAvatar) || (rawAvatar.startsWith('/') && !rawAvatar.startsWith('//'))
                       ? rawAvatar
                       : '/icon.png';
+                  const normalizedPlatform =
+                    item.platform === 'bluesky'
+                      ? 'bluesky'
+                      : item.platform === 'mastodon'
+                      ? 'mastodon'
+                      : 'misskey';
                   return {
-                    platform: item.platform === 'bluesky' ? 'bluesky' : 'misskey',
+                    platform: normalizedPlatform,
                     token: String(item.token ?? '').trim(),
                     refreshToken:
                       typeof item.refreshToken === 'string' && item.refreshToken.trim()
@@ -2532,6 +2581,18 @@ export function AppProvider(props: { children: JSX.Element }) {
                     did:
                       typeof item.did === 'string' && item.did.trim()
                         ? item.did.trim()
+                        : undefined,
+                    mastodonAccountId:
+                      typeof item.mastodonAccountId === 'string' && item.mastodonAccountId.trim()
+                        ? item.mastodonAccountId.trim()
+                        : undefined,
+                    mastodonMaxChars:
+                      typeof item.mastodonMaxChars === 'number' && Number.isFinite(item.mastodonMaxChars)
+                        ? item.mastodonMaxChars
+                        : undefined,
+                    mastodonMaxMedia:
+                      typeof item.mastodonMaxMedia === 'number' && Number.isFinite(item.mastodonMaxMedia)
+                        ? item.mastodonMaxMedia
                         : undefined,
                     name: String(item.name ?? item.username ?? ''),
                     username: String(item.username ?? '').trim(),
@@ -2545,10 +2606,10 @@ export function AppProvider(props: { children: JSX.Element }) {
               const recordsToInsert: AccountRecord[] = [];
               for (const record of sanitized) {
                 if (!record.token || !record.username || !record.address) continue;
-                const recordPlatform = record.platform === 'bluesky' ? 'bluesky' : 'misskey';
+                const recordPlatform = getAccountPlatform(record);
                 const existing = allExistingAccounts.find(
                   (acc) =>
-                    (acc.platform === 'bluesky' ? 'bluesky' : 'misskey') === recordPlatform &&
+                    getAccountPlatform(acc) === recordPlatform &&
                     acc.username.toLowerCase() === record.username.toLowerCase() &&
                     acc.address.toLowerCase() === record.address.toLowerCase()
                 );
@@ -2559,6 +2620,9 @@ export function AppProvider(props: { children: JSX.Element }) {
                     token: record.token,
                     refreshToken: record.refreshToken,
                     did: record.did,
+                    mastodonAccountId: record.mastodonAccountId,
+                    mastodonMaxChars: record.mastodonMaxChars,
+                    mastodonMaxMedia: record.mastodonMaxMedia,
                     name: record.name,
                     avatarurl: record.avatarurl,
                     add_mizuna_versinon: record.add_mizuna_versinon,

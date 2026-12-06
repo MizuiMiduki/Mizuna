@@ -1,12 +1,31 @@
-import { createSignal, For, onSettled, Show } from 'solid-js';
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { getAccountPlatform } from '../db/database';
 import { buildMiAuthUrl, checkServerExists } from '../services/misskeyApi';
+import {
+  fetchMastodonServerDirectory,
+  fetchMisskeyServerDirectory,
+  type DirectoryServerItem,
+} from '../services/serverDirectory';
 import { useApp } from '../store/appStore';
 import { safeLocalStorage } from '../utils/storage';
 import { FloatingBackButton } from './FloatingBackButton';
 import { PlatformIcon } from './PlatformIcon';
 import { animateViewEnter } from '../utils/animation';
 
-const SUGGESTED_SERVERS = ['misskey.io', 'misskey.systems'];
+const SUGGESTED_MISSKEY_SERVERS = [
+  'misskey.io',
+  'misskey.systems',
+  'misskey.design',
+  'nijimiss.moe',
+  'sushi.ski',
+];
+
+const SUGGESTED_MASTODON_SERVERS = [
+  'mastodon.social',
+  'mstdn.jp',
+  'pawoo.net',
+  'fedibird.com',
+];
 
 export function AddAccountView() {
   const {
@@ -25,9 +44,92 @@ export function AddAccountView() {
   const [mastoHost, setMastoHost] = createSignal('');
   const [isStartingMastoOAuth, setIsStartingMastoOAuth] = createSignal(false);
   const [selectedJsonFile, setSelectedJsonFile] = createSignal<File | null>(null);
+  const [isMisskeyDropdownOpen, setIsMisskeyDropdownOpen] = createSignal(false);
+  const [isMastodonDropdownOpen, setIsMastodonDropdownOpen] = createSignal(false);
+  const [misskeyDirItems, setMisskeyDirItems] = createSignal<DirectoryServerItem[]>([]);
+  const [mastodonDirItems, setMastodonDirItems] = createSignal<DirectoryServerItem[]>([]);
+  const [isLoadingMisskeyDir, setIsLoadingMisskeyDir] = createSignal(false);
+  const [isLoadingMastodonDir, setIsLoadingMastodonDir] = createSignal(false);
+  let hasFetchedMisskeyDir = false;
+  let hasFetchedMastodonDir = false;
 
   let containerRef: HTMLDivElement | undefined;
   let jsonInputRef: HTMLInputElement | undefined;
+
+  const ensureMisskeyDirectory = () => {
+    if (hasFetchedMisskeyDir) return;
+    hasFetchedMisskeyDir = true;
+    setIsLoadingMisskeyDir(true);
+    fetchMisskeyServerDirectory()
+      .then((items) => setMisskeyDirItems(items))
+      .catch(() => {
+        // オフライン等の場合は組み込みプリセットのみ表示
+      })
+      .finally(() => setIsLoadingMisskeyDir(false));
+  };
+
+  const ensureMastodonDirectory = () => {
+    if (hasFetchedMastodonDir) return;
+    hasFetchedMastodonDir = true;
+    setIsLoadingMastodonDir(true);
+    fetchMastodonServerDirectory()
+      .then((items) => setMastodonDirItems(items))
+      .catch(() => {
+        // オフライン等の場合は組み込みプリセットのみ表示
+      })
+      .finally(() => setIsLoadingMastodonDir(false));
+  };
+
+  const mergeServerOptions = (
+    existingHosts: string[],
+    presets: string[],
+    directory: DirectoryServerItem[],
+    query: string
+  ): DirectoryServerItem[] => {
+    const map = new Map<string, DirectoryServerItem>();
+    for (const host of [...existingHosts, ...presets]) {
+      const clean = host.trim().toLowerCase();
+      if (clean && !map.has(clean)) map.set(clean, { host: clean });
+    }
+    for (const item of directory) {
+      if (item.host && !map.has(item.host)) {
+        map.set(item.host, item);
+      } else if (item.host && item.name && map.has(item.host) && !map.get(item.host)?.name) {
+        map.set(item.host, { ...map.get(item.host)!, name: item.name });
+      }
+    }
+    const q = query.trim().toLowerCase();
+    const all = Array.from(map.values());
+    if (!q) return all;
+    return all.filter(
+      (item) =>
+        item.host.includes(q) || (item.name && item.name.toLowerCase().includes(q))
+    );
+  };
+
+  const misskeyServerOptions = createMemo(() => {
+    const existing = accounts()
+      .filter((acc) => getAccountPlatform(acc) === 'misskey' && acc.address)
+      .map((acc) => acc.address);
+    return mergeServerOptions(
+      existing,
+      SUGGESTED_MISSKEY_SERVERS,
+      misskeyDirItems(),
+      serverAddress()
+    );
+  });
+
+  const mastodonServerOptions = createMemo(() => {
+    const existing = accounts()
+      .filter((acc) => getAccountPlatform(acc) === 'mastodon' && acc.address)
+      .map((acc) => acc.address);
+    return mergeServerOptions(
+      existing,
+      SUGGESTED_MASTODON_SERVERS,
+      mastodonDirItems(),
+      mastoHost()
+    );
+  });
 
   onSettled(() => {
     animateViewEnter(containerRef, 14);
@@ -184,56 +286,89 @@ export function AddAccountView() {
 
         <Show when={selectedPlatform() === 'misskey'}>
           <form onSubmit={handleAddServerSubmit} class="mizuna-add-form">
-          <div class="mizuna-input-group">
-            <span class="mizuna-input-prefix">https://</span>
-            <input
-              autocomplete="off"
-              class="server_address mizuna-modern-input"
-              list="server_address_list"
-              placeholder="misskey.io"
-              type="text"
-              value={serverAddress()}
-              onInput={(e) => setServerAddress(e.currentTarget.value)}
-            />
-            <button
-              id="add_account_server_button"
-              type="submit"
-              class="mizuna-btn mizuna-btn-primary mizuna-input-submit"
-              disabled={isCheckingServer()}
-            >
-              <Show
-                when={!isCheckingServer()}
-                fallback={
-                  <>
-                    <div class="mizuna-spinner small" />
-                    <span>接続確認中...</span>
-                  </>
-                }
+          <div class="mizuna-server-combobox">
+            <div class="mizuna-input-group">
+              <span class="mizuna-input-prefix">https://</span>
+              <input
+                autocomplete="off"
+                class="server_address mizuna-modern-input"
+                placeholder="misskey.io"
+                type="text"
+                value={serverAddress()}
+                onFocus={() => {
+                  setIsMisskeyDropdownOpen(true);
+                  ensureMisskeyDirectory();
+                }}
+                onBlur={() => {
+                  setTimeout(() => setIsMisskeyDropdownOpen(false), 120);
+                }}
+                onInput={(e) => {
+                  setServerAddress(e.currentTarget.value);
+                  setIsMisskeyDropdownOpen(true);
+                }}
+              />
+              <button
+                type="button"
+                class="mizuna-server-dropdown-btn"
+                aria-label="Misskeyサーバー候補を表示"
+                aria-expanded={isMisskeyDropdownOpen() ? 'true' : 'false'}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const next = !isMisskeyDropdownOpen();
+                  setIsMisskeyDropdownOpen(next);
+                  if (next) ensureMisskeyDirectory();
+                }}
               >
-                <span>認証へ進む</span>
-                <i>arrow_forward</i>
-              </Show>
-            </button>
-          </div>
-
-          <datalist id="server_address_list">
-            <For each={SUGGESTED_SERVERS}>{(srv) => <option value={srv} />}</For>
-          </datalist>
-
-          <div class="mizuna-quick-servers">
-            <span class="mizuna-quick-label">クイック選択:</span>
-            <For each={SUGGESTED_SERVERS}>
-              {(srv) => (
-                <button
-                  type="button"
-                  class={`mizuna-server-pill ${serverAddress() === srv ? 'is-active' : ''}`}
-                  onClick={() => setServerAddress(srv)}
+                <i>{isMisskeyDropdownOpen() ? 'expand_less' : 'expand_more'}</i>
+              </button>
+              <button
+                id="add_account_server_button"
+                type="submit"
+                class="mizuna-btn mizuna-btn-primary mizuna-input-submit"
+                disabled={isCheckingServer()}
+              >
+                <Show
+                  when={!isCheckingServer()}
+                  fallback={
+                    <>
+                      <div class="mizuna-spinner small" />
+                      <span>接続確認中...</span>
+                    </>
+                  }
                 >
-                  <i>public</i>
-                  <span>{srv}</span>
-                </button>
-              )}
-            </For>
+                  <span>認証へ進む</span>
+                  <i>arrow_forward</i>
+                </Show>
+              </button>
+            </div>
+
+            <Show when={isMisskeyDropdownOpen()}>
+              <ul class="mizuna-server-dropdown" role="listbox" aria-label="Misskeyサーバー候補">
+                <Show when={isLoadingMisskeyDir()}>
+                  <li class="mizuna-server-dropdown-status">公式サーバー一覧を取得中...</li>
+                </Show>
+                <For each={misskeyServerOptions()}>
+                  {(item) => (
+                    <li role="option" aria-selected={serverAddress() === item.host ? 'true' : 'false'}>
+                      <button
+                        type="button"
+                        class={`mizuna-server-dropdown-item ${serverAddress() === item.host ? 'is-active' : ''}`}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setServerAddress(item.host);
+                          setIsMisskeyDropdownOpen(false);
+                        }}
+                      >
+                        <span class="mizuna-server-dropdown-host">{item.host}</span>
+                        <Show when={item.name}>
+                          <span class="mizuna-server-dropdown-name">{item.name}</span>
+                        </Show>
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
           </div>
         </form>
         </Show>
@@ -287,17 +422,68 @@ export function AddAccountView() {
               <label for="mastodon_instance_input" class="mizuna-bsky-label">
                 サーバーアドレス
               </label>
-              <div class="mizuna-input-group">
-                <span class="mizuna-input-prefix">https://</span>
-                <input
-                  id="mastodon_instance_input"
-                  type="text"
-                  autocomplete="off"
-                  class="mizuna-modern-input"
-                  placeholder="mastodon.social"
-                  value={mastoHost()}
-                  onInput={(e) => setMastoHost(e.currentTarget.value)}
-                />
+              <div class="mizuna-server-combobox">
+                <div class="mizuna-input-group">
+                  <span class="mizuna-input-prefix">https://</span>
+                  <input
+                    id="mastodon_instance_input"
+                    type="text"
+                    autocomplete="off"
+                    class="mizuna-modern-input"
+                    placeholder="mastodon.social"
+                    value={mastoHost()}
+                    onFocus={() => {
+                      setIsMastodonDropdownOpen(true);
+                      ensureMastodonDirectory();
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => setIsMastodonDropdownOpen(false), 120);
+                    }}
+                    onInput={(e) => {
+                      setMastoHost(e.currentTarget.value);
+                      setIsMastodonDropdownOpen(true);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    class="mizuna-server-dropdown-btn"
+                    aria-label="Mastodonサーバー候補を表示"
+                    aria-expanded={isMastodonDropdownOpen() ? 'true' : 'false'}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      const next = !isMastodonDropdownOpen();
+                      setIsMastodonDropdownOpen(next);
+                      if (next) ensureMastodonDirectory();
+                    }}
+                  >
+                    <i>{isMastodonDropdownOpen() ? 'expand_less' : 'expand_more'}</i>
+                  </button>
+                </div>
+
+                <Show when={isMastodonDropdownOpen()}>
+                  <ul class="mizuna-server-dropdown" role="listbox" aria-label="Mastodonサーバー候補">
+                    <Show when={isLoadingMastodonDir()}>
+                      <li class="mizuna-server-dropdown-status">公式サーバー一覧を取得中...</li>
+                    </Show>
+                    <For each={mastodonServerOptions()}>
+                      {(item) => (
+                        <li role="option" aria-selected={mastoHost() === item.host ? 'true' : 'false'}>
+                          <button
+                            type="button"
+                            class={`mizuna-server-dropdown-item ${mastoHost() === item.host ? 'is-active' : ''}`}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setMastoHost(item.host);
+                              setIsMastodonDropdownOpen(false);
+                            }}
+                          >
+                            <span class="mizuna-server-dropdown-host">{item.host}</span>
+                          </button>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
               </div>
             </div>
 
