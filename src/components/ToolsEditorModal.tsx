@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createEffect, createSignal, For, Show } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import {
   BLOSSOMS_TOOLS_ORIGIN,
@@ -165,11 +165,11 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         },
       });
 
-      onCleanup(() => {
+      return () => {
         clearApplyTimeout();
         clearHandoffTimeout();
         cleanup();
-      });
+      };
     }
   );
 
