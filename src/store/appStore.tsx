@@ -21,6 +21,7 @@ import {
   deleteDraftDb,
   clearAllDraftsDb,
   countDraftsDb,
+  getAccountPlatform,
   isBlueskyAccount,
   isMastodonAccount,
   type AccountRecord,
@@ -2522,8 +2523,14 @@ export function AppProvider(props: { children: JSX.Element }) {
                     /^https?:\/\//i.test(rawAvatar) || (rawAvatar.startsWith('/') && !rawAvatar.startsWith('//'))
                       ? rawAvatar
                       : '/icon.png';
+                  const normalizedPlatform =
+                    item.platform === 'bluesky'
+                      ? 'bluesky'
+                      : item.platform === 'mastodon'
+                      ? 'mastodon'
+                      : 'misskey';
                   return {
-                    platform: item.platform === 'bluesky' ? 'bluesky' : 'misskey',
+                    platform: normalizedPlatform,
                     token: String(item.token ?? '').trim(),
                     refreshToken:
                       typeof item.refreshToken === 'string' && item.refreshToken.trim()
@@ -2532,6 +2539,18 @@ export function AppProvider(props: { children: JSX.Element }) {
                     did:
                       typeof item.did === 'string' && item.did.trim()
                         ? item.did.trim()
+                        : undefined,
+                    mastodonAccountId:
+                      typeof item.mastodonAccountId === 'string' && item.mastodonAccountId.trim()
+                        ? item.mastodonAccountId.trim()
+                        : undefined,
+                    mastodonMaxChars:
+                      typeof item.mastodonMaxChars === 'number' && Number.isFinite(item.mastodonMaxChars)
+                        ? item.mastodonMaxChars
+                        : undefined,
+                    mastodonMaxMedia:
+                      typeof item.mastodonMaxMedia === 'number' && Number.isFinite(item.mastodonMaxMedia)
+                        ? item.mastodonMaxMedia
                         : undefined,
                     name: String(item.name ?? item.username ?? ''),
                     username: String(item.username ?? '').trim(),
@@ -2545,10 +2564,10 @@ export function AppProvider(props: { children: JSX.Element }) {
               const recordsToInsert: AccountRecord[] = [];
               for (const record of sanitized) {
                 if (!record.token || !record.username || !record.address) continue;
-                const recordPlatform = record.platform === 'bluesky' ? 'bluesky' : 'misskey';
+                const recordPlatform = getAccountPlatform(record);
                 const existing = allExistingAccounts.find(
                   (acc) =>
-                    (acc.platform === 'bluesky' ? 'bluesky' : 'misskey') === recordPlatform &&
+                    getAccountPlatform(acc) === recordPlatform &&
                     acc.username.toLowerCase() === record.username.toLowerCase() &&
                     acc.address.toLowerCase() === record.address.toLowerCase()
                 );
@@ -2559,6 +2578,9 @@ export function AppProvider(props: { children: JSX.Element }) {
                     token: record.token,
                     refreshToken: record.refreshToken,
                     did: record.did,
+                    mastodonAccountId: record.mastodonAccountId,
+                    mastodonMaxChars: record.mastodonMaxChars,
+                    mastodonMaxMedia: record.mastodonMaxMedia,
                     name: record.name,
                     avatarurl: record.avatarurl,
                     add_mizuna_versinon: record.add_mizuna_versinon,

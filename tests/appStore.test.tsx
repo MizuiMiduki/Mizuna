@@ -688,5 +688,74 @@ describe('appStore', () => {
         configurable: true,
       });
     });
+
+    it('importAccountsFromFile で Mastodon / Bluesky / Misskey の platform と固有情報が保持されること', async () => {
+      await db.account.clear();
+      const { result } = renderHook(() => useApp(), {
+        wrapper: (props) => <AppProvider>{props.children}</AppProvider>,
+      });
+
+      const backupPayload = [
+        {
+          platform: 'mastodon',
+          token: 'masto_tok',
+          name: 'Mastodon User',
+          username: 'masto',
+          address: 'mstdn.jp',
+          avatarurl: 'https://mstdn.jp/avatar.png',
+          mastodonAccountId: '42',
+          mastodonMaxChars: 500,
+          mastodonMaxMedia: 4,
+          add_mizuna_versinon: '6.0.0',
+        },
+        {
+          platform: 'bluesky',
+          token: 'bsky_tok',
+          refreshToken: 'bsky_ref',
+          did: 'did:plc:xyz',
+          name: 'Bluesky User',
+          username: 'bsky.bsky.social',
+          address: 'bsky.social',
+          avatarurl: 'https://bsky.social/avatar.png',
+          add_mizuna_versinon: '6.0.0',
+        },
+        {
+          platform: 'misskey',
+          token: 'mk_tok',
+          name: 'Misskey User',
+          username: 'mk',
+          address: 'misskey.io',
+          avatarurl: 'https://misskey.io/avatar.png',
+          add_mizuna_versinon: '6.0.0',
+        },
+      ];
+
+      const file = new File([JSON.stringify(backupPayload)], 'accounts.json', {
+        type: 'application/json',
+      });
+
+      await result.importAccountsFromFile(file);
+      flush();
+
+      const confirmBtn = result.dialogConfig()?.buttons.find((b) => b.variant === 'fill');
+      expect(confirmBtn).toBeDefined();
+      await confirmBtn!.onClick!();
+
+      const accountsInDb = await db.account.toArray();
+      expect(accountsInDb).toHaveLength(3);
+
+      const masto = accountsInDb.find((a) => a.address === 'mstdn.jp');
+      expect(masto?.platform).toBe('mastodon');
+      expect(masto?.mastodonAccountId).toBe('42');
+      expect(masto?.mastodonMaxChars).toBe(500);
+      expect(masto?.mastodonMaxMedia).toBe(4);
+
+      const bsky = accountsInDb.find((a) => a.address === 'bsky.social');
+      expect(bsky?.platform).toBe('bluesky');
+      expect(bsky?.did).toBe('did:plc:xyz');
+
+      const mk = accountsInDb.find((a) => a.address === 'misskey.io');
+      expect(mk?.platform).toBe('misskey');
+    });
   });
 });
