@@ -3704,9 +3704,18 @@ body.dark .mizuna-custom-css-warnings {
 }
 
 .mizuna-setting-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 0.93rem;
   font-weight: 700;
   margin: 0;
+}
+
+.mizuna-setting-title > i {
+  font-size: 18px !important;
+  color: var(--primary);
+  flex-shrink: 0;
 }
 
 .mizuna-setting-desc {

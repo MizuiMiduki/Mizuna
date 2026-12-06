@@ -351,7 +351,7 @@ export function SettingsView() {
                 <Show when={showAppendMizuna()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.append_mizuna')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">auto_awesome</i><span>{t('settings.append_mizuna')}</span></div>
                     </div>
                     <div class="mizuna-seg-pills">
                       <button
@@ -382,7 +382,7 @@ export function SettingsView() {
                 <Show when={showEnableHashtag()}>
                   <div class="mizuna-setting-row" id="setting_enable_hashtag">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.enable_hashtag')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">tag</i><span>{t('settings.enable_hashtag')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.enable_hashtag_desc')}</div>
                     </div>
                     <div class="mizuna-seg-pills">
@@ -425,7 +425,7 @@ export function SettingsView() {
                 <Show when={showPostVisibility()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.default_visibility')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">public</i><span>{t('settings.default_visibility')}</span></div>
                     </div>
                     <div class="mizuna-seg-pills">
                       <button
@@ -469,7 +469,7 @@ export function SettingsView() {
                 <Show when={showDefaultFederation()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.default_federation')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">hub</i><span>{t('settings.default_federation')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.default_federation_desc')}</div>
                     </div>
                     <div class="mizuna-seg-pills">
@@ -501,7 +501,7 @@ export function SettingsView() {
                 <Show when={showEnableCustomEmoji()}>
                   <div class="mizuna-setting-row" id="setting_enable_custom_emoji">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.enable_custom_emoji')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">add_reaction</i><span>{t('settings.enable_custom_emoji')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.enable_custom_emoji_desc')}</div>
                     </div>
                     <div class="mizuna-seg-pills">
@@ -544,7 +544,7 @@ export function SettingsView() {
                 <Show when={showSignaturePos()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.signature_auto_position')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">draw</i><span>{t('settings.signature_auto_position')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.signature_auto_position_desc')}</div>
                     </div>
                     <div class="mizuna-seg-pills mizuna-seg-pills-wrap">
@@ -591,7 +591,7 @@ export function SettingsView() {
                 <Show when={showSignatureText()}>
                   <div class="mizuna-setting-col" style={{ "margin-top": "12px" }}>
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.signature_setting')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">edit_note</i><span>{t('settings.signature_setting')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.signature_setting_desc')}</div>
                     </div>
                     <div class="mizuna-watermark-input-wrap">
@@ -644,7 +644,7 @@ export function SettingsView() {
                 <Show when={showWatermarkEnabled()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.watermark_auto_enabled')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">branding_watermark</i><span>{t('settings.watermark_auto_enabled')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.watermark_auto_enabled_desc')}</div>
                     </div>
                     <div class="mizuna-seg-pills">
@@ -670,7 +670,7 @@ export function SettingsView() {
                 <Show when={showWatermarkPattern()}>
                   <div class="mizuna-setting-row" style={{ "margin-top": "12px" }}>
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.watermark_pattern_setting')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">grid_on</i><span>{t('settings.watermark_pattern_setting')}</span></div>
                     </div>
                     <div class="mizuna-seg-pills">
                       <button
@@ -702,7 +702,7 @@ export function SettingsView() {
                 <Show when={showWatermarkText()}>
                   <div class="mizuna-setting-col" style={{ "margin-top": "12px" }}>
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.watermark_setting')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">water_drop</i><span>{t('settings.watermark_setting')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.watermark_setting_desc')}</div>
                     </div>
                     <div class="mizuna-watermark-input-wrap">
@@ -744,7 +744,7 @@ export function SettingsView() {
                 <Show when={showWatermarkOpacity()}>
                   <div class="mizuna-setting-col" style={{ "margin-top": "12px" }}>
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.watermark_opacity')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">opacity</i><span>{t('settings.watermark_opacity')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.watermark_opacity_desc')}</div>
                     </div>
                     <div class="mizuna-adjust-slider-row" style={{ "padding": "4px 0", "display": "flex", "align-items": "center", "gap": "10px" }}>
@@ -779,7 +779,7 @@ export function SettingsView() {
                 <Show when={showUiMode()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.ui_mode')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">dashboard_customize</i><span>{t('settings.ui_mode')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.ui_mode_desc')}</div>
                     </div>
                     <div class="mizuna-seg-pills mizuna-seg-pills-wrap">
@@ -846,7 +846,7 @@ export function SettingsView() {
                 <Show when={showColorMode()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.color_mode')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">dark_mode</i><span>{t('settings.color_mode')}</span></div>
                     </div>
                     <div class="mizuna-seg-pills">
                       <button
@@ -890,7 +890,7 @@ export function SettingsView() {
                 <Show when={showPickTheme()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.pick_theme_color')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">palette</i><span>{t('settings.pick_theme_color')}</span></div>
                     </div>
                     <div class="mizuna-seg-pills">
                       <button
@@ -921,7 +921,7 @@ export function SettingsView() {
                 <Show when={showHideAvatar()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.hide_avatar')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">no_accounts</i><span>{t('settings.hide_avatar')}</span></div>
                     </div>
                     <div class="mizuna-seg-pills">
                       <button
@@ -962,7 +962,7 @@ export function SettingsView() {
                 <Show when={showLanguage()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.language')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">translate</i><span>{t('settings.language')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.language_desc')}</div>
                     </div>
 
@@ -1003,7 +1003,7 @@ export function SettingsView() {
                 <Show when={showSyncAll()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.sync_all')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">sync</i><span>{t('settings.sync_all')}</span></div>
                       <div class="mizuna-setting-desc">
                         {t('settings.sync_all_desc')}
                       </div>
@@ -1023,7 +1023,7 @@ export function SettingsView() {
                 <Show when={showExport()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.export_data')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">download</i><span>{t('settings.export_data')}</span></div>
                     </div>
                     <button
                       type="button"
@@ -1039,7 +1039,7 @@ export function SettingsView() {
                 <Show when={showExportSettings()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.export_settings')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">settings_backup_restore</i><span>{t('settings.export_settings')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.export_settings_desc')}</div>
                     </div>
                     <button
@@ -1056,7 +1056,7 @@ export function SettingsView() {
                 <Show when={showImportSettings()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.import_settings')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">upload</i><span>{t('settings.import_settings')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.import_settings_desc')}</div>
                     </div>
                     <input
@@ -1114,7 +1114,7 @@ export function SettingsView() {
                 <Show when={showClearCache()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title">{t('settings.clear_cache')}</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">cleaning_services</i><span>{t('settings.clear_cache')}</span></div>
                       <div class="mizuna-setting-desc">{t('settings.clear_cache_desc')}</div>
                     </div>
                     <button
@@ -1142,7 +1142,7 @@ export function SettingsView() {
                 <div class="mizuna-setting-card mizuna-setting-card-warning">
                 <div class="mizuna-setting-col">
                   <div class="mizuna-setting-info">
-                    <div class="mizuna-setting-title">{t('settings.custom_css')}</div>
+                    <div class="mizuna-setting-title"><i aria-hidden="true">code</i><span>{t('settings.custom_css')}</span></div>
                     <div class="mizuna-setting-desc">{t('settings.custom_css_desc')}</div>
                   </div>
 
