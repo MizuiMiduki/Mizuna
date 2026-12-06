@@ -3452,8 +3452,12 @@ export function NoteView() {
         {(item) => {
           const s = settings();
           const u = currentUser();
-          const defaultSigText = u ? `@${u.username}@${u.address}` : '';
-          const sigPos = s.signature_position;
+          const defaultUserText = u ? `@${u.username}@${u.address}` : '';
+          const signatureText =
+            s.signature_text?.trim() || s.watermark_text?.trim() || defaultUserText;
+          const watermarkText =
+            s.watermark_text?.trim() || defaultUserText || '@username@instance';
+          const sigPos = s.signature_position ?? s.watermark_position;
           const hasSigPos = Boolean(sigPos && sigPos !== 'none');
           const resolvedSigPos =
             sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
@@ -3465,14 +3469,14 @@ export function NoteView() {
               unframedFile={unframedFile}
               presets={{
                 watermark: {
-                  enabled: !alreadyEdited && Boolean(s.watermark_enabled && s.watermark_text),
-                  text: s.watermark_text || '',
+                  enabled: !alreadyEdited && Boolean(s.watermark_enabled && watermarkText),
+                  text: watermarkText,
                   pattern: s.watermark_pattern || 'diagonal',
                   opacity: (s.watermark_opacity ?? 22) / 100,
                 },
                 signature: {
-                  enabled: !alreadyEdited && hasSigPos,
-                  text: s.signature_text || defaultSigText,
+                  enabled: !alreadyEdited && Boolean(hasSigPos && signatureText),
+                  text: signatureText,
                   position: resolvedSigPos,
                   opacity: 0.85,
                 },
