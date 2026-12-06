@@ -23,24 +23,23 @@ export interface ToolsEditorModalProps {
 
 export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const { showToast } = useApp();
-  const [toolsReady, setToolsReady] = createSignal(false);
+  const initialTabPath = props.initialPath ?? BLOSSOMS_TOOLS_PRESETS[0].path;
+
+  const [selectedToolsPath, setSelectedToolsPath] = createSignal(initialTabPath);
+  const [mountedPaths, setMountedPaths] = createSignal<string[]>([initialTabPath]);
+  const [readyPaths, setReadyPaths] = createSignal<Record<string, boolean>>({});
   const [isApplying, setIsApplying] = createSignal(false);
   const [workingFile, setWorkingFile] = createSignal<File>(props.file);
-  const [preExifFile, setPreExifFile] = createSignal<File | null>(props.unframedFile ?? null);
-  const [hasAppliedExifFrame, setHasAppliedExifFrame] = createSignal(false);
   const [hasHandedOff, setHasHandedOff] = createSignal(false);
   const [pendingTargetPath, setPendingTargetPath] = createSignal<string | null>(null);
-  const [selectedToolsPath, setSelectedToolsPath] = createSignal(
-    props.initialPath ?? BLOSSOMS_TOOLS_PRESETS[0].path
-  );
-  let toolsIframeRef: HTMLIFrameElement | undefined;
+
+  const iframeRefs: Record<string, HTMLIFrameElement | undefined> = {};
   let applyTimeoutId: number | undefined;
   let handoffTimeoutId: number | undefined;
 
-  const currentToolsUrl = () => buildBlossomsToolsUrl(selectedToolsPath());
-  const getTargetWindow = () => toolsIframeRef?.contentWindow ?? null;
-  const getFileForCurrentTool = () =>
-    selectedToolsPath() === '/exif-frame' && preExifFile() ? preExifFile()! : workingFile();
+  const isCurrentToolReady = () => Boolean(readyPaths()[selectedToolsPath()]);
+  const getWindowForPath = (path: string) => iframeRefs[path]?.contentWindow ?? null;
+  const getTargetWindow = () => getWindowForPath(selectedToolsPath());
 
   const clearApplyTimeout = () => {
     if (applyTimeoutId !== undefined) {
@@ -56,52 +55,76 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     }
   };
 
-  const resolvedPresets = (): ToolsEditorPresets | undefined => {
+  const resolvedPresets = (forPath: string = selectedToolsPath()): ToolsEditorPresets | undefined => {
     const base = props.presets;
-    if (!base || !hasHandedOff()) return base;
+    if (!base) return undefined;
+    if (!hasHandedOff() && forPath !== '/exif-frame') return base;
     return {
       ...(base.watermark ? { watermark: { ...base.watermark, enabled: false } } : {}),
       ...(base.signature ? { signature: { ...base.signature, enabled: false } } : {}),
     };
   };
 
+  const getFileForPath = (path: string): File => {
+    if (path === '/exif-frame' && props.unframedFile && !hasHandedOff()) {
+      return props.unframedFile;
+    }
+    return workingFile();
+  };
+
+  const findPathBySourceWindow = (sourceWin: Window | null): string | null => {
+    if (!sourceWin) return null;
+    for (const [path, frame] of Object.entries(iframeRefs)) {
+      if (frame?.contentWindow === sourceWin) {
+        return path;
+      }
+    }
+    return null;
+  };
+
   const commitTabSwitch = (nextPath: string, nextFile?: File) => {
     clearHandoffTimeout();
     setPendingTargetPath(null);
-    const prevPath = selectedToolsPath();
     if (nextFile) {
-      if (prevPath === '/exif-frame') {
-        setHasAppliedExifFrame(true);
-      }
       setWorkingFile(nextFile);
       setHasHandedOff(true);
     }
-    if (nextPath === '/exif-frame' && !preExifFile()) {
-      setPreExifFile(nextFile ?? workingFile());
+
+    const alreadyMounted = mountedPaths().includes(nextPath);
+    if (!alreadyMounted) {
+      setMountedPaths((prev) => [...prev, nextPath]);
+    } else if (nextFile && readyPaths()[nextPath]) {
+      // 既に開いていたタブへ最新の編集画像を渡す（タブ内のフレーム色やスライダー設定は保持）
+      sendImageToToolsWindow(
+        getWindowForPath(nextPath),
+        nextFile,
+        BLOSSOMS_TOOLS_ORIGIN,
+        resolvedPresets(nextPath)
+      );
     }
-    setToolsReady(false);
+
     setSelectedToolsPath(nextPath);
   };
 
   createEffect(
     () => [props.file, props.unframedFile] as const,
-    ([file, unframed]) => {
+    ([file]) => {
       setWorkingFile(file);
-      setPreExifFile(unframed ?? null);
-      setHasAppliedExifFrame(Boolean(unframed));
       setHasHandedOff(false);
+      setReadyPaths({});
       const cleanup = createToolsEditSession({
-        file: () => getFileForCurrentTool(),
-        presets: () => resolvedPresets(),
+        file: () => getFileForPath(selectedToolsPath()),
+        presets: () => resolvedPresets(selectedToolsPath()),
         getTargetWindow,
-        onReady: () => {
-          setToolsReady(true);
+        onReady: (sourceWin) => {
+          const readyPath = findPathBySourceWindow(sourceWin) ?? selectedToolsPath();
+          setReadyPaths((prev) => ({ ...prev, [readyPath]: true }));
         },
         onResult: (editedFile) => {
           clearApplyTimeout();
           setIsApplying(false);
           props.onSave(editedFile, {
-            appliedExifFrame: hasAppliedExifFrame() || selectedToolsPath() === '/exif-frame',
+            appliedExifFrame: selectedToolsPath() === '/exif-frame',
           });
         },
         onHandoffResult: (handoffFile) => {
@@ -139,18 +162,26 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   );
 
   const handleSelectPresetTab = (nextPath: string) => {
-    if (selectedToolsPath() === nextPath || isApplying() || pendingTargetPath()) return;
-    if (!toolsReady()) {
-      setToolsReady(false);
-      setSelectedToolsPath(nextPath);
+    const prevPath = selectedToolsPath();
+    if (prevPath === nextPath || isApplying() || pendingTargetPath()) return;
+
+    // EXIFフレームは外枠ラッパーとして扱い、他タブへ戻すときにフレームを逆流・焼き込みしない
+    if (prevPath === '/exif-frame') {
+      commitTabSwitch(nextPath);
       return;
     }
-    const sent = requestHandoffFromToolsWindow(getTargetWindow());
+
+    if (!readyPaths()[prevPath]) {
+      commitTabSwitch(nextPath);
+      return;
+    }
+
+    const sent = requestHandoffFromToolsWindow(getWindowForPath(prevPath));
     if (!sent) {
-      setToolsReady(false);
-      setSelectedToolsPath(nextPath);
+      commitTabSwitch(nextPath);
       return;
     }
+
     setPendingTargetPath(nextPath);
     clearHandoffTimeout();
     handoffTimeoutId = window.setTimeout(() => {
@@ -162,7 +193,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   };
 
   const handleApply = () => {
-    if (!toolsReady() || isApplying()) return;
+    if (!isCurrentToolReady() || isApplying()) return;
     const sent = requestResultFromToolsWindow(getTargetWindow());
     if (!sent) {
       showToast('Tools への送信に失敗しました', 'error');
@@ -198,7 +229,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
               type="button"
               class="mizuna-btn mizuna-btn-primary"
               onClick={handleApply}
-              disabled={!toolsReady() || isApplying()}
+              disabled={!isCurrentToolReady() || isApplying()}
             >
               <i>{isApplying() ? 'hourglass_top' : 'check'}</i>
               <span>{isApplying() ? '処理中...' : '適用'}</span>
@@ -207,32 +238,41 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         </div>
 
         <div class="mizuna-tools-frame-wrap">
-          <Show when={!toolsReady()}>
+          <Show when={!isCurrentToolReady()}>
             <div class="mizuna-tools-loading">
               <span>BlossomsArchive Tools を読み込み中...</span>
             </div>
           </Show>
-          <iframe
-            ref={toolsIframeRef}
-            src={currentToolsUrl()}
-            class="mizuna-tools-iframe"
-            title="BlossomsArchive Tools"
-            allow="clipboard-read; clipboard-write"
-            onLoad={() => {
-              if (!toolsReady() && toolsIframeRef?.contentWindow) {
-                setTimeout(() => {
-                  if (!toolsReady()) {
-                    sendImageToToolsWindow(
-                      toolsIframeRef?.contentWindow,
-                      getFileForCurrentTool(),
-                      BLOSSOMS_TOOLS_ORIGIN,
-                      resolvedPresets()
-                    );
+          <For each={mountedPaths()}>
+            {(path) => (
+              <iframe
+                ref={(el) => {
+                  iframeRefs[path] = el;
+                }}
+                src={buildBlossomsToolsUrl(path)}
+                class="mizuna-tools-iframe"
+                style={{
+                  display: selectedToolsPath() === path ? 'block' : 'none',
+                }}
+                title={`BlossomsArchive Tools (${path})`}
+                allow="clipboard-read; clipboard-write"
+                onLoad={() => {
+                  if (!readyPaths()[path] && iframeRefs[path]?.contentWindow) {
+                    setTimeout(() => {
+                      if (!readyPaths()[path]) {
+                        sendImageToToolsWindow(
+                          iframeRefs[path]?.contentWindow,
+                          getFileForPath(path),
+                          BLOSSOMS_TOOLS_ORIGIN,
+                          resolvedPresets(path)
+                        );
+                      }
+                    }, 150);
                   }
-                }, 150);
-              }
-            }}
-          />
+                }}
+              />
+            )}
+          </For>
         </div>
 
         <div class="mizuna-tools-preset-bar" role="tablist" aria-label="高度な編集ツール">

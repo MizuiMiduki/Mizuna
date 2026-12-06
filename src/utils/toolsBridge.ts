@@ -62,7 +62,7 @@ export interface ToolsBridgeSessionOptions {
   onHandoffError?: () => void;
   onExportError?: (message: string) => void;
   onCancel?: () => void;
-  onReady?: () => void;
+  onReady?: (sourceWindow: Window | null) => void;
   targetOrigin?: string;
 }
 
@@ -182,13 +182,13 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
     const currentFile = resolveFile();
 
     if (msgType === TOOLS_MSG_READY) {
-      const targetWin =
-        options.getTargetWindow() ??
-        (event.source && typeof (event.source as Window).postMessage === 'function'
+      const sourceWin =
+        event.source && typeof (event.source as Window).postMessage === 'function'
           ? (event.source as Window)
-          : null);
+          : null;
+      const targetWin = sourceWin ?? options.getTargetWindow();
       sendImageToToolsWindow(targetWin, currentFile, targetOrigin, resolvePresets());
-      options.onReady?.();
+      options.onReady?.(sourceWin);
       return;
     }
 
