@@ -101,14 +101,20 @@ describe('toolsBridge', () => {
       expect(postMessageMock).not.toHaveBeenCalled();
       expect(onReady).not.toHaveBeenCalled();
 
-      // Trusted ready -> sends mizuna:edit-image
+      // Trusted ready -> sends mizuna:edit-image and passes dynamic tools list to onReady
+      const dynamicTools = [
+        { id: 'custom-tool', label: '新ツール', path: 'custom-tool', icon: 'star' },
+      ];
       window.dispatchEvent(
         new MessageEvent('message', {
           origin: BLOSSOMS_TOOLS_ORIGIN,
-          data: { type: TOOLS_MSG_READY },
+          data: { type: TOOLS_MSG_READY, tools: dynamicTools },
         })
       );
       expect(onReady).toHaveBeenCalledTimes(1);
+      expect(onReady).toHaveBeenCalledWith(null, [
+        { id: 'custom-tool', label: '新ツール', path: '/custom-tool', icon: 'star' },
+      ]);
       expect(postMessageMock).toHaveBeenCalledWith(
         {
           type: TOOLS_MSG_EDIT_IMAGE,

@@ -8,6 +8,7 @@ import {
   requestHandoffFromToolsWindow,
   requestResultFromToolsWindow,
   sendImageToToolsWindow,
+  type BlossomsToolPreset,
   type ToolsEditorPresets,
 } from '../utils/toolsBridge';
 import { useApp } from '../store/appStore';
@@ -25,6 +26,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const { showToast } = useApp();
   const initialTabPath = props.initialPath ?? BLOSSOMS_TOOLS_PRESETS[0].path;
 
+  const [toolPresets, setToolPresets] = createSignal<BlossomsToolPreset[]>([...BLOSSOMS_TOOLS_PRESETS]);
   const [selectedToolsPath, setSelectedToolsPath] = createSignal(initialTabPath);
   const [mountedPaths, setMountedPaths] = createSignal<string[]>([initialTabPath]);
   const [readyPaths, setReadyPaths] = createSignal<Record<string, boolean>>({});
@@ -40,6 +42,10 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const isCurrentToolReady = () => Boolean(readyPaths()[selectedToolsPath()]);
   const getWindowForPath = (path: string) => iframeRefs[path]?.contentWindow ?? null;
   const getTargetWindow = () => getWindowForPath(selectedToolsPath());
+  const isWrapperPath = (path: string) => {
+    const preset = toolPresets().find((p) => p.path === path);
+    return preset ? preset.role === 'wrapper' : path === '/exif-frame';
+  };
 
   const clearApplyTimeout = () => {
     if (applyTimeoutId !== undefined) {
@@ -58,7 +64,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const resolvedPresets = (forPath: string = selectedToolsPath()): ToolsEditorPresets | undefined => {
     const base = props.presets;
     if (!base) return undefined;
-    if (!hasHandedOff() && forPath !== '/exif-frame') return base;
+    if (!hasHandedOff() && !isWrapperPath(forPath)) return base;
     return {
       ...(base.watermark ? { watermark: { ...base.watermark, enabled: false } } : {}),
       ...(base.signature ? { signature: { ...base.signature, enabled: false } } : {}),
@@ -66,7 +72,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   };
 
   const getFileForPath = (path: string): File => {
-    if (path === '/exif-frame' && props.unframedFile && !hasHandedOff()) {
+    if (isWrapperPath(path) && props.unframedFile && !hasHandedOff()) {
       return props.unframedFile;
     }
     return workingFile();
@@ -116,7 +122,10 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         file: () => getFileForPath(selectedToolsPath()),
         presets: () => resolvedPresets(selectedToolsPath()),
         getTargetWindow,
-        onReady: (sourceWin) => {
+        onReady: (sourceWin, dynamicTools) => {
+          if (dynamicTools && dynamicTools.length > 0) {
+            setToolPresets(dynamicTools);
+          }
           const readyPath = findPathBySourceWindow(sourceWin) ?? selectedToolsPath();
           setReadyPaths((prev) => ({ ...prev, [readyPath]: true }));
         },
@@ -124,7 +133,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
           clearApplyTimeout();
           setIsApplying(false);
           props.onSave(editedFile, {
-            appliedExifFrame: selectedToolsPath() === '/exif-frame',
+            appliedExifFrame: isWrapperPath(selectedToolsPath()),
           });
         },
         onHandoffResult: (handoffFile) => {
@@ -165,8 +174,8 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     const prevPath = selectedToolsPath();
     if (prevPath === nextPath || isApplying() || pendingTargetPath()) return;
 
-    // EXIFフレームは外枠ラッパーとして扱い、他タブへ戻すときにフレームを逆流・焼き込みしない
-    if (prevPath === '/exif-frame') {
+    // wrapper ロールのツール（EXIFフレーム等）は外枠ラッパーとして扱い、他タブへ戻すときに逆流・焼き込みしない
+    if (isWrapperPath(prevPath)) {
       commitTabSwitch(nextPath);
       return;
     }
@@ -276,7 +285,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         </div>
 
         <div class="mizuna-tools-preset-bar" role="tablist" aria-label="高度な編集ツール">
-          <For each={BLOSSOMS_TOOLS_PRESETS}>
+          <For each={toolPresets()}>
             {(preset) => (
               <button
                 type="button"

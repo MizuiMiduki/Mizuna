@@ -6,14 +6,39 @@ export interface BlossomsToolPreset {
   label: string;
   path: string;
   icon: string;
+  role?: 'editor' | 'wrapper';
 }
 
 export const BLOSSOMS_TOOLS_PRESETS: readonly BlossomsToolPreset[] = [
   { id: 'image-editor', label: '画像編集', path: '/image-editor', icon: 'tune' },
-  { id: 'exif-frame', label: 'EXIFフレーム', path: '/exif-frame', icon: 'photo_frame' },
+  {
+    id: 'exif-frame',
+    label: 'EXIFフレーム',
+    path: '/exif-frame',
+    icon: 'photo_frame',
+    role: 'wrapper',
+  },
   { id: 'photo-composite', label: '立ち絵合成', path: '/photo-composite', icon: 'layers' },
   { id: 'mosaic-art', label: 'モザイクアート', path: '/mosaic-art', icon: 'grid_on' },
 ];
+
+export function normalizeToolsPresetList(raw: unknown): BlossomsToolPreset[] | null {
+  if (!Array.isArray(raw)) return null;
+  const list: BlossomsToolPreset[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+    const label = typeof obj.label === 'string' ? obj.label.trim() : '';
+    const rawPath = typeof obj.path === 'string' ? obj.path.trim() : '';
+    const icon = typeof obj.icon === 'string' && obj.icon.trim() ? obj.icon.trim() : 'tune';
+    if (!id || !label || !rawPath) continue;
+    const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+    const role = obj.role === 'wrapper' || obj.role === 'editor' ? obj.role : undefined;
+    list.push({ id, label, path, icon, ...(role ? { role } : {}) });
+  }
+  return list.length > 0 ? list : null;
+}
 
 export function buildBlossomsToolsUrl(path: string = BLOSSOMS_TOOLS_PRESETS[0].path): string {
   const withLeading = path.startsWith('/') ? path : `/${path}`;
@@ -62,7 +87,7 @@ export interface ToolsBridgeSessionOptions {
   onHandoffError?: () => void;
   onExportError?: (message: string) => void;
   onCancel?: () => void;
-  onReady?: (sourceWindow: Window | null) => void;
+  onReady?: (sourceWindow: Window | null, tools?: BlossomsToolPreset[]) => void;
   targetOrigin?: string;
 }
 
@@ -187,8 +212,9 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
           ? (event.source as Window)
           : null;
       const targetWin = sourceWin ?? options.getTargetWindow();
+      const dynamicTools = normalizeToolsPresetList((data as { tools?: unknown }).tools);
       sendImageToToolsWindow(targetWin, currentFile, targetOrigin, resolvePresets());
-      options.onReady?.(sourceWin);
+      options.onReady?.(sourceWin, dynamicTools ?? undefined);
       return;
     }
 
