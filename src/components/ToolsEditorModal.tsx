@@ -5,6 +5,7 @@ import {
   BLOSSOMS_TOOLS_PRESETS,
   buildBlossomsToolsUrl,
   createToolsEditSession,
+  requestHandoffFromToolsWindow,
   requestResultFromToolsWindow,
   sendImageToToolsWindow,
   type ToolsEditorPresets,
@@ -23,12 +24,15 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const { showToast } = useApp();
   const [toolsReady, setToolsReady] = createSignal(false);
   const [isApplying, setIsApplying] = createSignal(false);
+  const [workingFile, setWorkingFile] = createSignal<File>(props.file);
+  const [pendingTargetPath, setPendingTargetPath] = createSignal<string | null>(null);
   const [selectedToolsPath, setSelectedToolsPath] = createSignal(
     props.initialPath ?? BLOSSOMS_TOOLS_PRESETS[0].path
   );
   let toolsIframeRef: HTMLIFrameElement | undefined;
   let toolsPopupRef: Window | null = null;
   let applyTimeoutId: number | undefined;
+  let handoffTimeoutId: number | undefined;
 
   const currentToolsUrl = () => buildBlossomsToolsUrl(selectedToolsPath());
   const getTargetWindow = () =>
@@ -43,11 +47,29 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     }
   };
 
+  const clearHandoffTimeout = () => {
+    if (handoffTimeoutId !== undefined) {
+      window.clearTimeout(handoffTimeoutId);
+      handoffTimeoutId = undefined;
+    }
+  };
+
+  const commitTabSwitch = (nextPath: string, nextFile?: File) => {
+    clearHandoffTimeout();
+    setPendingTargetPath(null);
+    if (nextFile) {
+      setWorkingFile(nextFile);
+    }
+    setToolsReady(false);
+    setSelectedToolsPath(nextPath);
+  };
+
   createEffect(
     () => props.file,
     (file) => {
+      setWorkingFile(file);
       const cleanup = createToolsEditSession({
-        file,
+        file: () => workingFile(),
         presets: props.presets,
         getTargetWindow,
         onReady: () => {
@@ -62,6 +84,18 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
           toolsPopupRef = null;
           props.onSave(editedFile);
         },
+        onHandoffResult: (handoffFile) => {
+          const nextPath = pendingTargetPath();
+          if (nextPath) {
+            commitTabSwitch(nextPath, handoffFile);
+          }
+        },
+        onHandoffError: () => {
+          const nextPath = pendingTargetPath();
+          if (nextPath) {
+            commitTabSwitch(nextPath);
+          }
+        },
         onExportError: (message) => {
           clearApplyTimeout();
           setIsApplying(false);
@@ -69,13 +103,16 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         },
         onCancel: () => {
           clearApplyTimeout();
+          clearHandoffTimeout();
           setIsApplying(false);
+          setPendingTargetPath(null);
           props.onClose();
         },
       });
 
       onCleanup(() => {
         clearApplyTimeout();
+        clearHandoffTimeout();
         cleanup();
         if (toolsPopupRef && !toolsPopupRef.closed) {
           toolsPopupRef.close();
@@ -84,6 +121,29 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
       });
     }
   );
+
+  const handleSelectPresetTab = (nextPath: string) => {
+    if (selectedToolsPath() === nextPath || isApplying() || pendingTargetPath()) return;
+    if (!toolsReady()) {
+      setToolsReady(false);
+      setSelectedToolsPath(nextPath);
+      return;
+    }
+    const sent = requestHandoffFromToolsWindow(getTargetWindow());
+    if (!sent) {
+      setToolsReady(false);
+      setSelectedToolsPath(nextPath);
+      return;
+    }
+    setPendingTargetPath(nextPath);
+    clearHandoffTimeout();
+    handoffTimeoutId = window.setTimeout(() => {
+      const pending = pendingTargetPath();
+      if (pending) {
+        commitTabSwitch(pending);
+      }
+    }, 1500);
+  };
 
   const handleApply = () => {
     if (!toolsReady() || isApplying()) return;
@@ -163,7 +223,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
                   if (!toolsReady()) {
                     sendImageToToolsWindow(
                       toolsIframeRef?.contentWindow,
-                      props.file,
+                      workingFile(),
                       BLOSSOMS_TOOLS_ORIGIN,
                       props.presets
                     );
@@ -182,12 +242,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
                 role="tab"
                 aria-selected={selectedToolsPath() === preset.path ? 'true' : 'false'}
                 class={`mizuna-tools-preset-btn ${selectedToolsPath() === preset.path ? 'is-active' : ''}`}
-                onClick={() => {
-                  if (selectedToolsPath() !== preset.path) {
-                    setToolsReady(false);
-                    setSelectedToolsPath(preset.path);
-                  }
-                }}
+                onClick={() => handleSelectPresetTab(preset.path)}
               >
                 <i>{preset.icon}</i>
                 <span>{preset.label}</span>

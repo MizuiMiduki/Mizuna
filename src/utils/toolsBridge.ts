@@ -26,10 +26,13 @@ export const TOOLS_MSG_EDIT_IMAGE = 'mizuna:edit-image';
 export const TOOLS_MSG_REQUEST_RESULT = 'mizuna:request-result';
 export const TOOLS_MSG_IMAGE_RESULT = 'mizuna:image-result';
 export const TOOLS_MSG_EXPORT_ERROR = 'mizuna:export-error';
+export const TOOLS_MSG_REQUEST_HANDOFF = 'mizuna:request-handoff';
+export const TOOLS_MSG_HANDOFF_RESULT = 'mizuna:handoff-result';
+export const TOOLS_MSG_HANDOFF_ERROR = 'mizuna:handoff-error';
 export const TOOLS_MSG_CANCEL = 'mizuna:tools-cancel';
 
 export interface ToolsImageResultPayload {
-  type: typeof TOOLS_MSG_IMAGE_RESULT;
+  type: typeof TOOLS_MSG_IMAGE_RESULT | typeof TOOLS_MSG_HANDOFF_RESULT;
   file?: Blob;
   name?: string;
   mimeType?: string;
@@ -51,10 +54,12 @@ export interface ToolsEditorPresets {
 }
 
 export interface ToolsBridgeSessionOptions {
-  file: File;
+  file: File | (() => File);
   presets?: ToolsEditorPresets;
   getTargetWindow: () => Window | null;
   onResult: (editedFile: File) => void;
+  onHandoffResult?: (handoffFile: File) => void;
+  onHandoffError?: () => void;
   onExportError?: (message: string) => void;
   onCancel?: () => void;
   onReady?: () => void;
@@ -70,7 +75,12 @@ export function extractEditedFileFromToolsMessage(
 ): File | null {
   if (!data || typeof data !== 'object') return null;
   const payload = data as Partial<ToolsImageResultPayload>;
-  if (payload.type !== TOOLS_MSG_IMAGE_RESULT) return null;
+  if (
+    payload.type !== TOOLS_MSG_IMAGE_RESULT &&
+    payload.type !== TOOLS_MSG_HANDOFF_RESULT
+  ) {
+    return null;
+  }
 
   const raw = payload.file;
   if (!raw || !(raw instanceof Blob) || raw.size === 0) {
@@ -136,6 +146,20 @@ export function requestResultFromToolsWindow(
 }
 
 /**
+ * 指定ウィンドウへツール切り替え前の中間画像書き出しを要求する
+ */
+export function requestHandoffFromToolsWindow(
+  targetWindow: Window | null | undefined,
+  targetOrigin: string = BLOSSOMS_TOOLS_ORIGIN
+): boolean {
+  if (!targetWindow || typeof targetWindow.postMessage !== 'function') {
+    return false;
+  }
+  targetWindow.postMessage({ type: TOOLS_MSG_REQUEST_HANDOFF }, targetOrigin);
+  return true;
+}
+
+/**
  * BlossomsArchive Tools との postMessage 双方向連携セッションを開始する
  */
 export function createToolsEditSession(options: ToolsBridgeSessionOptions): () => void {
@@ -144,6 +168,8 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
   }
 
   const targetOrigin = options.targetOrigin ?? BLOSSOMS_TOOLS_ORIGIN;
+  const resolveFile = (): File =>
+    typeof options.file === 'function' ? options.file() : options.file;
 
   const handleMessage = (event: MessageEvent) => {
     if (event.origin !== targetOrigin) return;
@@ -151,6 +177,7 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
     if (!data || typeof data !== 'object') return;
 
     const msgType = (data as { type?: unknown }).type;
+    const currentFile = resolveFile();
 
     if (msgType === TOOLS_MSG_READY) {
       const targetWin =
@@ -158,16 +185,31 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
         (event.source && typeof (event.source as Window).postMessage === 'function'
           ? (event.source as Window)
           : null);
-      sendImageToToolsWindow(targetWin, options.file, targetOrigin, options.presets);
+      sendImageToToolsWindow(targetWin, currentFile, targetOrigin, options.presets);
       options.onReady?.();
       return;
     }
 
     if (msgType === TOOLS_MSG_IMAGE_RESULT) {
-      const editedFile = extractEditedFileFromToolsMessage(data, options.file.name);
+      const editedFile = extractEditedFileFromToolsMessage(data, currentFile.name);
       if (editedFile) {
         options.onResult(editedFile);
       }
+      return;
+    }
+
+    if (msgType === TOOLS_MSG_HANDOFF_RESULT) {
+      const handoffFile = extractEditedFileFromToolsMessage(data, currentFile.name);
+      if (handoffFile) {
+        options.onHandoffResult?.(handoffFile);
+      } else {
+        options.onHandoffError?.();
+      }
+      return;
+    }
+
+    if (msgType === TOOLS_MSG_HANDOFF_ERROR) {
+      options.onHandoffError?.();
       return;
     }
 

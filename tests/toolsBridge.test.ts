@@ -4,12 +4,15 @@ import {
   TOOLS_MSG_CANCEL,
   TOOLS_MSG_EDIT_IMAGE,
   TOOLS_MSG_EXPORT_ERROR,
+  TOOLS_MSG_HANDOFF_RESULT,
   TOOLS_MSG_IMAGE_RESULT,
   TOOLS_MSG_READY,
+  TOOLS_MSG_REQUEST_HANDOFF,
   TOOLS_MSG_REQUEST_RESULT,
   buildBlossomsToolsUrl,
   createToolsEditSession,
   extractEditedFileFromToolsMessage,
+  requestHandoffFromToolsWindow,
   requestResultFromToolsWindow,
 } from '../src/utils/toolsBridge';
 
@@ -175,6 +178,54 @@ describe('toolsBridge', () => {
         })
       );
       expect(onExportError).toHaveBeenCalledWith('画像がありません');
+      cleanup();
+    });
+
+    it('supports cross-tool handoff via mizuna:request-handoff and dynamic file getter', () => {
+      let currentFile = new File(['step1'], 'step1.png', { type: 'image/png' });
+      const postMessageMock = vi.fn();
+      const targetWindow = { postMessage: postMessageMock } as unknown as Window;
+      const onHandoffResult = vi.fn();
+
+      const cleanup = createToolsEditSession({
+        file: () => currentFile,
+        getTargetWindow: () => targetWindow,
+        onResult: vi.fn(),
+        onHandoffResult,
+      });
+
+      expect(requestHandoffFromToolsWindow(targetWindow)).toBe(true);
+      expect(postMessageMock).toHaveBeenCalledWith(
+        { type: TOOLS_MSG_REQUEST_HANDOFF },
+        BLOSSOMS_TOOLS_ORIGIN
+      );
+
+      const handoffBlob = new Blob(['step2'], { type: 'image/png' });
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: TOOLS_MSG_HANDOFF_RESULT, file: handoffBlob, name: 'step2.png' },
+        })
+      );
+      expect(onHandoffResult).toHaveBeenCalledTimes(1);
+      currentFile = onHandoffResult.mock.calls[0][0] as File;
+      expect(currentFile.name).toBe('step2.png');
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: TOOLS_MSG_READY },
+        })
+      );
+      expect(postMessageMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          type: TOOLS_MSG_EDIT_IMAGE,
+          file: currentFile,
+          name: 'step2.png',
+        }),
+        BLOSSOMS_TOOLS_ORIGIN
+      );
+
       cleanup();
     });
   });
