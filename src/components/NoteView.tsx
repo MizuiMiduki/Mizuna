@@ -66,7 +66,7 @@ import { getRecentHashtags, addRecentHashtag } from '../utils/hashtagStorage';
 import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmojiStorage';
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
-import { ImageEditorModal } from './ImageEditorModal';
+import { ToolsEditorModal } from './ToolsEditorModal';
 import { DraftsModal } from './DraftsModal';
 import { DriveImagePickerModal } from './DriveImagePickerModal';
 import { CustomEmojiPickerModal } from './CustomEmojiPickerModal';
@@ -1706,7 +1706,7 @@ export function NoteView() {
     }
   };
 
-  const handleSaveEditedImage = (id: string, editedFile: File, editState: ImageEditState) => {
+  const handleSaveEditedImage = (id: string, editedFile: File, editState?: ImageEditState) => {
     updateAttachedImage(id, editedFile, editState);
     setEditingImageItem(null);
     if (previewModalImageId() === id) {
@@ -3445,13 +3445,13 @@ export function NoteView() {
       {/* 画像加工モーダル */}
       <Show when={editingImageItem()} keyed>
         {(item) => (
-          <ImageEditorModal
+          <ToolsEditorModal
             file={item.rawFile || item.file}
-            initialState={item.editState}
             onClose={() => setEditingImageItem(null)}
-            onSave={(updatedFile, editState) =>
-              handleSaveEditedImage(item.id, updatedFile, editState)
-            }
+            onSave={(updatedFile) => {
+              showToast('画像を編集しました', 'success');
+              handleSaveEditedImage(item.id, updatedFile);
+            }}
           />
         )}
       </Show>
