@@ -6443,37 +6443,48 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
 .mizuna-tools-preset-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  justify-content: safe center;
+  gap: 6px;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
   overflow-x: auto;
   background: var(--surface-container-low);
-  border-bottom: 1px solid var(--outline-variant);
+  border-top: 1px solid var(--outline-variant);
   flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+.mizuna-tools-preset-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .mizuna-tools-preset-btn {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--outline-variant);
-  background: var(--surface);
+  justify-content: center;
+  gap: 2px;
+  min-width: 72px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--on-surface-variant);
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .mizuna-tools-preset-btn.is-active {
   background: var(--primary-container);
   color: var(--on-primary-container);
-  border-color: var(--primary);
+  border-color: transparent;
 }
 
 .mizuna-tools-preset-btn i {
-  font-size: 16px;
+  font-size: 20px;
 }
 
 .mizuna-tools-frame-wrap {

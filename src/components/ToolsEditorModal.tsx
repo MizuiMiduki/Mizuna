@@ -91,28 +91,6 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
           </button>
         </div>
 
-        <div class="mizuna-tools-preset-bar" role="tablist" aria-label="高度な編集ツール">
-          <For each={BLOSSOMS_TOOLS_PRESETS}>
-            {(preset) => (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectedToolsPath() === preset.path ? 'true' : 'false'}
-                class={`mizuna-tools-preset-btn ${selectedToolsPath() === preset.path ? 'is-active' : ''}`}
-                onClick={() => {
-                  if (selectedToolsPath() !== preset.path) {
-                    setToolsReady(false);
-                    setSelectedToolsPath(preset.path);
-                  }
-                }}
-              >
-                <i>{preset.icon}</i>
-                <span>{preset.label}</span>
-              </button>
-            )}
-          </For>
-        </div>
-
         <div class="mizuna-tools-frame-wrap">
           <Show when={!toolsReady()}>
             <div class="mizuna-tools-loading">
@@ -135,6 +113,28 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
               }
             }}
           />
+        </div>
+
+        <div class="mizuna-tools-preset-bar" role="tablist" aria-label="高度な編集ツール">
+          <For each={BLOSSOMS_TOOLS_PRESETS}>
+            {(preset) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedToolsPath() === preset.path ? 'true' : 'false'}
+                class={`mizuna-tools-preset-btn ${selectedToolsPath() === preset.path ? 'is-active' : ''}`}
+                onClick={() => {
+                  if (selectedToolsPath() !== preset.path) {
+                    setToolsReady(false);
+                    setSelectedToolsPath(preset.path);
+                  }
+                }}
+              >
+                <i>{preset.icon}</i>
+                <span>{preset.label}</span>
+              </button>
+            )}
+          </For>
         </div>
       </div>
     </Portal>
