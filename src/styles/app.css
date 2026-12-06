@@ -6440,6 +6440,42 @@ body.is-simple-mode .mizuna-lightbox-action-btn {
   flex-direction: column;
 }
 
+.mizuna-tools-preset-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  overflow-x: auto;
+  background: var(--surface-container-low);
+  border-bottom: 1px solid var(--outline-variant);
+  flex-shrink: 0;
+}
+
+.mizuna-tools-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface);
+  color: var(--on-surface-variant);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mizuna-tools-preset-btn.is-active {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border-color: var(--primary);
+}
+
+.mizuna-tools-preset-btn i {
+  font-size: 16px;
+}
+
 .mizuna-tools-frame-wrap {
   position: relative;
   flex: 1;

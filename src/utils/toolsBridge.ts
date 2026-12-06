@@ -1,6 +1,25 @@
 export const BLOSSOMS_TOOLS_ORIGIN = 'https://tools.blossomsarchive.com';
 export const BLOSSOMS_TOOLS_URL = `${BLOSSOMS_TOOLS_ORIGIN}/?from=mizuna`;
 
+export interface BlossomsToolPreset {
+  id: string;
+  label: string;
+  path: string;
+  icon: string;
+}
+
+export const BLOSSOMS_TOOLS_PRESETS: readonly BlossomsToolPreset[] = [
+  { id: 'exif-frame', label: 'EXIFフレーム', path: '/exif-frame', icon: 'photo_frame' },
+  { id: 'image-conversion', label: '画像変換', path: '/image_conversion', icon: 'transform' },
+  { id: 'photo-composite', label: '合成・切り抜き', path: '/photo-composite', icon: 'layers' },
+  { id: 'sns-avatar-checker', label: 'SNS比率確認', path: '/sns-avatar-checker', icon: 'account_circle' },
+];
+
+export function buildBlossomsToolsUrl(path: string = BLOSSOMS_TOOLS_PRESETS[0].path): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${BLOSSOMS_TOOLS_ORIGIN}${normalized}?from=mizuna`;
+}
+
 export const TOOLS_MSG_READY = 'mizuna:tools-ready';
 export const TOOLS_MSG_EDIT_IMAGE = 'mizuna:edit-image';
 export const TOOLS_MSG_IMAGE_RESULT = 'mizuna:image-result';
