@@ -13,7 +13,6 @@ export const BLOSSOMS_TOOLS_PRESETS: readonly BlossomsToolPreset[] = [
   { id: 'exif-frame', label: 'EXIFフレーム', path: '/exif-frame', icon: 'photo_frame' },
   { id: 'photo-composite', label: '立ち絵合成', path: '/photo-composite', icon: 'layers' },
   { id: 'mosaic-art', label: 'モザイクアート', path: '/mosaic-art', icon: 'grid_on' },
-  { id: 'ar-camera', label: 'ARカメラ', path: '/ar-camera', icon: 'photo_camera' },
 ];
 
 export function buildBlossomsToolsUrl(path: string = BLOSSOMS_TOOLS_PRESETS[0].path): string {
