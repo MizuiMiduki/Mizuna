@@ -310,8 +310,18 @@ describe('Mastodon Support (v6.0.0)', () => {
       fireEvent.click(mastoTab);
       flush();
 
-      expect(document.getElementById('mastodon_instance_input')).toBeInTheDocument();
+      const mastoInput = document.getElementById('mastodon_instance_input') as HTMLInputElement;
+      expect(mastoInput).toBeInTheDocument();
       expect(document.getElementById('add_mastodon_oauth_button')).toBeInTheDocument();
+
+      const dropdownBtn = screen.getByRole('button', { name: 'Mastodonサーバー候補を表示' });
+      fireEvent.click(dropdownBtn);
+      flush();
+
+      const mstdnJpOption = screen.getByRole('button', { name: /mstdn\.jp/ });
+      fireEvent.click(mstdnJpOption);
+      flush();
+      expect(mastoInput.value).toBe('mstdn.jp');
     });
 
     it('shows Mastodon 500 char limit, visibility, CW, poll, hides MFM/federation, and posts to Mastodon', async () => {

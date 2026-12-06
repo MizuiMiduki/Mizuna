@@ -3119,6 +3119,97 @@ body {
   flex-shrink: 0;
 }
 
+.mizuna-server-combobox {
+  position: relative;
+  width: 100%;
+}
+
+.mizuna-server-dropdown-btn {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  padding: 0 !important;
+  margin: 0 2px 0 0 !important;
+  border-radius: 50% !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--on-surface-variant) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mizuna-server-dropdown-btn:hover {
+  background: color-mix(in srgb, var(--primary) 12%, transparent) !important;
+  color: var(--primary) !important;
+}
+
+.mizuna-server-dropdown-btn i {
+  font-size: 20px !important;
+}
+
+.mizuna-server-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 240px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  border-radius: var(--mizuna-radius-lg);
+  background: var(--surface-container-high);
+  border: 1px solid var(--outline-variant);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+}
+
+.mizuna-server-dropdown-status {
+  padding: 8px 12px;
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-server-dropdown-item {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px !important;
+  border: none !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--on-surface) !important;
+  font-size: 0.88rem !important;
+  text-align: left !important;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.mizuna-server-dropdown-item:hover,
+.mizuna-server-dropdown-item.is-active {
+  background: color-mix(in srgb, var(--primary) 14%, transparent) !important;
+  color: var(--primary) !important;
+}
+
+.mizuna-server-dropdown-host {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mizuna-server-dropdown-name {
+  font-size: 0.76rem;
+  color: var(--on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mizuna-quick-servers {
   display: flex;
   align-items: center;
