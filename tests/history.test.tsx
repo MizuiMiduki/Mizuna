@@ -680,4 +680,32 @@ describe('HistoryView & Reply Features (#129, #130, #131)', () => {
     clearHistoryCache('acc_speed_test');
     expect(getHistoryCache('acc_speed_test', 'my_notes')).toBeUndefined();
   });
+
+  it('投稿カードの共有ボタンを押すとOS標準の共有メニュー (navigator.share) が呼ばれること', async () => {
+    const shareSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: shareSpy,
+    });
+
+    render(() => (
+      <AppProvider>
+        <HistoryView />
+      </AppProvider>
+    ));
+
+    expect(await screen.findByText(/テスト投稿1です/)).toBeInTheDocument();
+
+    const shareButtons = screen.getAllByRole('button', { name: '共有' });
+    expect(shareButtons.length).toBeGreaterThan(0);
+    fireEvent.click(shareButtons[0]);
+
+    await vi.waitFor(() => {
+      expect(shareSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(shareSpy).toHaveBeenCalledWith({
+      url: 'https://misskey.test/notes/note_001',
+      text: 'テスト投稿1です :blobcat: #mizuna',
+    });
+  });
 });
