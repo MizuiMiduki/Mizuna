@@ -30,15 +30,11 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     props.initialPath ?? BLOSSOMS_TOOLS_PRESETS[0].path
   );
   let toolsIframeRef: HTMLIFrameElement | undefined;
-  let toolsPopupRef: Window | null = null;
   let applyTimeoutId: number | undefined;
   let handoffTimeoutId: number | undefined;
 
   const currentToolsUrl = () => buildBlossomsToolsUrl(selectedToolsPath());
-  const getTargetWindow = () =>
-    toolsPopupRef && !toolsPopupRef.closed
-      ? toolsPopupRef
-      : (toolsIframeRef?.contentWindow ?? null);
+  const getTargetWindow = () => toolsIframeRef?.contentWindow ?? null;
 
   const clearApplyTimeout = () => {
     if (applyTimeoutId !== undefined) {
@@ -78,10 +74,6 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         onResult: (editedFile) => {
           clearApplyTimeout();
           setIsApplying(false);
-          if (toolsPopupRef && !toolsPopupRef.closed) {
-            toolsPopupRef.close();
-          }
-          toolsPopupRef = null;
           props.onSave(editedFile);
         },
         onHandoffResult: (handoffFile) => {
@@ -114,10 +106,6 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         clearApplyTimeout();
         clearHandoffTimeout();
         cleanup();
-        if (toolsPopupRef && !toolsPopupRef.closed) {
-          toolsPopupRef.close();
-        }
-        toolsPopupRef = null;
       });
     }
   );
@@ -159,11 +147,6 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     }, 8000);
   };
 
-  const handleOpenToolsPopup = () => {
-    setToolsReady(false);
-    toolsPopupRef = window.open(currentToolsUrl(), '_blank');
-  };
-
   return (
     <Portal>
       <div
@@ -183,16 +166,6 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
             <span>戻る</span>
           </button>
           <div class="mizuna-editor-actions">
-            <button
-              type="button"
-              class="mizuna-btn mizuna-btn-ghost"
-              onClick={handleOpenToolsPopup}
-              disabled={isApplying()}
-              title="別タブで BlossomsArchive Tools を開く"
-            >
-              <i>open_in_new</i>
-              <span>別タブ</span>
-            </button>
             <button
               type="button"
               class="mizuna-btn mizuna-btn-primary"
