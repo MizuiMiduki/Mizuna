@@ -1,4 +1,4 @@
-import { createSignal, createEffect, onSettled, onCleanup, Show, For, untrack } from 'solid-js';
+import { createSignal, createEffect, onSettled, Show, For, untrack } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import {
   CropRect,
@@ -22,12 +22,7 @@ import {
   isColorLight,
 } from '../utils/imageEditor';
 import { useApp } from '../store/appStore';
-import {
-  BLOSSOMS_TOOLS_PRESETS,
-  buildBlossomsToolsUrl,
-  createToolsEditSession,
-  sendImageToToolsWindow,
-} from '../utils/toolsBridge';
+import { ToolsEditorModal } from './ToolsEditorModal';
 
 export interface ImageEditorModalProps {
   file: File;
@@ -77,12 +72,6 @@ export function ImageEditorModal(props: ImageEditorModalProps) {
   const [activeTab, setActiveTab] = createSignal<TabType>('crop');
   const [isProcessing, setIsProcessing] = createSignal(false);
   const [showToolsModal, setShowToolsModal] = createSignal(false);
-  const [toolsReady, setToolsReady] = createSignal(false);
-  const [selectedToolsPath, setSelectedToolsPath] = createSignal(BLOSSOMS_TOOLS_PRESETS[0].path);
-  let toolsIframeRef: HTMLIFrameElement | undefined;
-  let toolsPopupRef: Window | null = null;
-
-  const currentToolsUrl = () => buildBlossomsToolsUrl(selectedToolsPath());
 
   const createEmptyEditState = (): ImageEditState => ({
     rotation: 0,
@@ -104,50 +93,6 @@ export function ImageEditorModal(props: ImageEditorModalProps) {
     signatureOpacity: 0.7,
     signatureScale: 1,
   });
-
-  createEffect(
-    () => showToolsModal(),
-    (isOpen) => {
-      if (!isOpen) {
-        setToolsReady(false);
-        toolsPopupRef = null;
-        return;
-      }
-
-      const cleanup = createToolsEditSession({
-        file: props.file,
-        getTargetWindow: () =>
-          toolsPopupRef && !toolsPopupRef.closed
-            ? toolsPopupRef
-            : (toolsIframeRef?.contentWindow ?? null),
-        onReady: () => {
-          setToolsReady(true);
-        },
-        onResult: (editedFile) => {
-          setShowToolsModal(false);
-          if (toolsPopupRef && !toolsPopupRef.closed) {
-            toolsPopupRef.close();
-          }
-          toolsPopupRef = null;
-          showToast('Toolsで画像を編集しました', 'success');
-          props.onSave(editedFile, createEmptyEditState());
-          props.onClose();
-        },
-        onCancel: () => {
-          setShowToolsModal(false);
-        },
-      });
-
-      onCleanup(() => {
-        cleanup();
-      });
-    }
-  );
-
-  const handleOpenToolsPopup = () => {
-    setToolsReady(false);
-    toolsPopupRef = window.open(currentToolsUrl(), '_blank');
-  };
 
   const init = props.initialState;
   const initialSettings = untrack(settings);
@@ -2268,72 +2213,16 @@ export function ImageEditorModal(props: ImageEditorModalProps) {
       </div>
 
       <Show when={showToolsModal()}>
-        <div class="mizuna-tools-overlay" role="dialog" aria-modal="true" aria-label="BlossomsArchive Tools">
-          <div class="mizuna-editor-topbar">
-            <button
-              type="button"
-              class="mizuna-btn mizuna-btn-ghost"
-              onClick={() => setShowToolsModal(false)}
-            >
-              <i>arrow_back</i>
-              <span>戻る</span>
-            </button>
-            <span class="mizuna-editor-title">BlossomsArchive Tools</span>
-            <button
-              type="button"
-              class="mizuna-btn mizuna-btn-ghost"
-              onClick={handleOpenToolsPopup}
-              title="別タブで BlossomsArchive Tools を開く"
-            >
-              <i>open_in_new</i>
-              <span>別タブ</span>
-            </button>
-          </div>
-          <div class="mizuna-tools-preset-bar" role="tablist" aria-label="高度な編集ツール">
-            <For each={BLOSSOMS_TOOLS_PRESETS}>
-              {(preset) => (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={selectedToolsPath() === preset.path ? 'true' : 'false'}
-                  class={`mizuna-tools-preset-btn ${selectedToolsPath() === preset.path ? 'is-active' : ''}`}
-                  onClick={() => {
-                    if (selectedToolsPath() !== preset.path) {
-                      setToolsReady(false);
-                      setSelectedToolsPath(preset.path);
-                    }
-                  }}
-                >
-                  <i>{preset.icon}</i>
-                  <span>{preset.label}</span>
-                </button>
-              )}
-            </For>
-          </div>
-          <div class="mizuna-tools-frame-wrap">
-            <Show when={!toolsReady()}>
-              <div class="mizuna-tools-loading">
-                <span>BlossomsArchive Tools を読み込み中...</span>
-              </div>
-            </Show>
-            <iframe
-              ref={toolsIframeRef}
-              src={currentToolsUrl()}
-              class="mizuna-tools-iframe"
-              title="BlossomsArchive Tools"
-              allow="clipboard-read; clipboard-write"
-              onLoad={() => {
-                if (!toolsReady() && toolsIframeRef?.contentWindow) {
-                  setTimeout(() => {
-                    if (showToolsModal() && !toolsReady()) {
-                      sendImageToToolsWindow(toolsIframeRef?.contentWindow, props.file);
-                    }
-                  }, 150);
-                }
-              }}
-            />
-          </div>
-        </div>
+        <ToolsEditorModal
+          file={props.file}
+          onSave={(editedFile) => {
+            setShowToolsModal(false);
+            showToast('Toolsで画像を編集しました', 'success');
+            props.onSave(editedFile, createEmptyEditState());
+            props.onClose();
+          }}
+          onClose={() => setShowToolsModal(false)}
+        />
       </Show>
     </Portal>
   );
