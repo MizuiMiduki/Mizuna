@@ -1706,8 +1706,13 @@ export function NoteView() {
     }
   };
 
-  const handleSaveEditedImage = (id: string, editedFile: File, editState?: ImageEditState) => {
-    updateAttachedImage(id, editedFile, editState);
+  const handleSaveEditedImage = (
+    id: string,
+    editedFile: File,
+    editState?: ImageEditState,
+    toolsMeta?: { appliedExifFrame?: boolean }
+  ) => {
+    updateAttachedImage(id, editedFile, editState, toolsMeta);
     setEditingImageItem(null);
     if (previewModalImageId() === id) {
       setPreviewModalImageId(null);
@@ -3453,9 +3458,11 @@ export function NoteView() {
           const resolvedSigPos =
             sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
           const alreadyEdited = Boolean(item.isToolsEdited);
+          const unframedFile = item.hasExifFrame ? (item.rawFile || undefined) : undefined;
           return (
             <ToolsEditorModal
               file={alreadyEdited ? item.file : (item.rawFile || item.file)}
+              unframedFile={unframedFile}
               presets={{
                 watermark: {
                   enabled: !alreadyEdited && Boolean(s.watermark_enabled && s.watermark_text),
@@ -3471,9 +3478,9 @@ export function NoteView() {
                 },
               }}
               onClose={() => setEditingImageItem(null)}
-              onSave={(updatedFile) => {
+              onSave={(updatedFile, meta) => {
                 showToast('画像を編集しました', 'success');
-                handleSaveEditedImage(item.id, updatedFile);
+                handleSaveEditedImage(item.id, updatedFile, undefined, meta);
               }}
             />
           );

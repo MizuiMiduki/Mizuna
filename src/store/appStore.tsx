@@ -125,6 +125,8 @@ export interface AttachedImageItem {
   editState?: ImageEditState;
   /** BlossomsArchive Tools で編集・保存済みかどうか */
   isToolsEdited?: boolean;
+  /** EXIF フレームが既に適用されているかどうか */
+  hasExifFrame?: boolean;
   /** Misskeyドライブに既にアップロード済みのファイルID（設定時は再圧縮・再アップロード不要） */
   driveFileId?: string;
   /** Misskey向けの画像単位センシティブフラグ */
@@ -214,7 +216,12 @@ interface AppContextValue {
   setAttachedImageRawFile: (id: string, rawFile: File) => void;
   toggleAttachedImageSensitive: (id: string) => void;
   updateAttachedImageAlt: (id: string, alt: string) => void;
-  updateAttachedImage: (id: string, file: File, editState?: ImageEditState) => void;
+  updateAttachedImage: (
+    id: string,
+    file: File,
+    editState?: ImageEditState,
+    toolsMeta?: { appliedExifFrame?: boolean }
+  ) => void;
   revertAttachedImage: (id: string) => void;
   reorderAttachedImages: (newOrderedIds: string[]) => void;
   moveAttachedImage: (id: string, direction: -1 | 1) => void;
@@ -1646,7 +1653,12 @@ export function AppProvider(props: { children: JSX.Element }) {
     );
   };
 
-  const updateAttachedImage = (id: string, updatedFile: File, editState?: ImageEditState) => {
+  const updateAttachedImage = (
+    id: string,
+    updatedFile: File,
+    editState?: ImageEditState,
+    toolsMeta?: { appliedExifFrame?: boolean }
+  ) => {
     const current = attachedImages();
     const target = current.find((item) => item.id === id);
     if (!target) return;
@@ -1677,6 +1689,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       compressedSize: undefined,
       editState: editState ?? target.editState,
       isToolsEdited: editState === undefined ? true : target.isToolsEdited,
+      hasExifFrame: toolsMeta?.appliedExifFrame ? true : target.hasExifFrame,
       // 編集した場合は既存ドライブIDを解除し、新規画像としてアップロードする
       driveFileId: undefined,
       originalDriveFile,
@@ -1714,6 +1727,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         compressedSize: orig.size,
         editState: undefined,
         isToolsEdited: false,
+        hasExifFrame: false,
         driveFileId: orig.id,
         originalDriveFile: undefined,
       };
@@ -1735,6 +1749,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       compressedSize: undefined,
       editState: undefined,
       isToolsEdited: false,
+      hasExifFrame: false,
     };
 
     setAttachedImages((prev) =>

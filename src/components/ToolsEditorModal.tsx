@@ -14,9 +14,10 @@ import { useApp } from '../store/appStore';
 
 export interface ToolsEditorModalProps {
   file: File;
+  unframedFile?: File;
   initialPath?: string;
   presets?: ToolsEditorPresets;
-  onSave: (editedFile: File) => void;
+  onSave: (editedFile: File, meta?: { appliedExifFrame?: boolean }) => void;
   onClose: () => void;
 }
 
@@ -25,6 +26,8 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const [toolsReady, setToolsReady] = createSignal(false);
   const [isApplying, setIsApplying] = createSignal(false);
   const [workingFile, setWorkingFile] = createSignal<File>(props.file);
+  const [preExifFile, setPreExifFile] = createSignal<File | null>(props.unframedFile ?? null);
+  const [hasAppliedExifFrame, setHasAppliedExifFrame] = createSignal(false);
   const [hasHandedOff, setHasHandedOff] = createSignal(false);
   const [pendingTargetPath, setPendingTargetPath] = createSignal<string | null>(null);
   const [selectedToolsPath, setSelectedToolsPath] = createSignal(
@@ -36,6 +39,8 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
 
   const currentToolsUrl = () => buildBlossomsToolsUrl(selectedToolsPath());
   const getTargetWindow = () => toolsIframeRef?.contentWindow ?? null;
+  const getFileForCurrentTool = () =>
+    selectedToolsPath() === '/exif-frame' && preExifFile() ? preExifFile()! : workingFile();
 
   const clearApplyTimeout = () => {
     if (applyTimeoutId !== undefined) {
@@ -63,21 +68,30 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const commitTabSwitch = (nextPath: string, nextFile?: File) => {
     clearHandoffTimeout();
     setPendingTargetPath(null);
+    const prevPath = selectedToolsPath();
     if (nextFile) {
+      if (prevPath === '/exif-frame') {
+        setHasAppliedExifFrame(true);
+      }
       setWorkingFile(nextFile);
       setHasHandedOff(true);
+    }
+    if (nextPath === '/exif-frame' && !preExifFile()) {
+      setPreExifFile(nextFile ?? workingFile());
     }
     setToolsReady(false);
     setSelectedToolsPath(nextPath);
   };
 
   createEffect(
-    () => props.file,
-    (file) => {
+    () => [props.file, props.unframedFile] as const,
+    ([file, unframed]) => {
       setWorkingFile(file);
+      setPreExifFile(unframed ?? null);
+      setHasAppliedExifFrame(Boolean(unframed));
       setHasHandedOff(false);
       const cleanup = createToolsEditSession({
-        file: () => workingFile(),
+        file: () => getFileForCurrentTool(),
         presets: () => resolvedPresets(),
         getTargetWindow,
         onReady: () => {
@@ -86,7 +100,9 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         onResult: (editedFile) => {
           clearApplyTimeout();
           setIsApplying(false);
-          props.onSave(editedFile);
+          props.onSave(editedFile, {
+            appliedExifFrame: hasAppliedExifFrame() || selectedToolsPath() === '/exif-frame',
+          });
         },
         onHandoffResult: (handoffFile) => {
           const nextPath = pendingTargetPath();
@@ -208,7 +224,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
                   if (!toolsReady()) {
                     sendImageToToolsWindow(
                       toolsIframeRef?.contentWindow,
-                      workingFile(),
+                      getFileForCurrentTool(),
                       BLOSSOMS_TOOLS_ORIGIN,
                       resolvedPresets()
                     );
