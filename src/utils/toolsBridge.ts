@@ -11,9 +11,7 @@ export interface BlossomsToolPreset {
 export const BLOSSOMS_TOOLS_PRESETS: readonly BlossomsToolPreset[] = [
   { id: 'image-editor', label: '画像編集', path: '/image-editor', icon: 'tune' },
   { id: 'exif-frame', label: 'EXIFフレーム', path: '/exif-frame', icon: 'photo_frame' },
-  { id: 'image-conversion', label: '画像変換', path: '/image_conversion', icon: 'transform' },
   { id: 'photo-composite', label: '合成・切り抜き', path: '/photo-composite', icon: 'layers' },
-  { id: 'sns-avatar-checker', label: 'SNS比率確認', path: '/sns-avatar-checker', icon: 'account_circle' },
 ];
 
 export function buildBlossomsToolsUrl(path: string = BLOSSOMS_TOOLS_PRESETS[0].path): string {
