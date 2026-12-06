@@ -7,6 +7,7 @@ import {
   BLOSSOMS_TOOLS_ORIGIN,
   TOOLS_MSG_EDIT_IMAGE,
   TOOLS_MSG_IMAGE_RESULT,
+  TOOLS_MSG_NAVIGATE,
   TOOLS_MSG_READY,
 } from '../src/utils/toolsBridge';
 
@@ -104,5 +105,66 @@ describe('ToolsEditorModal multi-image switching', () => {
       expect.objectContaining({ type: TOOLS_MSG_EDIT_IMAGE, name: 'second.png' }),
       BLOSSOMS_TOOLS_ORIGIN
     );
+  });
+
+  it('switches tabs via mizuna:navigate inside a single persistent iframe', async () => {
+    const file = new File(['img'], 'photo.png', { type: 'image/png' });
+    render(() => (
+      <AppProvider>
+        <ToolsEditorModal file={file} onSave={vi.fn()} onClose={vi.fn()} />
+      </AppProvider>
+    ));
+
+    const iframe = await waitFor(() => {
+      const el = document.querySelector('iframe.mizuna-tools-iframe') as HTMLIFrameElement | null;
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    const post = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', {
+      value: { postMessage: post },
+      configurable: true,
+    });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: BLOSSOMS_TOOLS_ORIGIN,
+        data: { type: TOOLS_MSG_READY },
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('BlossomsArchive Tools を読み込み中...')).toBeNull();
+    });
+
+    const exifTab = screen.getByRole('tab', { name: /EXIFフレーム/ });
+    fireEvent.click(exifTab);
+
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledWith(
+        { type: 'mizuna:request-handoff' },
+        BLOSSOMS_TOOLS_ORIGIN
+      );
+    });
+
+    // handoff request sent first; simulate handoff result
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: BLOSSOMS_TOOLS_ORIGIN,
+        data: {
+          type: 'mizuna:handoff-result',
+          file: new Blob(['handoff'], { type: 'image/png' }),
+          name: 'photo.png',
+        },
+      })
+    );
+
+    expect(document.querySelectorAll('iframe.mizuna-tools-iframe')).toHaveLength(1);
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledWith(
+        { type: TOOLS_MSG_NAVIGATE, path: '/exif-frame' },
+        BLOSSOMS_TOOLS_ORIGIN
+      );
+    });
   });
 });

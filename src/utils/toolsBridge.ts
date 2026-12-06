@@ -54,6 +54,7 @@ export const TOOLS_MSG_EXPORT_ERROR = 'mizuna:export-error';
 export const TOOLS_MSG_REQUEST_HANDOFF = 'mizuna:request-handoff';
 export const TOOLS_MSG_HANDOFF_RESULT = 'mizuna:handoff-result';
 export const TOOLS_MSG_HANDOFF_ERROR = 'mizuna:handoff-error';
+export const TOOLS_MSG_NAVIGATE = 'mizuna:navigate';
 export const TOOLS_MSG_CANCEL = 'mizuna:tools-cancel';
 
 export interface ToolsImageResultPayload {
@@ -184,6 +185,21 @@ export function requestHandoffFromToolsWindow(
     return false;
   }
   targetWindow.postMessage({ type: TOOLS_MSG_REQUEST_HANDOFF }, targetOrigin);
+  return true;
+}
+
+/**
+ * 単一 iframe 内の BlossomsArchive Tools に SPA ルート遷移を指示する
+ */
+export function navigateToolsWindow(
+  targetWindow: Window | null | undefined,
+  path: string,
+  targetOrigin: string = BLOSSOMS_TOOLS_ORIGIN
+): boolean {
+  if (!targetWindow || typeof targetWindow.postMessage !== 'function') {
+    return false;
+  }
+  targetWindow.postMessage({ type: TOOLS_MSG_NAVIGATE, path }, targetOrigin);
   return true;
 }
 
