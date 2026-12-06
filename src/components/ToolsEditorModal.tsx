@@ -80,7 +80,6 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
             <i>arrow_back</i>
             <span>戻る</span>
           </button>
-          <span class="mizuna-editor-title">BlossomsArchive Tools</span>
           <button
             type="button"
             class="mizuna-btn mizuna-btn-ghost"
