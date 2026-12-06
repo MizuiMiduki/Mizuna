@@ -5,6 +5,7 @@ import {
   TOOLS_MSG_EDIT_IMAGE,
   TOOLS_MSG_IMAGE_RESULT,
   TOOLS_MSG_READY,
+  buildBlossomsToolsUrl,
   createToolsEditSession,
   extractEditedFileFromToolsMessage,
 } from '../src/utils/toolsBridge';
@@ -16,6 +17,17 @@ describe('toolsBridge', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe('buildBlossomsToolsUrl', () => {
+    it('always includes trailing slash before query string to avoid http 301 redirect', () => {
+      expect(buildBlossomsToolsUrl('/image-editor')).toBe(
+        'https://tools.blossomsarchive.com/image-editor/?from=mizuna'
+      );
+      expect(buildBlossomsToolsUrl('exif-frame/')).toBe(
+        'https://tools.blossomsarchive.com/exif-frame/?from=mizuna'
+      );
+    });
   });
 
   describe('extractEditedFileFromToolsMessage', () => {

@@ -17,8 +17,9 @@ export const BLOSSOMS_TOOLS_PRESETS: readonly BlossomsToolPreset[] = [
 ];
 
 export function buildBlossomsToolsUrl(path: string = BLOSSOMS_TOOLS_PRESETS[0].path): string {
-  const normalized = path.startsWith('/') ? path : `/${path}`;
-  return `${BLOSSOMS_TOOLS_ORIGIN}${normalized}?from=mizuna`;
+  const withLeading = path.startsWith('/') ? path : `/${path}`;
+  const withTrailing = withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+  return `${BLOSSOMS_TOOLS_ORIGIN}${withTrailing}?from=mizuna`;
 }
 
 export const TOOLS_MSG_READY = 'mizuna:tools-ready';

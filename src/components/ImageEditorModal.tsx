@@ -1116,6 +1116,7 @@ export function ImageEditorModal(props: ImageEditorModalProps) {
   };
 
   return (
+    <>
     <Portal>
       <div
         class="mizuna-image-editor-portal"
@@ -2211,19 +2212,20 @@ export function ImageEditorModal(props: ImageEditorModalProps) {
           </div>
         </div>
       </div>
-
-      <Show when={showToolsModal()}>
-        <ToolsEditorModal
-          file={props.file}
-          onSave={(editedFile) => {
-            setShowToolsModal(false);
-            showToast('Toolsで画像を編集しました', 'success');
-            props.onSave(editedFile, createEmptyEditState());
-            props.onClose();
-          }}
-          onClose={() => setShowToolsModal(false)}
-        />
-      </Show>
     </Portal>
+
+    <Show when={showToolsModal()}>
+      <ToolsEditorModal
+        file={props.file}
+        onSave={(editedFile) => {
+          setShowToolsModal(false);
+          showToast('Toolsで画像を編集しました', 'success');
+          props.onSave(editedFile, createEmptyEditState());
+          props.onClose();
+        }}
+        onClose={() => setShowToolsModal(false)}
+      />
+    </Show>
+    </>
   );
 }
