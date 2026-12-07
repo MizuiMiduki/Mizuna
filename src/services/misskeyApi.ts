@@ -1338,6 +1338,18 @@ export async function fetchAnnouncements(page = 1, perPage = 10): Promise<Announ
 // Misskey ドライブ管理 API
 // ==========================================
 
+async function extractMisskeyErrorDetail(res: Response): Promise<string> {
+  try {
+    const errBody = await res.json();
+    if (errBody?.error?.message) {
+      return String(errBody.error.message);
+    }
+  } catch {
+    // ignore non-JSON error body
+  }
+  return '';
+}
+
 async function postMisskeyDriveApi<T>(
   account: AccountRecord,
   endpoint: string,
@@ -1354,15 +1366,7 @@ async function postMisskeyDriveApi<T>(
   });
 
   if (!res.ok) {
-    let errorDetail = '';
-    try {
-      const errBody = await res.json();
-      if (errBody?.error?.message) {
-        errorDetail = String(errBody.error.message);
-      }
-    } catch {
-      // ignore non-JSON error body
-    }
+    const errorDetail = await extractMisskeyErrorDetail(res);
     throw new MisskeyApiError(
       errorDetail ? `${fallbackMessage}: ${errorDetail}` : `${fallbackMessage} (HTTP ${res.status})`,
       { status: res.status }
@@ -1480,15 +1484,7 @@ export async function uploadDriveFile(
   });
 
   if (!res.ok) {
-    let errorDetail = '';
-    try {
-      const errBody = await res.json();
-      if (errBody?.error?.message) {
-        errorDetail = String(errBody.error.message);
-      }
-    } catch {
-      // ignore
-    }
+    const errorDetail = await extractMisskeyErrorDetail(res);
     throw new MisskeyApiError(
       errorDetail
         ? `ファイルのアップロードに失敗しました: ${errorDetail}`

@@ -17,7 +17,7 @@ import {
   type MisskeyFile,
 } from '../services/misskeyApi';
 import { ToolsEditorModal } from './ToolsEditorModal';
-import type { ToolsEditorPresets } from '../utils/toolsBridge';
+import { buildToolsEditorPresets } from '../utils/toolsBridge';
 
 interface BreadcrumbItem {
   id: string | null;
@@ -27,6 +27,14 @@ interface BreadcrumbItem {
 type ViewMode = 'grid' | 'list';
 type SortKey = 'newest' | 'name' | 'size';
 type FileCategory = 'all' | 'image' | 'video' | 'audio' | 'document';
+
+const CATEGORY_CHIPS: readonly { id: FileCategory; label: string; icon: string }[] = [
+  { id: 'all', label: 'すべて', icon: 'apps' },
+  { id: 'image', label: '画像', icon: 'image' },
+  { id: 'video', label: '動画', icon: 'movie' },
+  { id: 'audio', label: '音声', icon: 'audio_file' },
+  { id: 'document', label: '書類', icon: 'description' },
+];
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -150,30 +158,32 @@ export function DriveView() {
     () => selectedFileIds().length + selectedFolderIds().length
   );
 
-  const editorPresets = createMemo<ToolsEditorPresets>(() => {
-    const s = settings();
-    const acc = activeMisskeyAccount();
-    const defaultUserText = acc ? `@${acc.username}@${acc.address}` : '';
-    const signatureText = s.signature_text?.trim() || s.watermark_text?.trim() || defaultUserText;
-    const watermarkText = s.watermark_text?.trim() || defaultUserText || '@username@instance';
-    const sigPos = s.signature_position ?? s.watermark_position;
-    const hasSigPos = Boolean(sigPos && sigPos !== 'none');
-    const resolvedSigPos = sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
-    return {
-      watermark: {
-        enabled: Boolean(s.watermark_enabled && watermarkText),
-        text: watermarkText,
-        pattern: s.watermark_pattern || 'diagonal',
-        opacity: (s.watermark_opacity ?? 22) / 100,
-      },
-      signature: {
-        enabled: Boolean(hasSigPos && signatureText),
-        text: signatureText,
-        position: resolvedSigPos,
-        opacity: (s.watermark_opacity ?? 45) / 100,
-      },
-    };
-  });
+  const editorPresets = createMemo(() =>
+    buildToolsEditorPresets(settings(), activeMisskeyAccount())
+  );
+
+  let rootFoldersLoadedForAccountId: number | null = null;
+
+  const refreshDriveCapacity = async (account: AccountRecord) => {
+    try {
+      const info = await fetchDriveInfo(account);
+      setDriveInfo(info);
+    } catch {
+      // 容量表示の更新失敗は操作全体のエラーにしない
+    }
+  };
+
+  const ensureRootFoldersCached = async (account: AccountRecord) => {
+    const accId = account.id ?? null;
+    if (accId !== null && rootFoldersLoadedForAccountId === accId) return;
+    try {
+      const rootFolders = await fetchDriveFolders(account, { folderId: null, limit: 50 });
+      mergeKnownFolders(rootFolders);
+      if (accId !== null) rootFoldersLoadedForAccountId = accId;
+    } catch {
+      // ignore
+    }
+  };
 
   const filteredFolders = createMemo(() => {
     const q = searchQuery().trim().toLowerCase();
@@ -285,6 +295,7 @@ export function DriveView() {
     (acc) => {
       setBreadcrumbs([{ id: null, name: 'マイドライブ' }]);
       setAllKnownFolders([]);
+      rootFoldersLoadedForAccountId = null;
       setSearchQuery('');
       clearSelection();
       if (acc) {
@@ -357,28 +368,17 @@ export function DriveView() {
     if (!acc || list.length === 0 || isUploading()) return;
 
     setIsUploading(true);
-    let successCount = 0;
-    const uploaded: MisskeyFile[] = [];
     const targetFolderId = currentFolderId();
 
     try {
-      for (const file of list) {
-        const created = await uploadDriveFile(acc, file, {
-          folderId: targetFolderId,
-        });
-        uploaded.push(created);
-        successCount++;
-      }
+      const uploaded = await Promise.all(
+        list.map((file) => uploadDriveFile(acc, file, { folderId: targetFolderId }))
+      );
       if (uploaded.length > 0) {
-        setFiles((prev) => [...uploaded.reverse(), ...prev]);
+        setFiles((prev) => [...uploaded, ...prev]);
       }
-      showToast(`${successCount} 件のファイルをアップロードしました`, 'success');
-      try {
-        const info = await fetchDriveInfo(acc);
-        setDriveInfo(info);
-      } catch {
-        // ignore
-      }
+      showToast(`${uploaded.length} 件のファイルをアップロードしました`, 'success');
+      void refreshDriveCapacity(acc);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'ファイルのアップロードに失敗しました',
@@ -446,12 +446,7 @@ export function DriveView() {
     setEditFolderParentId(folder.parentId ?? null);
     const acc = activeMisskeyAccount();
     if (acc) {
-      try {
-        const rootFolders = await fetchDriveFolders(acc, { folderId: null, limit: 50 });
-        mergeKnownFolders(rootFolders);
-      } catch {
-        // ignore
-      }
+      void ensureRootFoldersCached(acc);
     }
   };
 
@@ -529,12 +524,7 @@ export function DriveView() {
     setEditFileFolderId(file.folderId ?? currentFolderId());
     const acc = activeMisskeyAccount();
     if (acc) {
-      try {
-        const rootFolders = await fetchDriveFolders(acc, { folderId: null, limit: 50 });
-        mergeKnownFolders(rootFolders);
-      } catch {
-        // ignore
-      }
+      void ensureRootFoldersCached(acc);
     }
   };
 
@@ -591,12 +581,7 @@ export function DriveView() {
                 setEditingFile(null);
               }
               showToast(`「${file.name}」を削除しました`, 'success');
-              try {
-                const info = await fetchDriveInfo(acc);
-                setDriveInfo(info);
-              } catch {
-                // ignore
-              }
+              void refreshDriveCapacity(acc);
             } catch (err) {
               showToast(
                 err instanceof Error ? err.message : 'ファイルの削除に失敗しました',
@@ -625,22 +610,15 @@ export function DriveView() {
           variant: 'error',
           onClick: async () => {
             try {
-              for (const fid of fIds) {
-                await deleteDriveFile(acc, fid);
-              }
-              for (const did of dIds) {
-                await deleteDriveFolder(acc, did);
-              }
+              await Promise.all([
+                ...fIds.map((fid) => deleteDriveFile(acc, fid)),
+                ...dIds.map((did) => deleteDriveFolder(acc, did)),
+              ]);
               setFiles((prev) => prev.filter((f) => !fIds.includes(f.id)));
               setFolders((prev) => prev.filter((f) => !dIds.includes(f.id)));
               clearSelection();
               showToast(`${fIds.length + dIds.length} 件を削除しました`, 'success');
-              try {
-                const info = await fetchDriveInfo(acc);
-                setDriveInfo(info);
-              } catch {
-                // ignore
-              }
+              void refreshDriveCapacity(acc);
             } catch (err) {
               showToast(err instanceof Error ? err.message : '一括削除に失敗しました', 'error');
             }
@@ -650,17 +628,12 @@ export function DriveView() {
     });
   };
 
-  const openBulkMoveModal = async () => {
+  const openBulkMoveModal = () => {
     setBulkMoveTargetId(currentFolderId());
     setIsBulkMoving(true);
     const acc = activeMisskeyAccount();
     if (acc) {
-      try {
-        const rootFolders = await fetchDriveFolders(acc, { folderId: null, limit: 50 });
-        mergeKnownFolders(rootFolders);
-      } catch {
-        // ignore
-      }
+      void ensureRootFoldersCached(acc);
     }
   };
 
@@ -673,14 +646,12 @@ export function DriveView() {
     if (!acc || fIds.length + dIds.length === 0) return;
 
     try {
-      for (const fid of fIds) {
-        await updateDriveFile(acc, fid, { folderId: targetId });
-      }
-      for (const did of dIds) {
-        if (did !== targetId) {
-          await updateDriveFolder(acc, did, { parentId: targetId });
-        }
-      }
+      await Promise.all([
+        ...fIds.map((fid) => updateDriveFile(acc, fid, { folderId: targetId })),
+        ...dIds
+          .filter((did) => did !== targetId)
+          .map((did) => updateDriveFolder(acc, did, { parentId: targetId })),
+      ]);
       if (targetId !== currentFolderId()) {
         setFiles((prev) => prev.filter((f) => !fIds.includes(f.id)));
         setFolders((prev) => prev.filter((f) => !dIds.includes(f.id)));
@@ -704,13 +675,50 @@ export function DriveView() {
     }
   };
 
-  const CATEGORY_CHIPS: { id: FileCategory; label: string; icon: string }[] = [
-    { id: 'all', label: 'すべて', icon: 'apps' },
-    { id: 'image', label: '画像', icon: 'image' },
-    { id: 'video', label: '動画', icon: 'movie' },
-    { id: 'audio', label: '音声', icon: 'audio_file' },
-    { id: 'document', label: '書類', icon: 'description' },
-  ];
+  const renderFileMenu = (file: MisskeyFile, isImage: () => boolean) => {
+    const menuKey = `file:${file.id}`;
+    return (
+      <div class="mizuna-gdrive-menu-anchor">
+        <button
+          type="button"
+          class="mizuna-gdrive-icon-circle"
+          aria-label={`${file.name} のメニュー`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpenMenuKey((cur) => (cur === menuKey ? null : menuKey));
+          }}
+        >
+          <i>more_vert</i>
+        </button>
+        <Show when={openMenuKey() === menuKey}>
+          <div class="mizuna-gdrive-popover" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => void openEditFileModal(file)}>
+              <i>info</i>
+              <span>詳細・名前変更・移動</span>
+            </button>
+            <Show when={isImage()}>
+              <button type="button" onClick={() => void handleEditExistingFile(file)}>
+                <i>tune</i>
+                <span>加工して保存</span>
+              </button>
+            </Show>
+            <button type="button" onClick={(e) => void handleCopyFileUrl(file.url, e)}>
+              <i>link</i>
+              <span>リンクをコピー</span>
+            </button>
+            <button
+              type="button"
+              class="is-danger"
+              onClick={(e) => handleDeleteFile(file, e)}
+            >
+              <i>delete</i>
+              <span>削除</span>
+            </button>
+          </div>
+        </Show>
+      </div>
+    );
+  };
 
   return (
     <div
@@ -1148,7 +1156,6 @@ export function DriveView() {
                     <For each={filteredFiles()}>
                       {(file) => {
                         const isImage = () => file.type?.startsWith('image/');
-                        const menuKey = `file:${file.id}`;
                         const isSelected = () => selectedFileIds().includes(file.id);
 
                         return (
@@ -1174,57 +1181,7 @@ export function DriveView() {
                                 <span class="mizuna-gdrive-item-name" title={file.name}>
                                   {file.name}
                                 </span>
-                                <div class="mizuna-gdrive-menu-anchor">
-                                  <button
-                                    type="button"
-                                    class="mizuna-gdrive-icon-circle"
-                                    aria-label={`${file.name} のメニュー`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setOpenMenuKey((cur) => (cur === menuKey ? null : menuKey));
-                                    }}
-                                  >
-                                    <i>more_vert</i>
-                                  </button>
-                                  <Show when={openMenuKey() === menuKey}>
-                                    <div
-                                      class="mizuna-gdrive-popover"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => void openEditFileModal(file)}
-                                      >
-                                        <i>info</i>
-                                        <span>詳細・名前変更・移動</span>
-                                      </button>
-                                      <Show when={isImage()}>
-                                        <button
-                                          type="button"
-                                          onClick={() => void handleEditExistingFile(file)}
-                                        >
-                                          <i>tune</i>
-                                          <span>加工して保存</span>
-                                        </button>
-                                      </Show>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => void handleCopyFileUrl(file.url, e)}
-                                      >
-                                        <i>link</i>
-                                        <span>リンクをコピー</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        class="is-danger"
-                                        onClick={(e) => handleDeleteFile(file, e)}
-                                      >
-                                        <i>delete</i>
-                                        <span>削除</span>
-                                      </button>
-                                    </div>
-                                  </Show>
-                                </div>
+                                {renderFileMenu(file, isImage)}
                               </div>
                             </Show>
 
@@ -1267,57 +1224,7 @@ export function DriveView() {
                               >
                                 <i>{isSelected() ? 'check_circle' : 'radio_button_unchecked'}</i>
                               </button>
-                              <div class="mizuna-gdrive-menu-anchor">
-                                <button
-                                  type="button"
-                                  class="mizuna-gdrive-icon-circle"
-                                  aria-label={`${file.name} のメニュー`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setOpenMenuKey((cur) => (cur === menuKey ? null : menuKey));
-                                  }}
-                                >
-                                  <i>more_vert</i>
-                                </button>
-                                <Show when={openMenuKey() === menuKey}>
-                                  <div
-                                    class="mizuna-gdrive-popover"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <button
-                                      type="button"
-                                      onClick={() => void openEditFileModal(file)}
-                                    >
-                                      <i>info</i>
-                                      <span>詳細・名前変更・移動</span>
-                                    </button>
-                                    <Show when={isImage()}>
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleEditExistingFile(file)}
-                                      >
-                                        <i>tune</i>
-                                        <span>加工して保存</span>
-                                      </button>
-                                    </Show>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => void handleCopyFileUrl(file.url, e)}
-                                    >
-                                      <i>link</i>
-                                      <span>リンクをコピー</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      class="is-danger"
-                                      onClick={(e) => handleDeleteFile(file, e)}
-                                    >
-                                      <i>delete</i>
-                                      <span>削除</span>
-                                    </button>
-                                  </div>
-                                </Show>
-                              </div>
+                              {renderFileMenu(file, isImage)}
                             </Show>
                           </div>
                         );
