@@ -6,6 +6,7 @@ import { AnnouncementsView } from './components/AnnouncementsView';
 import { DebugMenu } from './components/DebugMenu';
 import { DialogHost } from './components/DialogHost';
 import { FooterNav } from './components/FooterNav';
+import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { Header } from './components/Header';
 import { NoteView } from './components/NoteView';
 import { HistoryView } from './components/HistoryView';
@@ -204,6 +205,7 @@ function MainContent() {
       </main>
 
       <FooterNav />
+      <ScrollToTopButton />
       <SnackbarHost />
       <DialogHost />
       {renderDevDebugMenu()}

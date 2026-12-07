@@ -12,7 +12,8 @@ import {
   uploadDriveFile,
 } from '../src/services/misskeyApi';
 import { DriveView } from '../src/components/DriveView';
-import { AppProvider } from '../src/store/appStore';
+import { ScrollToTopButton } from '../src/components/ScrollToTopButton';
+import { AppProvider, useApp } from '../src/store/appStore';
 import { db, type AccountRecord } from '../src/db/database';
 
 const misskeyAccount: AccountRecord = {
@@ -254,5 +255,54 @@ describe('DriveView component', () => {
     // リスト表示への切り替え
     fireEvent.click(screen.getByRole('button', { name: 'リスト表示に切り替え' }));
     expect(await screen.findByRole('button', { name: 'グリッド表示に切り替え' })).toBeInTheDocument();
+  });
+});
+
+describe('ScrollToTopButton', () => {
+  it('appears after scrolling past threshold and scrolls back to top when clicked', async () => {
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true, writable: true });
+
+    function Harness() {
+      const { isInitializing, setCurrentView } = useApp();
+      return (
+        <>
+          <span data-testid="ready">{isInitializing() ? 'loading' : 'ready'}</span>
+          <button data-testid="go-drive" onClick={() => setCurrentView('drive')}>
+            go
+          </button>
+          <ScrollToTopButton />
+        </>
+      );
+    }
+
+    render(() => (
+      <AppProvider>
+        <Harness />
+      </AppProvider>
+    ));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ready')).toHaveTextContent('ready');
+    });
+
+    fireEvent.click(screen.getByTestId('go-drive'));
+
+    expect(screen.queryByRole('button', { name: '一番上に戻る' })).toBeNull();
+
+    Object.defineProperty(window, 'scrollY', { value: 400, configurable: true, writable: true });
+    fireEvent.scroll(window);
+
+    const btn = await screen.findByRole('button', { name: '一番上に戻る' });
+    await waitFor(() => {
+      expect(btn).toHaveClass('is-above-fab');
+    });
+
+    fireEvent.click(btn);
+    expect(scrollToSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+
+    scrollToSpy.mockRestore();
   });
 });

@@ -10234,3 +10234,41 @@ body.dark .mizuna-mfm-toolbar-divider {
   align-items: center;
   gap: 4px;
 }
+
+/* ==========================================
+   上に戻るボタン (ScrollToTopButton)
+   ========================================== */
+
+.mizuna-scroll-top-btn {
+  position: fixed;
+  right: 20px;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  z-index: 88;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.28));
+  background: var(--surface-container-high, rgba(255, 255, 255, 0.92));
+  color: var(--text_color, #181c20);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, bottom 0.2s ease;
+}
+
+.mizuna-scroll-top-btn.is-above-fab {
+  bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+}
+
+.mizuna-scroll-top-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.mizuna-scroll-top-btn i {
+  font-size: 20px;
+}
