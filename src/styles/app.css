@@ -10663,3 +10663,36 @@ body.dark .mizuna-mfm-toolbar-divider {
   cursor: pointer;
   max-width: 170px;
 }
+
+.mizuna-drive-modal-preview.is-zoomable {
+  position: relative;
+  cursor: zoom-in;
+}
+
+.mizuna-drive-modal-zoom-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.56);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.mizuna-drive-modal-zoom-badge i {
+  font-size: 18px;
+}
+
+.mizuna-drive-lightbox-img {
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mizuna-drive-lightbox-img.is-rotated-sideways {
+  max-width: min(74vh, 74dvh);
+  max-height: 90vw;
+}

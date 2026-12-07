@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { Portal } from '@solidjs/web';
 import { useApp } from '../store/appStore';
 import { isBlueskyAccount, isMastodonAccount, type AccountRecord } from '../db/database';
 import {
@@ -92,8 +93,16 @@ function getDriveFileTypeParam(category: FileCategory): string | undefined {
 }
 
 export function DriveView() {
-  const { accounts, currentUser, settings, switchAccount, setCurrentView, showToast, openDialog } =
-    useApp();
+  const {
+    accounts,
+    currentUser,
+    settings,
+    switchAccount,
+    setCurrentView,
+    showToast,
+    openDialog,
+    pushModalBackHandler,
+  } = useApp();
 
   const misskeyAccounts = createMemo(() =>
     accounts().filter((acc) => !isBlueskyAccount(acc) && !isMastodonAccount(acc))
@@ -157,6 +166,70 @@ export function DriveView() {
   const [allKnownFolders, setAllKnownFolders] = createSignal<MisskeyDriveFolder[]>([]);
   const [pendingEditFile, setPendingEditFile] = createSignal<File | null>(null);
   const [isFetchingForEdit, setIsFetchingForEdit] = createSignal(false);
+  const [lightboxFile, setLightboxFile] = createSignal<MisskeyFile | null>(null);
+  const [lightboxRotation, setLightboxRotation] = createSignal(0);
+
+  const lightboxImageList = createMemo(() =>
+    filteredFiles().filter((f) => f.type?.startsWith('image/'))
+  );
+  const lightboxIndex = createMemo(() => {
+    const cur = lightboxFile();
+    if (!cur) return -1;
+    return lightboxImageList().findIndex((f) => f.id === cur.id);
+  });
+
+  const openDriveLightbox = (file: MisskeyFile) => {
+    setLightboxRotation(0);
+    setLightboxFile(file);
+  };
+
+  const closeDriveLightbox = () => {
+    setLightboxFile(null);
+    setLightboxRotation(0);
+  };
+
+  const handlePrevLightboxImage = () => {
+    const list = lightboxImageList();
+    if (list.length <= 1) return;
+    const idx = lightboxIndex();
+    const nextIdx = idx > 0 ? idx - 1 : list.length - 1;
+    setLightboxRotation(0);
+    setLightboxFile(list[nextIdx]);
+  };
+
+  const handleNextLightboxImage = () => {
+    const list = lightboxImageList();
+    if (list.length <= 1) return;
+    const idx = lightboxIndex();
+    const nextIdx = idx < list.length - 1 ? idx + 1 : 0;
+    setLightboxRotation(0);
+    setLightboxFile(list[nextIdx]);
+  };
+
+  createEffect(
+    () => Boolean(lightboxFile()),
+    (isOpen) => {
+      if (!isOpen) return;
+      const cleanupBack = pushModalBackHandler(() => closeDriveLightbox());
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeDriveLightbox();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          handlePrevLightboxImage();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleNextLightboxImage();
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+      return () => {
+        cleanupBack();
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    }
+  );
 
   let fileInputRef: HTMLInputElement | undefined;
   let editUploadInputRef: HTMLInputElement | undefined;
@@ -1590,8 +1663,23 @@ export function DriveView() {
             >
               <h3>ファイルの詳細</h3>
               <Show when={file().type?.startsWith('image/')}>
-                <div class="mizuna-drive-modal-preview">
+                <div
+                  class="mizuna-drive-modal-preview is-zoomable"
+                  role="button"
+                  tabindex={0}
+                  aria-label="画像を最大表示"
+                  onClick={() => openDriveLightbox(file())}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openDriveLightbox(file());
+                    }
+                  }}
+                >
                   <img src={file().url} alt={file().comment || file().name} />
+                  <span class="mizuna-drive-modal-zoom-badge" aria-hidden="true">
+                    <i>zoom_in</i>
+                  </span>
                 </div>
               </Show>
               <Show when={file().type?.startsWith('video/')}>
@@ -1761,6 +1849,115 @@ export function DriveView() {
             onClose={() => setPendingEditFile(null)}
           />
         )}
+      </Show>
+
+      <Show when={lightboxFile()} keyed>
+        {(file) => {
+          const isRotatedSideways = () => Math.abs(lightboxRotation() % 180) === 90;
+          return (
+            <Portal>
+              <div
+                class="mizuna-lightbox"
+                role="dialog"
+                aria-modal="true"
+                aria-label={file.name || '画像プレビュー'}
+                onClick={() => closeDriveLightbox()}
+              >
+                <div class="mizuna-lightbox-stage">
+                  <Show when={lightboxImageList().length > 1}>
+                    <button
+                      type="button"
+                      class="circle mizuna-lightbox-nav-btn is-prev"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePrevLightboxImage();
+                      }}
+                      aria-label="前の画像"
+                      title="前の画像 (←)"
+                    >
+                      <i>chevron_left</i>
+                    </button>
+                    <button
+                      type="button"
+                      class="circle mizuna-lightbox-nav-btn is-next"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleNextLightboxImage();
+                      }}
+                      aria-label="次の画像"
+                      title="次の画像 (→)"
+                    >
+                      <i>chevron_right</i>
+                    </button>
+                  </Show>
+
+                  <div class="mizuna-lightbox-slide" onClick={() => closeDriveLightbox()}>
+                    <img
+                      class={`mizuna-lightbox-img mizuna-drive-lightbox-img ${
+                        isRotatedSideways() ? 'is-rotated-sideways' : ''
+                      }`}
+                      src={file.url}
+                      alt={file.comment || file.name}
+                      style={{
+                        transform: `rotate(${lightboxRotation()}deg)`,
+                      }}
+                      draggable={false}
+                      onDragStart={(e) => e.preventDefault()}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </div>
+                </div>
+
+                <div class="mizuna-lightbox-bottombar">
+                  <div class="mizuna-lightbox-bottombar-inner" onClick={(e) => e.stopPropagation()}>
+                    <div class="mizuna-lightbox-fileinfo">
+                      <div class="mizuna-lightbox-filename-row">
+                        <Show when={lightboxImageList().length > 1 && lightboxIndex() >= 0}>
+                          <span class="mizuna-lightbox-order-badge">
+                            {lightboxIndex() + 1} / {lightboxImageList().length}
+                          </span>
+                        </Show>
+                        <span class="mizuna-lightbox-filename" title={file.name}>
+                          {file.name}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="mizuna-lightbox-actions">
+                      <button
+                        type="button"
+                        class="circle mizuna-lightbox-close-icon-btn"
+                        onClick={() => setLightboxRotation((r) => r - 90)}
+                        aria-label="左に90度回転"
+                        title="左に90度回転"
+                      >
+                        <i>rotate_left</i>
+                      </button>
+                      <button
+                        type="button"
+                        class="circle mizuna-lightbox-close-icon-btn"
+                        onClick={() => setLightboxRotation((r) => r + 90)}
+                        aria-label="右に90度回転"
+                        title="右に90度回転"
+                      >
+                        <i>rotate_right</i>
+                      </button>
+                      <button
+                        type="button"
+                        class="circle mizuna-lightbox-close-icon-btn"
+                        onClick={() => closeDriveLightbox()}
+                        aria-label="閉じる"
+                        title="閉じる"
+                      >
+                        <i>close</i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </Portal>
+          );
+        }}
       </Show>
     </div>
   );

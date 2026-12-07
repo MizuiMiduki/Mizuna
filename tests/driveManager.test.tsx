@@ -776,4 +776,61 @@ describe('ScrollToTopButton', () => {
     expect(uploadedFile.type).toBe('video/mp4');
     expect(uploadedFile.name).toBe('clip.mp4');
   });
+
+  it('opens full-screen rotatable lightbox when tapping image preview in DriveView detail modal', async () => {
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+
+    const imageFile = {
+      id: 'img-lb-1',
+      name: 'landscape.png',
+      type: 'image/png',
+      url: 'https://misskey.io/files/landscape.png',
+      thumbnailUrl: 'https://misskey.io/files/landscape-thumb.webp',
+      size: 4096,
+    };
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1000, usage: 100 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/files')) {
+        return new Response(JSON.stringify([imageFile]), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    // ファイルカードをクリックして詳細モーダルを開く
+    fireEvent.click(await screen.findByText('landscape.png'));
+    const zoomTrigger = await screen.findByRole('button', { name: '画像を最大表示' });
+    fireEvent.click(zoomTrigger);
+
+    // 最大表示ライトボックスが開く
+    const dialog = await screen.findByRole('dialog', { name: 'landscape.png' });
+    expect(dialog).toBeInTheDocument();
+
+    const rotateRight = screen.getByRole('button', { name: '右に90度回転' });
+    const rotateLeft = screen.getByRole('button', { name: '左に90度回転' });
+
+    fireEvent.click(rotateRight);
+    const lightboxImg = dialog.querySelector('.mizuna-drive-lightbox-img') as HTMLImageElement;
+    await waitFor(() => {
+      expect(lightboxImg).toHaveStyle({ transform: 'rotate(90deg)' });
+    });
+
+    fireEvent.click(rotateLeft);
+    await waitFor(() => {
+      expect(lightboxImg).toHaveStyle({ transform: 'rotate(0deg)' });
+    });
+  });
 });
