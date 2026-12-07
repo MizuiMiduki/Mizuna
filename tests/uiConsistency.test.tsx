@@ -10,10 +10,17 @@ import { ModalActions } from '../src/components/ModalActions';
 
 const ROOT_DIR = process.cwd();
 const COMPONENTS_DIR = path.join(ROOT_DIR, 'src/components');
-const APP_CSS_PATH = path.join(ROOT_DIR, 'src/styles/app.css');
+const STYLES_DIR = path.join(ROOT_DIR, 'src/styles');
 
 function readComponent(name: string): string {
   return fs.readFileSync(path.join(COMPONENTS_DIR, name), 'utf8');
+}
+
+function readAllStyles(): string {
+  const files = (fs.readdirSync(STYLES_DIR) as string[])
+    .filter((f) => f.endsWith('.css'))
+    .sort();
+  return files.map((f) => fs.readFileSync(path.join(STYLES_DIR, f), 'utf8')).join('\n');
 }
 
 describe('UI Design & Consistency Guards', () => {
@@ -95,8 +102,8 @@ describe('UI Design & Consistency Guards', () => {
       }
     });
 
-    it('app.css keeps primary modal actions non-wrapping so Cancel and Save stay side by side', () => {
-      const css = fs.readFileSync(APP_CSS_PATH, 'utf8');
+    it('styles keep primary modal actions non-wrapping so Cancel and Save stay side by side', () => {
+      const css = readAllStyles();
       expect(css).toMatch(
         /\.mizuna-drive-modal-actions-group\.is-primary\s*\{[^}]*margin-left:\s*auto;[^}]*flex-wrap:\s*nowrap;/s
       );

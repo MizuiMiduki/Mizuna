@@ -1,0 +1,681 @@
+:root {
+  /* Material Design 3 Baseline Tokens (Light) */
+  --primary: #00658e;
+  --on-primary: #ffffff;
+  --primary-container: #c7e7ff;
+  --on-primary-container: #001e2e;
+  --secondary: #4f616e;
+  --on-secondary: #ffffff;
+  --secondary-container: #d2e5f5;
+  --on-secondary-container: #0b1d29;
+  --tertiary: #63597c;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #e8ddff;
+  --on-tertiary-container: #1f1635;
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+  --error-container: #ffdad6;
+  --on-error-container: #410002;
+  --background: #fcfcff;
+  --on-background: #191c1e;
+  --surface: #f9f9fc;
+  --on-surface: #191c1e;
+  --surface-variant: #dde3ea;
+  --on-surface-variant: #41484d;
+  --outline: #71787e;
+  --outline-variant: #c1c7ce;
+  --shadow: #000000;
+  --scrim: #000000;
+  --inverse-surface: #2e3133;
+  --inverse-on-surface: #f0f1f3;
+  --inverse-primary: #85cfff;
+  --surface-dim: #d9dadd;
+  --surface-bright: #f9f9fc;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f3f3f6;
+  --surface-container: #edeef0;
+  --surface-container-high: #e7e8eb;
+  --surface-container-highest: #e2e2e5;
+
+  --main_color: #2b8cbe;
+  --text_color: #181c20;
+  --button_text_color: #181c20;
+  --background_color: #f8fafe;
+  --mizuna-radius-xl: 24px;
+  --mizuna-radius-lg: 18px;
+  --mizuna-radius-md: 14px;
+  --mizuna-radius-pill: 9999px;
+
+  /* UI表示サイズ基準変数 (通常モード: 1.0x) */
+  --mizuna-btn-h: 38px;
+  --mizuna-btn-pad: 0 16px;
+  --mizuna-btn-font: 0.84rem;
+  --mizuna-btn-icon: 18px;
+
+  --mizuna-send-btn-h: 42px;
+  --mizuna-send-btn-pad: 0 22px;
+  --mizuna-send-btn-font: 0.90rem;
+
+  --mizuna-seg-track-h: 38px;
+  --mizuna-seg-pill-h: 32px;
+  --mizuna-seg-pill-pad: 0 10px;
+  --mizuna-seg-pill-font: 0.78rem;
+  --mizuna-seg-pill-icon: 16px;
+
+  --mizuna-chip-h: 36px;
+  --mizuna-chip-pad: 0 13px;
+  --mizuna-chip-font: 0.80rem;
+  --mizuna-chip-icon: 17px;
+
+  --mizuna-input-h: 38px;
+}
+
+body.dark,
+:root.dark,
+html.dark {
+  /* Material Design 3 Baseline Tokens (Dark) */
+  --primary: #85cfff;
+  --on-primary: #00344c;
+  --primary-container: #004c6c;
+  --on-primary-container: #c7e7ff;
+  --secondary: #b6c9d8;
+  --on-secondary: #21323e;
+  --secondary-container: #374955;
+  --on-secondary-container: #d2e5f5;
+  --tertiary: #cdc0e9;
+  --on-tertiary: #342b4b;
+  --tertiary-container: #4b4263;
+  --on-tertiary-container: #e8ddff;
+  --error: #ffb4ab;
+  --on-error: #690005;
+  --error-container: #93000a;
+  --on-error-container: #ffb4ab;
+  --background: #191c1e;
+  --on-background: #e2e2e5;
+  --surface: #111416;
+  --on-surface: #e2e2e5;
+  --surface-variant: #41484d;
+  --on-surface-variant: #c1c7ce;
+  --outline: #8b9198;
+  --outline-variant: #41484d;
+  --shadow: #000000;
+  --scrim: #000000;
+  --inverse-surface: #e2e2e5;
+  --inverse-on-surface: #2e3133;
+  --inverse-primary: #00658e;
+  --surface-dim: #111416;
+  --surface-bright: #37393c;
+  --surface-container-lowest: #0c0e10;
+  --surface-container-low: #191c1e;
+  --surface-container: #1d2022;
+  --surface-container-high: #282a2c;
+  --surface-container-highest: #333537;
+}
+
+/* ==========================================================================
+   Material Symbols Icons & Spinner Baseline
+   ========================================================================== */
+@font-face {
+  font-family: "Material Symbols Outlined";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../assets/fonts/material-symbols-outlined.woff2") format("woff2");
+}
+
+/* スピナー進捗インジケーター（純粋なdiv/spanで描画しブラウザ既定コントロールの四角いチラつきを防止） */
+.mizuna-spinner,
+progress.circle {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--primary) 22%, transparent);
+  border-top-color: var(--primary);
+  animation: mizuna-spin 0.8s linear infinite;
+  box-sizing: border-box;
+  background: transparent;
+  flex-shrink: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  overflow: hidden;
+}
+
+progress.circle::-webkit-progress-bar {
+  background: transparent;
+}
+progress.circle::-webkit-progress-value {
+  background: transparent;
+}
+
+.mizuna-spinner.small,
+progress.circle.small {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+}
+
+.mizuna-spinner.large,
+progress.circle.large {
+  width: 36px;
+  height: 36px;
+  border-width: 3.5px;
+}
+
+@keyframes mizuna-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Material Symbols Icons Baseline */
+i,
+.material-symbols-outlined,
+.icon {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'liga';
+  -webkit-font-feature-settings: 'liga';
+  user-select: none;
+  vertical-align: middle;
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+}
+
+/* MFM斜体などの例外を保証 */
+i[style*="oblique"],
+i[style*="italic"] {
+  font-family: inherit;
+  font-feature-settings: normal;
+  -webkit-font-feature-settings: normal;
+  white-space: inherit;
+  user-select: auto;
+  vertical-align: baseline;
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  box-sizing: border-box;
+  /* BeerCSSの * { border-radius: inherit } により内側テキストやtextareaが角丸で削られる現象を防止 */
+  border-radius: 0;
+}
+
+/* BeerCSSによるボタン内img/svgの1.5rem強制縮小およびクリック時の0.5rem角丸化を解除 */
+:is(button, .button, .chip, .field) > :is(img, svg):not(.responsive) {
+  min-inline-size: 0;
+  max-inline-size: none;
+  min-block-size: 0;
+  max-block-size: none;
+}
+
+/* BeerCSSの :is(.button,button):not(.chip).active による border-radius: .5rem!important (四角化) を防止 */
+:is(.button, button):not(.chip):active,
+:is(.button, button):not(.chip).active {
+  border-radius: inherit;
+}
+
+/* 各種ボタンおよびUIコントロールの長押し時に文字選択されて判定が外れる現象を防止 */
+button,
+button *,
+[role="button"],
+[role="button"] *,
+.button,
+.button *,
+.chip,
+.chip *,
+summary,
+.mizuna-btn,
+.mizuna-btn *,
+.mizuna-tip-anchor,
+.mizuna-tip-anchor *,
+.mizuna-topbar,
+.mizuna-topbar *,
+.mizuna-dock,
+.mizuna-dock *,
+.mizuna-composer-head,
+.mizuna-composer-foot,
+.mizuna-mfm-bar,
+.mizuna-mfm-bar * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
+}
+
+/* タッチデバイスでタップ後にBeerCSSの波紋(after)やfocus、ホバー色が残留する問題を解消 */
+@media (hover: none) {
+  :is(.wave, .chip, .button, button, nav.tabbed > a, .tabs > a, nav.toolbar > a):not(.slow-ripple, .ripple, .fast-ripple):after {
+    display: none !important;
+  }
+  button:focus:not(:focus-visible),
+  .button:focus:not(:focus-visible),
+  .chip:focus:not(:focus-visible) {
+    outline: none !important;
+  }
+
+  /* タッチ端末で指が離れた後のホバー色・変形の残留を防止（押下中 :active のみフィードバックを有効化） */
+  :is(
+    button,
+    .button,
+    .chip,
+    .mizuna-btn,
+    .mizuna-tool-chip,
+    .mizuna-tool-icon-btn,
+    .mizuna-cw-toggle-btn,
+    .mizuna-send-btn,
+    .mizuna-floating-back-btn,
+    .mizuna-topbar-btn,
+    .mizuna-vis-pill,
+    .mizuna-seg-pill,
+    .mizuna-media-edit,
+    .mizuna-media-remove,
+    .mizuna-color-dot,
+    .mizuna-color-picker-btn
+  ):hover:not(:active) {
+    transform: none !important;
+    box-shadow: none;
+  }
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+body {
+  overscroll-behavior-y: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100svh;
+  width: 100%;
+  font-family: "IBM Plex Sans JP", "Inter", system-ui, -apple-system, sans-serif;
+  background-color: var(--surface);
+  color: var(--on-surface);
+  overscroll-behavior-y: none;
+}
+
+/* アプリ全体のシェル（アンビエント背景グラデーション付き） */
+.mizuna-app-shell {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+  position: relative;
+  overflow-x: hidden;
+  background:
+    radial-gradient(
+      800px circle at 15% -10%,
+      color-mix(in srgb, var(--primary) 14%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      700px circle at 85% 5%,
+      color-mix(in srgb, var(--tertiary, var(--primary)) 10%, transparent),
+      transparent 65%
+    ),
+    var(--surface);
+}
+
+/* =========================================
+   グラスモーフィズム トップバー
+   ========================================= */
+.mizuna-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  width: 100%;
+  height: 62px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 20%, color-mix(in srgb, var(--outline-variant) 45%, transparent));
+  box-shadow: 0 2px 12px -2px color-mix(in srgb, var(--primary) 8%, transparent);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  user-select: none;
+}
+
+.mizuna-topbar-inner {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mizuna-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.mizuna-logo-wrap {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.mizuna-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mizuna-brand-title {
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--on-surface);
+}
+
+.mizuna-version-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--mizuna-radius-pill);
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  color: var(--primary);
+  letter-spacing: 0.02em;
+}
+
+.mizuna-canary-pill {
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: var(--mizuna-radius-pill);
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #f59e0b;
+  letter-spacing: 0.05em;
+}
+
+.mizuna-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mizuna-topbar-btn {
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  min-height: 38px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: var(--mizuna-radius-pill) !important;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent) !important;
+  background: color-mix(in srgb, var(--surface-container-high) 75%, transparent) !important;
+  color: var(--on-surface-variant) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.15s ease;
+}
+
+.mizuna-topbar-btn::before,
+.mizuna-topbar-btn::after {
+  display: none !important;
+  content: none !important;
+}
+
+.mizuna-topbar-btn i {
+  font-size: 20px !important;
+}
+
+@media (hover: hover) {
+  .mizuna-topbar-btn:hover:not(.is-active) {
+    background: var(--surface-container-highest) !important;
+    color: var(--on-surface) !important;
+  }
+}
+
+.mizuna-topbar-btn:active:not(.is-active) {
+  transform: scale(0.95);
+  background: var(--surface-container-highest) !important;
+  color: var(--on-surface) !important;
+}
+
+.mizuna-topbar-btn.is-active {
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface-container-highest)) !important;
+  border-color: color-mix(in srgb, var(--primary) 48%, transparent) !important;
+  color: var(--primary) !important;
+}
+
+/* プル・トゥ・リフレッシュ (pulltorefreshjs スタイル調整) */
+.ptr--ptr {
+  box-shadow: none !important;
+  background: color-mix(in srgb, var(--primary-container) 35%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.ptr--box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ptr--content {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-radius: var(--mizuna-radius-pill);
+  background: var(--surface-container-high);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.ptr--icon,
+.ptr--text {
+  color: var(--primary) !important;
+  margin: 0 !important;
+  font-size: 0.8rem !important;
+  font-weight: 700 !important;
+  display: inline-flex;
+  align-items: center;
+}
+
+.ptr--refresh .ptr--icon i {
+  animation: ptr-spin 0.9s linear infinite;
+}
+
+@keyframes ptr-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.is-spinning {
+  animation: ptr-spin 0.9s linear infinite;
+  display: inline-block;
+}
+
+/* お知らせバナー */
+.mizuna-news-wrap {
+  max-width: 720px;
+  width: 100%;
+  margin: 12px auto 0;
+  padding: 0 16px;
+}
+
+.mizuna-news-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--mizuna-radius-md);
+  background: color-mix(in srgb, var(--primary-container) 65%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+  cursor: pointer;
+}
+
+.mizuna-news-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.mizuna-news-title {
+  flex: 1;
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-icon-btn-sm {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mizuna-update-wrap {
+  max-width: 720px;
+  width: 100%;
+  margin: 10px auto 0;
+  padding: 0 16px;
+}
+
+.mizuna-update-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: var(--mizuna-radius-md);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.08);
+}
+
+.mizuna-update-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--on-primary);
+  letter-spacing: 0.04em;
+}
+
+.mizuna-update-title {
+  flex: 1;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-update-btn-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.15s ease;
+}
+
+.mizuna-update-btn-action:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+}
+
+.mizuna-update-btn-action:active {
+  transform: translateY(0);
+}
+
+.mizuna-update-btn-action i {
+  font-size: 15px;
+}
+
+/* =========================================
+   メインコンテナ
+   ========================================= */
+.mizuna-main-container {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 22px 16px 36px;
+  flex: 1;
+}
+
+.mizuna-loading-center {
+  min-height: 55vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+

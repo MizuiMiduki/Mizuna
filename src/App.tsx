@@ -1,28 +1,66 @@
 import { createEffect, Match, onSettled, Show, Switch } from 'solid-js';
-import { AboutView } from './components/AboutView';
-import { AccountView } from './components/AccountView';
-import { AddAccountView } from './components/AddAccountView';
-import { AnnouncementsView } from './components/AnnouncementsView';
-import { DebugMenu } from './components/DebugMenu';
+import { clientOnly } from '@solidjs/web';
 import { DialogHost } from './components/DialogHost';
 import { FooterNav } from './components/FooterNav';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { Header } from './components/Header';
 import { NoteView } from './components/NoteView';
-import { HistoryView } from './components/HistoryView';
-import { DriveView } from './components/DriveView';
-import { PrivacyPolicyView } from './components/PrivacyPolicyView';
-import { SettingsView } from './components/SettingsView';
-import { ShortcutsView } from './components/ShortcutsView';
 import { SnackbarHost } from './components/SnackbarHost';
 import { AppProvider, useApp, type ViewType } from './store/appStore';
 import { initAnalytics, trackPageView } from './utils/analytics';
 
 import { EASING, safeAnimate } from './utils/animation';
 
+const AboutView = clientOnly(() => import('./components/AboutView'), {
+  lazy: true,
+  export: 'AboutView',
+});
+const AccountView = clientOnly(() => import('./components/AccountView'), {
+  lazy: true,
+  export: 'AccountView',
+});
+const AddAccountView = clientOnly(() => import('./components/AddAccountView'), {
+  lazy: true,
+  export: 'AddAccountView',
+});
+const AnnouncementsView = clientOnly(() => import('./components/AnnouncementsView'), {
+  lazy: true,
+  export: 'AnnouncementsView',
+});
+const DebugMenu = clientOnly(() => import('./components/DebugMenu'), {
+  lazy: true,
+  export: 'DebugMenu',
+});
+const HistoryView = clientOnly(() => import('./components/HistoryView'), {
+  lazy: true,
+  export: 'HistoryView',
+});
+const DriveView = clientOnly(() => import('./components/DriveView'), {
+  lazy: true,
+  export: 'DriveView',
+});
+const PrivacyPolicyView = clientOnly(() => import('./components/PrivacyPolicyView'), {
+  lazy: true,
+  export: 'PrivacyPolicyView',
+});
+const SettingsView = clientOnly(() => import('./components/SettingsView'), {
+  lazy: true,
+  export: 'SettingsView',
+});
+const ShortcutsView = clientOnly(() => import('./components/ShortcutsView'), {
+  lazy: true,
+  export: 'ShortcutsView',
+});
+
 const DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history'];
 
 const renderDevDebugMenu = () => (import.meta.env.DEV ? <DebugMenu /> : null);
+
+const ViewLoadingFallback = () => (
+  <div class="mizuna-loading-center center-align middle-align">
+    <div class="mizuna-spinner large" />
+  </div>
+);
 
 function MainContent() {
   const { isInitializing, currentView, settings } = useApp();
@@ -174,31 +212,31 @@ function MainContent() {
               <NoteView />
             </Match>
             <Match when={currentView() === 'history'}>
-              <HistoryView />
+              <HistoryView fallback={<ViewLoadingFallback />} />
             </Match>
             <Match when={currentView() === 'accounts'}>
-              <AccountView />
+              <AccountView fallback={<ViewLoadingFallback />} />
             </Match>
             <Match when={currentView() === 'add_account'}>
-              <AddAccountView />
+              <AddAccountView fallback={<ViewLoadingFallback />} />
             </Match>
             <Match when={currentView() === 'settings'}>
-              <SettingsView />
+              <SettingsView fallback={<ViewLoadingFallback />} />
             </Match>
             <Match when={currentView() === 'shortcuts'}>
-              <ShortcutsView />
+              <ShortcutsView fallback={<ViewLoadingFallback />} />
             </Match>
             <Match when={currentView() === 'about'}>
-              <AboutView />
+              <AboutView fallback={<ViewLoadingFallback />} />
             </Match>
             <Match when={currentView() === 'announcements'}>
-              <AnnouncementsView />
+              <AnnouncementsView fallback={<ViewLoadingFallback />} />
             </Match>
             <Match when={currentView() === 'privacy'}>
-              <PrivacyPolicyView />
+              <PrivacyPolicyView fallback={<ViewLoadingFallback />} />
             </Match>
             <Match when={currentView() === 'drive'}>
-              <DriveView />
+              <DriveView fallback={<ViewLoadingFallback />} />
             </Match>
           </Switch>
         </Show>

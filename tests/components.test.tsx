@@ -105,7 +105,7 @@ describe('UI Components', () => {
       // @ts-ignore
       const path = await import('node:path');
       // @ts-ignore
-      const cssPath = path.resolve(process.cwd(), 'src/styles/app.css');
+      const cssPath = path.resolve(process.cwd(), 'src/styles/base.css');
       const cssContent = fs.readFileSync(cssPath, 'utf-8');
 
       expect(cssContent).toMatch(/overscroll-behavior-y:\s*none/);

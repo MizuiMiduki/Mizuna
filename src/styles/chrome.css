@@ -1,0 +1,1946 @@
+/* =========================================
+   フローティング ボトムドック (FooterNav)
+   ========================================= */
+.mizuna-dock-wrapper {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: 100vw;
+  z-index: 90;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+  pointer-events: none;
+  box-sizing: border-box;
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+
+.mizuna-floating-dock {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--mizuna-radius-pill);
+  background: color-mix(in srgb, var(--primary) 3.5%, color-mix(in srgb, var(--surface-container-high) 94%, transparent));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, color-mix(in srgb, var(--outline-variant) 60%, transparent));
+  box-shadow:
+    0 14px 36px -6px color-mix(in srgb, var(--primary) 14%, rgba(0, 0, 0, 0.16)),
+    0 2px 10px rgba(0, 0, 0, 0.06);
+  max-width: calc(100vw - 24px);
+  width: max-content;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.mizuna-floating-dock:active {
+  cursor: grabbing;
+}
+
+/* スライドするアクティブインジケーター（ピルハイライト） */
+.mizuna-dock-active-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--mizuna-radius-pill);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 48%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--primary) 14%, transparent);
+  pointer-events: none;
+  z-index: 0;
+  box-sizing: border-box;
+  transform-origin: center center;
+  will-change: transform, width, height, opacity;
+}
+
+.mizuna-dock-active-pill.is-animated {
+  transition:
+    transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.2s ease-out;
+}
+
+/* フッター内全ボタン共通：BeerCSSのデフォルト角丸エフェクト(::before/::after)を完全無効化し、すべて統一ピル形状に揃える */
+.mizuna-dock-avatar-btn,
+.mizuna-m3e-item {
+  position: relative;
+  z-index: 1;
+  height: 56px !important;
+  min-height: 56px !important;
+  block-size: 56px !important;
+  margin: 0 !important;
+  border-radius: var(--mizuna-radius-pill) !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--on-surface-variant) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  cursor: pointer;
+  text-transform: none;
+  transition:
+    color 0.2s ease-out,
+    transform 0.1s ease-out;
+}
+
+.mizuna-dock-avatar-btn:active,
+.mizuna-m3e-item:active {
+  transform: scale(0.94);
+}
+
+.mizuna-dock-avatar-btn::before,
+.mizuna-dock-avatar-btn::after,
+.mizuna-m3e-item::before,
+.mizuna-m3e-item::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* ホバー時（非アクティブ時のみ背景を軽く表示、タッチ端末の擬似ホバー残存を防ぐため hover: hover かつ pointer: fine のみ適用） */
+@media (hover: hover) and (pointer: fine) {
+  .mizuna-floating-dock:not(.is-dragging):not(.is-swiping) .mizuna-dock-avatar-btn:hover:not(.is-active),
+  .mizuna-floating-dock:not(.is-dragging):not(.is-swiping) .mizuna-m3e-item:hover:not(.is-active) {
+    background: color-mix(in srgb, var(--on-surface) 6%, transparent) !important;
+    color: var(--on-surface) !important;
+  }
+}
+
+/* スワイプ中・スワイプ直後、またはホバー非対応デバイスではホバー背景を一切無効化 */
+.mizuna-floating-dock.is-dragging .mizuna-dock-avatar-btn,
+.mizuna-floating-dock.is-dragging .mizuna-m3e-item,
+.mizuna-floating-dock.is-swiping .mizuna-dock-avatar-btn,
+.mizuna-floating-dock.is-swiping .mizuna-m3e-item {
+  background: transparent !important;
+}
+
+.mizuna-dock-avatar-btn.is-active,
+.mizuna-m3e-item.is-active {
+  color: var(--primary) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* 左側：ユーザーアイコンボタン（高さ54pxの統一カプセル内に40pxアイコンを配置し、右側のアイコン＋文字の高さと揃える） */
+.mizuna-dock-avatar-btn {
+  width: 54px !important;
+  min-width: 54px !important;
+  inline-size: 54px !important;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mizuna-dock-avatar-btn > .mizuna-dock-avatar,
+.mizuna-dock-avatar {
+  width: 40px !important;
+  height: 40px !important;
+  inline-size: 40px !important;
+  block-size: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  max-width: 40px !important;
+  max-height: 40px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.mizuna-dock-divider {
+  width: 1px;
+  height: 30px;
+  background: color-mix(in srgb, var(--outline-variant) 60%, transparent);
+  margin: 0 2px;
+}
+
+.mizuna-dock-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 右側：Material 3 Expressive (M3e) 縦積みナビゲーションアイテム */
+.mizuna-m3e-item {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 72px !important;
+  max-width: 96px !important;
+  padding: 0 14px !important;
+  flex-shrink: 0;
+  box-sizing: border-box !important;
+}
+
+.mizuna-m3e-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: 26px;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.mizuna-m3e-indicator i {
+  font-size: 24px !important;
+  font-variation-settings: 'FILL' 0, 'wght' 500;
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 0.2s ease,
+    font-variation-settings 0.25s ease;
+}
+
+.mizuna-m3e-item.is-active .mizuna-m3e-indicator i {
+  font-variation-settings: 'FILL' 1, 'wght' 600;
+  color: var(--primary);
+  transform: scale(1.06);
+}
+
+.mizuna-m3e-label {
+  font-size: 0.73rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: inherit;
+  transition: color 0.2s ease;
+}
+
+.mizuna-m3e-item.is-active .mizuna-m3e-label {
+  color: var(--primary);
+}
+
+/* 表示サイズ「大」時のボトムドック拡大 */
+html.ui-size-large .mizuna-floating-dock {
+  padding: 8px 12px !important;
+  gap: 10px !important;
+}
+
+html.ui-size-large .mizuna-dock-avatar-btn,
+html.ui-size-large .mizuna-m3e-item {
+  height: 62px !important;
+  min-height: 62px !important;
+  block-size: 62px !important;
+}
+
+html.ui-size-large .mizuna-dock-avatar-btn {
+  width: 62px !important;
+  min-width: 62px !important;
+  inline-size: 62px !important;
+}
+
+html.ui-size-large .mizuna-dock-avatar {
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
+
+html.ui-size-large .mizuna-m3e-item {
+  min-width: 80px !important;
+  padding: 0 16px !important;
+}
+
+html.ui-size-large .mizuna-m3e-indicator i {
+  font-size: 26px !important;
+}
+
+html.ui-size-large .mizuna-m3e-label {
+  font-size: 0.80rem !important;
+}
+
+/* =========================================
+   トースト通知 ＆ モーダルポップアップ
+   ========================================= */
+.mizuna-toast-container {
+  position: fixed;
+  top: 74px;
+  right: 16px;
+  z-index: 20000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.mizuna-toast-card {
+  position: relative;
+  overflow: hidden;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 280px;
+  padding: 12px 14px 15px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-container-highest) 90%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent);
+  box-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.18);
+  color: var(--on-surface);
+}
+
+.mizuna-toast-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mizuna-toast-icon i {
+  font-size: 20px !important;
+}
+
+.mizuna-toast-icon.is-success {
+  background: color-mix(in srgb, #10b981 16%, transparent);
+  color: #10b981;
+}
+
+.mizuna-toast-icon.is-info {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--primary);
+}
+
+.mizuna-toast-icon.is-warning {
+  background: color-mix(in srgb, #f59e0b 18%, transparent);
+  color: #f59e0b;
+}
+
+.mizuna-toast-icon.is-error {
+  background: color-mix(in srgb, var(--error) 16%, transparent);
+  color: var(--error);
+}
+
+.mizuna-toast-content {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.mizuna-toast-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  margin-bottom: 1px;
+}
+
+.mizuna-toast-msg {
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.mizuna-toast-close {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.mizuna-toast-close:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent) !important;
+}
+
+/* トースト下部 残り時間カウントダウンバー */
+.mizuna-toast-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3.5px;
+  background: color-mix(in srgb, var(--outline-variant) 35%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mizuna-toast-progress-bar {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.mizuna-toast-progress-bar.is-success {
+  background: #10b981;
+}
+
+.mizuna-toast-progress-bar.is-info {
+  background: var(--primary);
+}
+
+.mizuna-toast-progress-bar.is-warning {
+  background: #f59e0b;
+}
+
+.mizuna-toast-progress-bar.is-error {
+  background: var(--error);
+}
+
+/* モーダルダイアログ (DialogHost) */
+.mizuna-modal-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 450;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+/* 確認ダイアログは通常モーダル(450)や加工モーダル(10000)よりも上位レイヤーに表示 */
+.mizuna-dialog-portal {
+  z-index: 15000;
+}
+
+.mizuna-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 14, 22, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  touch-action: manipulation;
+}
+
+.mizuna-modal-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
+  border-radius: 28px;
+  padding: 28px 24px 22px;
+  background: color-mix(in srgb, var(--surface-container-low) 96%, transparent);
+  backdrop-filter: blur(24px);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  box-shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.32),
+    0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+  color: var(--on-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  opacity: 0;
+}
+
+.mizuna-modal-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 14px;
+}
+
+.mizuna-modal-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.mizuna-modal-icon i {
+  font-size: 28px !important;
+}
+
+.mizuna-modal-icon.is-primary,
+.mizuna-modal-icon.is-info {
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  color: var(--primary);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+.mizuna-modal-icon.is-warning {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+  box-shadow: 0 8px 20px rgba(245, 158, 11, 0.18);
+}
+
+.mizuna-modal-icon.is-danger {
+  background: color-mix(in srgb, var(--error) 15%, transparent);
+  color: var(--error);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--error) 20%, transparent);
+}
+
+.mizuna-modal-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 3px 10px;
+  border-radius: var(--mizuna-radius-pill);
+  margin-bottom: 8px;
+}
+
+.mizuna-modal-badge.is-primary,
+.mizuna-modal-badge.is-info {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+
+.mizuna-modal-badge.is-warning {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+}
+
+.mizuna-modal-badge.is-danger {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  color: var(--error);
+}
+
+.mizuna-modal-title {
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  margin: 0;
+  color: var(--on-surface);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.mizuna-modal-body {
+  width: 100%;
+  margin-bottom: 22px;
+}
+
+.mizuna-modal-text,
+.mizuna-modal-html {
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--on-surface-variant);
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.mizuna-modal-AlertBox {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(245, 158, 11, 0.11);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: var(--on-surface);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/* モーダル内のリンクカード */
+.mizuna-modal-linkcard {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-container-high) 85%, transparent);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--on-surface);
+  text-align: left;
+  transition: all 0.18s ease;
+}
+
+.mizuna-modal-linkcard:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface-container-high));
+  transform: translateY(-1px);
+}
+
+.mizuna-modal-linkcard-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mizuna-modal-linkcard-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mizuna-modal-linkcard-label {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--primary);
+}
+
+.mizuna-modal-linkcard-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-modal-linkcard-arrow {
+  font-size: 18px !important;
+  color: var(--on-surface-variant);
+  opacity: 0.7;
+}
+
+/* モーダル下部アクションボタン群 */
+.mizuna-modal-actions {
+  display: flex;
+  width: 100%;
+  gap: 10px;
+}
+
+.mizuna-modal-btn {
+  flex: 1;
+  height: 44px !important;
+  padding: 0 18px !important;
+  margin: 0 !important;
+  border-radius: var(--mizuna-radius-pill) !important;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.18s ease;
+}
+
+.mizuna-modal-btn:active {
+  transform: scale(0.97);
+  opacity: 0.92;
+}
+
+.mizuna-modal-btn.is-primary {
+  border: none !important;
+  background: var(--primary) !important;
+  color: var(--on-primary) !important;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 32%, transparent);
+}
+
+@media (hover: hover) {
+  .mizuna-modal-btn.is-primary:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.mizuna-modal-btn.is-secondary {
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 85%, transparent) !important;
+  background: var(--surface-container) !important;
+  color: var(--on-surface) !important;
+}
+
+@media (hover: hover) {
+  .mizuna-modal-btn.is-secondary:hover {
+    background: var(--surface-container-high) !important;
+  }
+}
+
+.mizuna-modal-btn.is-danger {
+  border: none !important;
+  background: var(--error) !important;
+  color: var(--on-error) !important;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--error) 32%, transparent);
+}
+
+.mizuna-modal-btn.is-ghost {
+  border: none !important;
+  background: transparent !important;
+  color: var(--on-surface-variant) !important;
+}
+
+/* =========================================
+   フォーム上のアカウント切り替えポップアップ (NoteView)
+   ========================================= */
+.mizuna-picker-modal {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(85svh - 32px);
+  border-radius: 28px;
+  padding: 18px;
+  background: var(--surface-container-low);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  box-shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+  color: var(--on-surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.mizuna-picker-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mizuna-picker-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mizuna-picker-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mizuna-picker-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  margin: 0 0 2px;
+  letter-spacing: -0.01em;
+}
+
+.mizuna-picker-sub {
+  font-size: 0.76rem;
+  color: var(--on-surface-variant);
+  margin: 0;
+}
+
+.mizuna-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 60svh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 6px 2px 2px;
+  box-sizing: border-box;
+}
+
+.mizuna-picker-item {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box !important;
+  height: auto !important;
+  min-height: 58px;
+  padding: 10px 14px !important;
+  margin: 0 !important;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent) !important;
+  background: var(--surface-container) !important;
+  color: var(--on-surface) !important;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  text-transform: none;
+  text-align: left;
+  transition: all 0.18s ease;
+}
+
+.mizuna-picker-item:hover {
+  border-color: color-mix(in srgb, var(--primary) 50%, transparent) !important;
+  background: var(--surface-container-high) !important;
+  transform: translateY(-1px);
+}
+
+.mizuna-picker-item.is-active {
+  border-color: var(--primary) !important;
+  background: color-mix(in srgb, var(--primary-container) 45%, var(--surface-container)) !important;
+}
+
+.mizuna-picker-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  border: none !important;
+  background: transparent !important;
+  color: inherit !important;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.mizuna-picker-check-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--on-surface-variant) !important;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mizuna-picker-check-btn:hover {
+  background: color-mix(in srgb, var(--primary) 12%, transparent) !important;
+  color: var(--primary) !important;
+}
+
+.mizuna-picker-check-btn.is-checked {
+  color: var(--primary) !important;
+}
+
+.mizuna-picker-multi-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--surface-container-low);
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-picker-multi-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mizuna-picker-multi-btn {
+  padding: 4px 10px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent) !important;
+  background: var(--surface-container) !important;
+  color: var(--primary) !important;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-transform: none;
+}
+
+.mizuna-picker-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mizuna-picker-confirm-btn {
+  width: 100%;
+  justify-content: center;
+  gap: 8px;
+}
+
+.mizuna-picker-avatar {
+  width: 40px !important;
+  height: 40px !important;
+  inline-size: 40px !important;
+  block-size: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mizuna-picker-user {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+}
+
+.mizuna-picker-name {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 700;
+  width: 100%;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-picker-handle {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--on-surface-variant);
+  width: 100%;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-picker-active-badge {
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.mizuna-picker-active-badge i {
+  font-size: 22px !important;
+}
+
+.mizuna-picker-radio {
+  font-size: 20px !important;
+  color: var(--on-surface-variant);
+  opacity: 0.35;
+}
+
+.mizuna-picker-footer {
+  display: flex;
+  gap: 10px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+}
+
+.mizuna-picker-footer .mizuna-modal-btn {
+  height: 40px !important;
+  font-size: 0.82rem;
+  gap: 6px;
+}
+
+.mizuna-picker-footer .mizuna-modal-btn i {
+  font-size: 17px !important;
+}
+
+/* =========================================
+   長押し・長時間ホバー専用 TIPS バブル (HoldHoverTip)
+   ========================================= */
+.mizuna-tip-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mizuna-tip-bubble {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 320;
+  pointer-events: none;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.4);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: max-content;
+  max-width: min(400px, calc(100vw - 28px));
+  user-select: none;
+}
+
+.mizuna-tip-bubble.is-top {
+  bottom: calc(100% + 10px);
+}
+
+.mizuna-tip-bubble.is-bottom {
+  top: calc(100% + 10px);
+}
+
+.mizuna-tip-title {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #ffffff;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.mizuna-tip-sub {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #94a3b8;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.mizuna-about-details-card {
+  margin-bottom: 16px;
+}
+
+/* =========================================
+   開発環境専用 デバッグメニュー (DebugMenu)
+   画面右端に小さく収納され、ホバー・タップで引き出せるエッジタブ仕様
+   ========================================= */
+.mizuna-debug-root {
+  position: fixed;
+  bottom: 92px;
+  right: 0;
+  z-index: 500;
+}
+
+.mizuna-debug-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px !important;
+  min-height: 28px !important;
+  block-size: 28px !important;
+  padding: 0 8px 0 6px !important;
+  margin: 0 !important;
+  border-radius: 10px 0 0 10px !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  border-right: none !important;
+  background: rgba(15, 23, 42, 0.85) !important;
+  color: #38bdf8 !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.65rem;
+  font-weight: 800;
+  cursor: pointer;
+  opacity: 0.42;
+  transform: translateX(calc(100% - 18px));
+  box-shadow: -2px 4px 12px rgba(0, 0, 0, 0.2);
+  transition:
+    transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.2s ease,
+    background-color 0.18s ease;
+}
+
+.mizuna-debug-trigger::before,
+.mizuna-debug-trigger::after {
+  display: none !important;
+  content: none !important;
+}
+
+.mizuna-debug-trigger i {
+  font-size: 13px !important;
+  width: 14px !important;
+  min-width: 14px !important;
+  inline-size: 14px !important;
+  min-inline-size: 14px !important;
+  height: 14px !important;
+  min-height: 14px !important;
+  block-size: 14px !important;
+  min-block-size: 14px !important;
+}
+
+.mizuna-debug-trigger:hover,
+.mizuna-debug-trigger.is-open {
+  opacity: 1;
+  transform: translateX(0);
+  background: rgba(15, 23, 42, 0.96) !important;
+}
+
+.mizuna-debug-panel {
+  position: fixed;
+  bottom: 126px;
+  right: 12px;
+  width: min(370px, calc(100vw - 32px));
+  max-height: calc(100svh - 100px);
+  overflow-y: auto;
+  border-radius: 20px;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #f8fafc;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.5);
+}
+
+.mizuna-debug-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.mizuna-debug-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.mizuna-debug-title i {
+  font-size: 18px !important;
+  color: #38bdf8;
+}
+
+.mizuna-debug-env-tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+}
+
+.mizuna-debug-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mizuna-debug-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mizuna-debug-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+}
+
+.mizuna-debug-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.mizuna-debug-row {
+  display: flex;
+  gap: 6px;
+}
+
+.mizuna-debug-row.top-gap {
+  margin-top: 4px;
+}
+
+.mizuna-debug-chip {
+  height: 30px !important;
+  padding: 0 8px !important;
+  margin: 0 !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  background: rgba(30, 41, 59, 0.8) !important;
+  color: #cbd5e1 !important;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.mizuna-debug-chip:hover,
+.mizuna-debug-chip.is-active {
+  border-color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.18) !important;
+  color: #38bdf8 !important;
+}
+
+.mizuna-debug-btn {
+  flex: 1;
+  height: 34px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  background: rgba(30, 41, 59, 0.9) !important;
+  color: #f1f5f9 !important;
+  font-size: 0.74rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.mizuna-debug-btn i {
+  font-size: 15px !important;
+  color: #38bdf8;
+}
+
+.mizuna-debug-btn:hover {
+  border-color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.14) !important;
+}
+
+.mizuna-debug-btn.is-danger {
+  border-color: rgba(244, 63, 94, 0.35) !important;
+  color: #fda4af !important;
+}
+
+.mizuna-debug-btn.is-danger i {
+  color: #f43f5e;
+}
+
+.mizuna-debug-btn.is-danger:hover {
+  background: rgba(244, 63, 94, 0.2) !important;
+  border-color: #f43f5e !important;
+}
+
+.mizuna-debug-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mizuna-color-swatch {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  border: 2px solid rgba(255, 255, 255, 0.65) !important;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.mizuna-color-swatch:hover {
+  transform: scale(1.15);
+}
+
+.mizuna-debug-json {
+  margin: 6px 0 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  color: #7dd3fc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+  line-height: 1.4;
+  max-height: 180px;
+  overflow: auto;
+}
+
+/* =========================================
+   モバイルレスポンシブ最適化
+   ========================================= */
+@media screen and (max-width: 600px) {
+  .mizuna-main-container {
+    padding: 14px 12px 32px;
+  }
+
+  .mizuna-composer-header {
+    padding: 12px 14px;
+  }
+
+  .mizuna-vis-pill span {
+    display: none;
+  }
+
+  .mizuna-vis-pill {
+    padding: 0 10px !important;
+  }
+
+  .mizuna-editor-body {
+    padding: 14px 16px 10px;
+  }
+
+  .mizuna-composer-footer {
+    padding: 10px 14px;
+  }
+
+  .mizuna-dock-item span {
+    display: none;
+  }
+
+  .mizuna-dock-item {
+    padding: 0 12px !important;
+  }
+
+  .mizuna-dock-profile {
+    max-width: 170px;
+  }
+
+  .mizuna-dock-name,
+  .mizuna-dock-handle {
+    max-width: 105px;
+  }
+
+  .mizuna-input-group {
+    flex-wrap: wrap;
+    border-radius: var(--mizuna-radius-lg);
+    padding: 10px 12px;
+  }
+
+  .mizuna-server-combobox .mizuna-modern-input {
+    flex: 1 1 110px;
+  }
+
+  .mizuna-input-submit {
+    width: 100%;
+    margin-top: 6px !important;
+  }
+}
+
+/* =========================================
+   省電力モード・視差効果を減らす設定 (prefers-reduced-motion) 対応
+   OSの省電力モード有効時などにGPUブラーやアニメーション負荷を自動カット
+   ========================================= */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .mizuna-topbar,
+  .mizuna-floating-dock,
+  .mizuna-toast-card,
+  .mizuna-modal-backdrop,
+  .mizuna-modal-card,
+  .mizuna-picker-modal,
+  .mizuna-tip-bubble {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* =========================================
+   プライバシーポリシー画面 & モーダルリンク
+   ========================================= */
+.mizuna-modal-privacy-card {
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
+  background: color-mix(in srgb, var(--primary) 4%, transparent);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: all 0.2s ease;
+}
+
+.mizuna-modal-privacy-card:hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 38%, transparent);
+}
+
+.mizuna-link-btn {
+  background: transparent;
+  border: none;
+  color: var(--primary);
+  font-size: 0.88rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--mizuna-radius-sm);
+  transition: all 0.18s ease;
+}
+
+.mizuna-link-btn:hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  text-decoration: underline;
+}
+
+.mizuna-link-btn i {
+  font-size: 16px !important;
+}
+
+.mizuna-privacy-view {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding-bottom: 40px;
+}
+
+.mizuna-privacy-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.mizuna-privacy-card {
+  padding: 18px 20px;
+}
+
+.mizuna-privacy-section-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  margin: 0 0 10px 0;
+}
+
+.mizuna-privacy-text {
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--on-surface-variant);
+  margin: 0 0 10px 0;
+}
+
+.mizuna-privacy-text:last-child {
+  margin-bottom: 0;
+}
+
+.mizuna-privacy-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--primary);
+  text-decoration: underline;
+  font-weight: 600;
+  margin: 0 4px;
+}
+
+.mizuna-privacy-link i {
+  font-size: 14px !important;
+}
+
+.mizuna-privacy-footer-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+/* =========================================
+   UI表示サイズ (大 / 中 / 小 / シンプル)
+   ※ HTMLフォントサイズおよびUI要素（ボタン・入力・アイコン・余白）を
+      レイアウト崩れを起こさず安全・快適にスケーリング
+   ========================================= */
+html.ui-size-large {
+  font-size: 18px;
+  --mizuna-btn-h: 44px;
+  --mizuna-btn-pad: 0 18px;
+  --mizuna-btn-font: 0.90rem;
+  --mizuna-btn-icon: 20px;
+
+  --mizuna-send-btn-h: 48px;
+  --mizuna-send-btn-pad: 0 24px;
+  --mizuna-send-btn-font: 0.96rem;
+
+  --mizuna-seg-track-h: 44px;
+  --mizuna-seg-pill-h: 38px;
+  --mizuna-seg-pill-pad: 0 12px;
+  --mizuna-seg-pill-font: 0.84rem;
+  --mizuna-seg-pill-icon: 18px;
+
+  --mizuna-chip-h: 42px;
+  --mizuna-chip-pad: 0 15px;
+  --mizuna-chip-font: 0.86rem;
+  --mizuna-chip-icon: 19px;
+
+  --mizuna-input-h: 44px;
+}
+
+html.ui-size-large .mizuna-app-shell,
+body.ui-size-large .mizuna-app-shell,
+.mizuna-app-shell.ui-size-large {
+  padding-bottom: 140px !important;
+}
+
+html.ui-size-medium {
+  font-size: 14.5px;
+  --mizuna-btn-h: 35px;
+  --mizuna-btn-pad: 0 14px;
+  --mizuna-btn-font: 0.82rem;
+  --mizuna-btn-icon: 17px;
+
+  --mizuna-send-btn-h: 38px;
+  --mizuna-send-btn-pad: 0 18px;
+  --mizuna-send-btn-font: 0.86rem;
+
+  --mizuna-seg-track-h: 35px;
+  --mizuna-seg-pill-h: 29px;
+  --mizuna-seg-pill-pad: 0 8px;
+  --mizuna-seg-pill-font: 0.76rem;
+  --mizuna-seg-pill-icon: 15px;
+
+  --mizuna-chip-h: 33px;
+  --mizuna-chip-pad: 0 11px;
+  --mizuna-chip-font: 0.78rem;
+  --mizuna-chip-icon: 16px;
+
+  --mizuna-input-h: 35px;
+}
+
+html.ui-size-small {
+  font-size: 13.5px;
+  --mizuna-btn-h: 32px;
+  --mizuna-btn-pad: 0 12px;
+  --mizuna-btn-font: 0.80rem;
+  --mizuna-btn-icon: 15px;
+
+  --mizuna-send-btn-h: 35px;
+  --mizuna-send-btn-pad: 0 15px;
+  --mizuna-send-btn-font: 0.82rem;
+
+  --mizuna-seg-track-h: 32px;
+  --mizuna-seg-pill-h: 26px;
+  --mizuna-seg-pill-pad: 0 7px;
+  --mizuna-seg-pill-font: 0.74rem;
+  --mizuna-seg-pill-icon: 14px;
+
+  --mizuna-chip-h: 30px;
+  --mizuna-chip-pad: 0 9px;
+  --mizuna-chip-font: 0.76rem;
+  --mizuna-chip-icon: 15px;
+
+  --mizuna-input-h: 32px;
+}
+
+html.is-simple-mode,
+body.is-simple-mode {
+  --mizuna-btn-h: 30px;
+  --mizuna-btn-pad: 0 10px;
+  --mizuna-btn-font: 0.78rem;
+  --mizuna-btn-icon: 15px;
+
+  --mizuna-send-btn-h: 34px;
+  --mizuna-send-btn-pad: 0 14px;
+  --mizuna-send-btn-font: 0.82rem;
+
+  --mizuna-seg-track-h: 30px;
+  --mizuna-seg-pill-h: 25px;
+  --mizuna-seg-pill-pad: 0 6px;
+  --mizuna-seg-pill-font: 0.72rem;
+  --mizuna-seg-pill-icon: 14px;
+
+  --mizuna-chip-h: 28px;
+  --mizuna-chip-pad: 0 8px;
+  --mizuna-chip-font: 0.74rem;
+  --mizuna-chip-icon: 14px;
+
+  --mizuna-input-h: 30px;
+}
+
+/* =========================================
+   シンプル表示モード (Simple / Compact Mode)
+   ※ Vivaldi サイドバーや狭いウィンドウ向けの省スペース表示
+   - トップバー（ヘッダー）の非表示
+   - アイコンの小型化
+   - アカウントID・インスタンス名の非表示
+   - 全体のフォント・パディング・ボタンのコンパクト化
+   ========================================= */
+
+/* 1. ヘッダー (トップバー) の非表示 */
+body.is-simple-mode .mizuna-topbar,
+.mizuna-app-shell.is-simple-mode .mizuna-topbar {
+  display: none !important;
+}
+
+/* 2. メインコンテナの余白削減 */
+body.is-simple-mode .mizuna-main-container,
+.mizuna-app-shell.is-simple-mode .mizuna-main-container {
+  padding: 8px 10px 68px !important;
+  max-width: 620px;
+}
+
+/* 3. お知らせ・アップデートバナーの省スペース化 */
+body.is-simple-mode .mizuna-update-wrap,
+body.is-simple-mode .mizuna-news-wrap {
+  margin: 4px auto !important;
+}
+
+body.is-simple-mode .mizuna-update-card,
+body.is-simple-mode .mizuna-news-card {
+  padding: 6px 10px !important;
+  font-size: 0.78rem !important;
+  border-radius: var(--mizuna-radius-md, 8px) !important;
+}
+
+/* 4. コンポーザーカード */
+body.is-simple-mode .mizuna-studio-composer {
+  border-radius: var(--mizuna-radius-lg, 14px) !important;
+  box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.08) !important;
+}
+
+body.is-simple-mode .mizuna-composer-header {
+  padding: 8px 10px !important;
+  gap: 8px !important;
+}
+
+/* 5. 投稿者チップ & アイコン小型化 & アカウントID非表示 */
+body.is-simple-mode .mizuna-author-chip {
+  padding: 3px 8px 3px 4px !important;
+  gap: 6px !important;
+  max-width: min(200px, 45vw) !important;
+}
+
+body.is-simple-mode .mizuna-author-avatar {
+  width: 22px !important;
+  height: 22px !important;
+  inline-size: 22px !important;
+  block-size: 22px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+}
+
+body.is-simple-mode .mizuna-author-platform-badge {
+  display: none !important;
+}
+
+body.is-simple-mode .mizuna-author-simple-platform-badge {
+  display: inline-flex !important;
+  width: 18px;
+  height: 18px;
+}
+
+body.is-simple-mode .mizuna-author-name {
+  font-size: 0.78rem !important;
+}
+
+body.is-simple-mode .mizuna-author-instance {
+  display: none !important;
+}
+
+body.is-simple-mode .mizuna-author-chevron {
+  font-size: 16px !important;
+}
+
+/* 6. 公開範囲セレクター (アイコンのみで超スリム化) */
+body.is-simple-mode .mizuna-visibility-pills {
+  padding: 2px !important;
+  gap: 1px !important;
+}
+
+body.is-simple-mode .mizuna-vis-pill {
+  padding: 0 7px !important;
+  height: 26px !important;
+  line-height: 26px !important;
+}
+
+body.is-simple-mode .mizuna-vis-pill span {
+  display: none !important;
+}
+
+body.is-simple-mode .mizuna-vis-pill i {
+  font-size: 16px !important;
+}
+
+/* 7. CW エリア & メインテキストエリア */
+body.is-simple-mode .mizuna-cw-box {
+  padding: 6px 10px !important;
+  gap: 6px !important;
+}
+
+body.is-simple-mode .mizuna-cw-icon {
+  font-size: 17px !important;
+}
+
+body.is-simple-mode .mizuna-cw-textarea {
+  font-size: 0.85rem !important;
+  padding: 2px 0 !important;
+}
+
+body.is-simple-mode .mizuna-editor-body {
+  padding: 10px 12px 6px !important;
+}
+
+body.is-simple-mode .mizuna-main-textarea {
+  min-height: 96px !important;
+  font-size: 0.92rem !important;
+  line-height: 1.5 !important;
+}
+
+body.is-simple-mode .mizuna-editor-subrow {
+  margin-top: 4px !important;
+  min-height: 20px !important;
+}
+
+body.is-simple-mode .mizuna-suffix-badge {
+  font-size: 0.68rem !important;
+  padding: 2px 6px !important;
+}
+
+body.is-simple-mode .mizuna-editor-hint {
+  font-size: 0.68rem !important;
+}
+
+/* 8. メディアプレビュー */
+body.is-simple-mode .mizuna-media-gallery {
+  padding: 6px 10px !important;
+  gap: 6px !important;
+}
+
+body.is-simple-mode .mizuna-media-item {
+  width: 54px !important;
+  height: 54px !important;
+}
+
+body.is-simple-mode .mizuna-media-edit,
+body.is-simple-mode .mizuna-media-remove {
+  top: 3px;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+}
+
+body.is-simple-mode .mizuna-media-sensitive {
+  bottom: 3px;
+  left: 3px;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+}
+
+body.is-simple-mode .mizuna-media-sensitive i {
+  font-size: 11px !important;
+}
+
+body.is-simple-mode .mizuna-media-edit {
+  left: 3px;
+}
+
+body.is-simple-mode .mizuna-media-remove {
+  right: 3px;
+}
+
+body.is-simple-mode .mizuna-media-edit i,
+body.is-simple-mode .mizuna-media-remove i {
+  font-size: 11px !important;
+}
+
+/* 9. ツールバー & 送信ボタン */
+body.is-simple-mode .mizuna-composer-footer {
+  padding: 6px 10px !important;
+  gap: 6px !important;
+}
+
+body.is-simple-mode .mizuna-tool-group {
+  gap: 3px !important;
+}
+
+body.is-simple-mode .mizuna-tool-icon-btn,
+body.is-simple-mode .mizuna-cw-toggle-btn {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 7px !important;
+}
+
+body.is-simple-mode .mizuna-tool-icon-btn i,
+body.is-simple-mode .mizuna-cw-toggle-btn i {
+  font-size: 18px !important;
+}
+
+body.is-simple-mode .mizuna-cw-toggle-btn span {
+  font-size: 0.72rem !important;
+}
+
+body.is-simple-mode .mizuna-char-counter {
+  font-size: 0.76rem !important;
+}
+
+body.is-simple-mode .mizuna-progress-ring {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+body.is-simple-mode .mizuna-submit-btn {
+  height: 34px !important;
+  padding: 0 14px !important;
+  font-size: 0.82rem !important;
+  gap: 5px !important;
+}
+
+body.is-simple-mode .mizuna-submit-btn i {
+  font-size: 18px !important;
+}
+
+/* 10. フッターナビゲーション (Dock) */
+body.is-simple-mode .mizuna-dock-wrapper {
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+body.is-simple-mode .mizuna-floating-dock {
+  height: auto !important;
+  min-height: unset !important;
+  padding: 6px 8px !important;
+  gap: 6px !important;
+  border-radius: var(--mizuna-radius-pill, 9999px) !important;
+}
+
+/* アバターボタン & ナビゲーションアイテムを押しやすいピル（46px × 46px）に拡大 */
+body.is-simple-mode .mizuna-dock-avatar-btn,
+body.is-simple-mode .mizuna-m3e-item {
+  width: 46px !important;
+  min-width: 46px !important;
+  max-width: 46px !important;
+  inline-size: 46px !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  block-size: 46px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: var(--mizuna-radius-pill, 9999px) !important;
+  box-sizing: border-box !important;
+}
+
+/* アバター画像のサイズ（32px）とセンタリング */
+body.is-simple-mode .mizuna-dock-avatar-btn > .mizuna-dock-avatar,
+body.is-simple-mode .mizuna-dock-avatar {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  max-width: 32px !important;
+  max-height: 32px !important;
+  inline-size: 32px !important;
+  block-size: 32px !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: block !important;
+  vertical-align: middle !important;
+}
+
+/* 区切り線の高さを垂直中央揃え */
+body.is-simple-mode .mizuna-dock-divider {
+  width: 1px !important;
+  height: 24px !important;
+  margin: 0 2px !important;
+  align-self: center !important;
+}
+
+body.is-simple-mode .mizuna-dock-nav {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+/* ナビアイテムのインジケーター（アイコンコンテナ）のセンタリング */
+body.is-simple-mode .mizuna-m3e-indicator {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1 !important;
+}
+
+/* アイコンフォントのセンタリング＆サイズ（24pxで大きく押しやすく） */
+body.is-simple-mode .mizuna-m3e-indicator i {
+  font-size: 24px !important;
+  width: 24px !important;
+  height: 24px !important;
+  line-height: 24px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  vertical-align: middle !important;
+}
+
+body.is-simple-mode .mizuna-m3e-label {
+  display: none !important;
+}
+
+/* 11. 設定画面やその他の画面のコンパクト化 */
+body.is-simple-mode .mizuna-section-title {
+  font-size: 1.15rem !important;
+}
+
+body.is-simple-mode .mizuna-setting-card {
+  border-radius: 12px !important;
+}
+
+body.is-simple-mode .mizuna-setting-row {
+  padding: 10px 14px !important;
+}
+
+body.is-simple-mode .mizuna-setting-col {
+  padding: 10px 14px !important;
+}
+
+/* 12. 画像プレビューモーダルのシンプルモード調整 */
+body.is-simple-mode .mizuna-lightbox-bottombar-inner {
+  border-radius: var(--mizuna-radius-lg, 18px) !important;
+  padding: 10px 14px !important;
+}
+
+body.is-simple-mode .mizuna-lightbox-close-icon-btn {
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px !important;
+  min-height: 42px !important;
+}
+
+body.is-simple-mode .mizuna-lightbox-action-btn {
+  height: 44px !important;
+  padding: 0 20px !important;
+  font-size: 0.90rem !important;
+}
+

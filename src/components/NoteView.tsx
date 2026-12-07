@@ -1,4 +1,4 @@
-import { Portal } from '@solidjs/web';
+import { clientOnly, Portal } from '@solidjs/web';
 import {
   createEffect,
   createMemo,
@@ -69,11 +69,24 @@ import { getRecentHashtags, addRecentHashtag } from '../utils/hashtagStorage';
 import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmojiStorage';
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
-import { ToolsEditorModal } from './ToolsEditorModal';
 import { buildToolsEditorPresets } from '../utils/toolsBridge';
-import { DraftsModal } from './DraftsModal';
-import { DriveImagePickerModal } from './DriveImagePickerModal';
-import { CustomEmojiPickerModal } from './CustomEmojiPickerModal';
+
+const ToolsEditorModal = clientOnly(() => import('./ToolsEditorModal'), {
+  lazy: true,
+  export: 'ToolsEditorModal',
+});
+const DraftsModal = clientOnly(() => import('./DraftsModal'), {
+  lazy: true,
+  export: 'DraftsModal',
+});
+const DriveImagePickerModal = clientOnly(() => import('./DriveImagePickerModal'), {
+  lazy: true,
+  export: 'DriveImagePickerModal',
+});
+const CustomEmojiPickerModal = clientOnly(() => import('./CustomEmojiPickerModal'), {
+  lazy: true,
+  export: 'CustomEmojiPickerModal',
+});
 
 export function NoteView() {
   const {
