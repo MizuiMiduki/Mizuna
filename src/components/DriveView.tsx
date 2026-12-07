@@ -1744,15 +1744,6 @@ export function DriveView() {
                     <i>link</i>
                     <span>URLコピー</span>
                   </button>
-                  <a
-                    class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm"
-                    href={file().url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <i>open_in_new</i>
-                    <span>開く</span>
-                  </a>
                 </div>
               </div>
               <label class="mizuna-drive-field">

@@ -2212,7 +2212,7 @@ body {
   background: color-mix(in srgb, var(--surface) 52%, rgba(10, 14, 22, 0.68));
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  z-index: 500;
+  z-index: 2500;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
