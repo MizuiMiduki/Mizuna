@@ -10664,28 +10664,36 @@ body.dark .mizuna-mfm-toolbar-divider {
   max-width: 170px;
 }
 
-.mizuna-drive-modal-preview.is-zoomable {
+.mizuna-drive-modal-preview {
   position: relative;
-  cursor: zoom-in;
 }
 
-.mizuna-drive-modal-zoom-badge {
+.mizuna-drive-modal-zoom-btn {
   position: absolute;
   right: 8px;
   bottom: 8px;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  border: none;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.56);
+  background: rgba(0, 0, 0, 0.6);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
 }
 
-.mizuna-drive-modal-zoom-badge i {
-  font-size: 18px;
+.mizuna-drive-modal-zoom-btn:hover {
+  background: rgba(0, 0, 0, 0.8);
+  transform: scale(1.06);
+}
+
+.mizuna-drive-modal-zoom-btn i {
+  font-size: 19px;
 }
 
 .mizuna-drive-lightbox-img {

@@ -1663,23 +1663,17 @@ export function DriveView() {
             >
               <h3>ファイルの詳細</h3>
               <Show when={file().type?.startsWith('image/')}>
-                <div
-                  class="mizuna-drive-modal-preview is-zoomable"
-                  role="button"
-                  tabindex={0}
-                  aria-label="画像を最大表示"
-                  onClick={() => openDriveLightbox(file())}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      openDriveLightbox(file());
-                    }
-                  }}
-                >
+                <div class="mizuna-drive-modal-preview">
                   <img src={file().url} alt={file().comment || file().name} />
-                  <span class="mizuna-drive-modal-zoom-badge" aria-hidden="true">
+                  <button
+                    type="button"
+                    class="mizuna-drive-modal-zoom-btn"
+                    aria-label="画像を最大表示"
+                    title="最大表示"
+                    onClick={() => openDriveLightbox(file())}
+                  >
                     <i>zoom_in</i>
-                  </span>
+                  </button>
                 </div>
               </Show>
               <Show when={file().type?.startsWith('video/')}>
