@@ -360,6 +360,19 @@ describe('UI Components', () => {
       flush();
 
       expect(currentAppView()).toBe('accounts');
+
+      // 左端（accounts）で外側に引っ張ったあと、離す直前に内側へ少し戻っても隣のドライブへ誤遷移しないこと
+      vi.useFakeTimers();
+      fireEvent(dock, new PointerEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 100, button: 0 }));
+      vi.advanceTimersByTime(30);
+      fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 150, clientY: 100 }));
+      vi.advanceTimersByTime(20);
+      fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 190, clientY: 100 }));
+      fireEvent(dock, new PointerEvent('pointerup', { bubbles: true, clientX: 190, clientY: 100 }));
+      flush();
+      vi.useRealTimers();
+
+      expect(currentAppView()).toBe('accounts');
     });
   });
 

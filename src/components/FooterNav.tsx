@@ -179,8 +179,10 @@ function FooterNavContent() {
       const { step } = getTabBoundaries();
       const stepDistance = step;
 
-      // フリック速度による慣性距離を加算
-      const momentum = Math.abs(vx) > 0.18 ? vx * 120 : 0;
+      // フリック速度による慣性距離はドラッグ方向と同じ向きの場合のみ加算し、
+      // 端で外側に引っ張った後の指の戻りブレで逆隣のタブへ誤遷移するのを防ぐ
+      const sameDirection = dragDeltaX === 0 || vx * dragDeltaX > 0;
+      const momentum = sameDirection && Math.abs(vx) > 0.18 ? vx * 120 : 0;
       const projectedDelta = dragDeltaX + momentum;
 
       const swipeThreshold = 22; // 1画面遷移に必要な最小移動量 (px)
@@ -195,6 +197,12 @@ function FooterNavContent() {
         stepChange = -2;
       } else if (projectedDelta <= -swipeThreshold) {
         stepChange = -1;
+      }
+
+      if (currentIndex === 0 && dragDeltaX <= 0) {
+        stepChange = 0;
+      } else if (currentIndex === views.length - 1 && dragDeltaX >= 0) {
+        stepChange = 0;
       }
 
       const targetIndex = Math.max(0, Math.min(views.length - 1, currentIndex + stepChange));
