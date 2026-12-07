@@ -2374,7 +2374,7 @@ body {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 220px;
 }
 
 .mizuna-lightbox-filename-row {
@@ -2420,6 +2420,7 @@ body {
 .mizuna-lightbox-raw-size {
   color: var(--on-surface-variant);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .mizuna-lightbox-meta-arrow {
@@ -2430,6 +2431,7 @@ body {
 .mizuna-lightbox-webp-size {
   color: var(--primary);
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .mizuna-lightbox-badge {
@@ -2517,8 +2519,20 @@ body {
 .mizuna-lightbox-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .mizuna-lightbox-fileinfo {
+    flex: 1 1 100%;
+  }
+
+  .mizuna-lightbox-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 
 .mizuna-lightbox-action-btn {
