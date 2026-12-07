@@ -278,18 +278,21 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
 
         <div class="mizuna-tools-preset-bar" role="tablist" aria-label="高度な編集ツール">
           <For each={toolPresets()}>
-            {(preset) => (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectedToolsPath() === preset.path ? 'true' : 'false'}
-                class={`mizuna-tools-preset-btn ${selectedToolsPath() === preset.path ? 'is-active' : ''}`}
-                onClick={() => handleSelectPresetTab(preset.path)}
-              >
-                <i>{preset.icon}</i>
-                <span>{preset.label}</span>
-              </button>
-            )}
+            {(preset) => {
+              const isSelected = () => (pendingTargetPath() ?? selectedToolsPath()) === preset.path;
+              return (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected() ? 'true' : 'false'}
+                  class={`mizuna-tools-preset-btn ${isSelected() ? 'is-active' : ''}`}
+                  onClick={() => handleSelectPresetTab(preset.path)}
+                >
+                  <i>{preset.icon}</i>
+                  <span>{preset.label}</span>
+                </button>
+              );
+            }}
           </For>
         </div>
       </div>
