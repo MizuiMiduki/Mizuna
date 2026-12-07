@@ -677,7 +677,7 @@ export async function uploadImagesToDrive(
   account: AccountRecord,
   onStatusChange?: (statusText: string) => void,
   sensitiveFlags?: boolean[],
-  folderId?: string | null
+  folderIds?: (string | null | undefined)[] | string | null
 ): Promise<string[]> {
   const needsCompression = files.some(
     (file) => file.type !== 'image/webp' && !file.type.startsWith('video/')
@@ -702,8 +702,9 @@ export async function uploadImagesToDrive(
       const formData = new FormData();
       formData.append('file', file);
       formData.append('i', account.token);
-      if (folderId) {
-        formData.append('folderId', folderId);
+      const targetFolderId = Array.isArray(folderIds) ? folderIds[index] : folderIds;
+      if (targetFolderId) {
+        formData.append('folderId', targetFolderId);
       }
       if (sensitiveFlags?.[index]) {
         formData.append('isSensitive', 'true');

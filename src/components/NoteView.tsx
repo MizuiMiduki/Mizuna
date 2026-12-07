@@ -118,6 +118,7 @@ export function NoteView() {
     removeAttachedImage,
     setAttachedImageRawFile,
     toggleAttachedImageSensitive,
+    setAttachedImageUploadFolder,
     updateAttachedImageAlt,
     updateAttachedImage,
     revertAttachedImage,
@@ -1321,11 +1322,13 @@ export function NoteView() {
       const localFiles: File[] = [];
       const localSensitiveFlags: boolean[] = [];
       const localFileAlts: string[] = [];
+      const localFolderIds: (string | null)[] = [];
       for (const item of images) {
         if (!item.driveFileId) {
           localFiles.push(item.compressedFile ?? item.file);
           localSensitiveFlags.push(Boolean(item.isSensitive));
           localFileAlts.push(item.alt ?? '');
+          localFolderIds.push(item.uploadFolderId ?? uploadFolderId() ?? null);
         }
       }
 
@@ -1341,7 +1344,7 @@ export function NoteView() {
             targetAcc,
             onStatus,
             localSensitiveFlags,
-            targetAcc.id === user.id ? uploadFolderId() : null
+            targetAcc.id === user.id ? localFolderIds : undefined
           );
         }
         const driveSensitiveUpdates = images.filter(
@@ -2765,6 +2768,30 @@ export function NoteView() {
                         <i>play_arrow</i>
                       </span>
                     </Show>
+                    <Show when={platformCaps().supportsDrive && !item.driveFileId}>
+                      <label
+                        class={`mizuna-media-item-folder ${item.uploadFolderId ? 'has-folder' : ''}`}
+                        onClick={(e) => e.stopPropagation()}
+                        title="保存先フォルダ"
+                      >
+                        <i>folder</i>
+                        <select
+                          aria-label={`${item.name} の保存先フォルダ`}
+                          value={item.uploadFolderId ?? uploadFolderId() ?? ''}
+                          onChange={(e) =>
+                            setAttachedImageUploadFolder(
+                              item.id,
+                              e.currentTarget.value ? e.currentTarget.value : null
+                            )
+                          }
+                        >
+                          <option value="">最上位</option>
+                          <For each={driveFoldersForUpload()}>
+                            {(folder) => <option value={folder.id}>{folder.name}</option>}
+                          </For>
+                        </select>
+                      </label>
+                    </Show>
                     <div class="mizuna-media-zoom-hint">
                       <i>zoom_in</i>
                     </div>
@@ -2849,13 +2876,19 @@ export function NoteView() {
                     class="mizuna-media-folder-select"
                     aria-label="アップロード先フォルダ"
                     value={uploadFolderId() ?? ''}
-                    onChange={(e) =>
-                      setUploadFolderId(e.currentTarget.value ? e.currentTarget.value : null)
-                    }
+                    onChange={(e) => {
+                      const nextId = e.currentTarget.value ? e.currentTarget.value : null;
+                      setUploadFolderId(nextId);
+                      for (const item of attachedImages()) {
+                        if (!item.driveFileId) {
+                          setAttachedImageUploadFolder(item.id, nextId);
+                        }
+                      }
+                    }}
                   >
-                    <option value="">マイドライブ（最上位）</option>
+                    <option value="">一括: 最上位</option>
                     <For each={driveFoldersForUpload()}>
-                      {(folder) => <option value={folder.id}>{folder.name}</option>}
+                      {(folder) => <option value={folder.id}>一括: {folder.name}</option>}
                     </For>
                   </select>
                 </label>
@@ -3538,6 +3571,26 @@ export function NoteView() {
                       </div>
 
                       <div class="mizuna-lightbox-actions">
+                        <Show when={platformCaps().supportsDrive && !img.driveFileId}>
+                          <label class="mizuna-lightbox-folder-picker">
+                            <i>folder</i>
+                            <select
+                              aria-label="このファイルの保存先フォルダ"
+                              value={img.uploadFolderId ?? uploadFolderId() ?? ''}
+                              onChange={(e) =>
+                                setAttachedImageUploadFolder(
+                                  img.id,
+                                  e.currentTarget.value ? e.currentTarget.value : null
+                                )
+                              }
+                            >
+                              <option value="">最上位</option>
+                              <For each={driveFoldersForUpload()}>
+                                {(folder) => <option value={folder.id}>{folder.name}</option>}
+                              </For>
+                            </select>
+                          </label>
+                        </Show>
                         <Show when={platformCaps().supportsImageSensitive}>
                           <button
                             type="button"

@@ -753,28 +753,32 @@ describe('ScrollToTopButton', () => {
     });
   });
 
-  it('passes folderId and skips WebP compression when uploading videos via uploadImagesToDrive', async () => {
-    let capturedFormData: FormData | undefined;
+  it('passes per-file folderIds and skips WebP compression when uploading videos via uploadImagesToDrive', async () => {
+    const capturedForms: FormData[] = [];
     const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
-      capturedFormData = init?.body as FormData;
-      return new Response(JSON.stringify({ id: 'uploaded-vid-1' }), { status: 200 });
+      capturedForms.push(init?.body as FormData);
+      return new Response(JSON.stringify({ id: `uploaded-${capturedForms.length}` }), {
+        status: 200,
+      });
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const videoFile = new File(['video-data'], 'clip.mp4', { type: 'video/mp4' });
+    const videoFile1 = new File(['video-data-1'], 'clip1.mp4', { type: 'video/mp4' });
+    const videoFile2 = new File(['video-data-2'], 'clip2.mp4', { type: 'video/mp4' });
     const ids = await uploadImagesToDrive(
-      [videoFile],
+      [videoFile1, videoFile2],
       misskeyAccount,
       undefined,
-      [false],
-      'folder-target-1'
+      [false, true],
+      ['folder-a', 'folder-b']
     );
 
-    expect(ids).toEqual(['uploaded-vid-1']);
-    expect(capturedFormData?.get('folderId')).toBe('folder-target-1');
-    const uploadedFile = capturedFormData?.get('file') as File;
+    expect(ids).toEqual(['uploaded-1', 'uploaded-2']);
+    expect(capturedForms[0]?.get('folderId')).toBe('folder-a');
+    expect(capturedForms[1]?.get('folderId')).toBe('folder-b');
+    const uploadedFile = capturedForms[0]?.get('file') as File;
     expect(uploadedFile.type).toBe('video/mp4');
-    expect(uploadedFile.name).toBe('clip.mp4');
+    expect(uploadedFile.name).toBe('clip1.mp4');
   });
 
   it('opens full-screen rotatable lightbox when tapping image preview in DriveView detail modal', async () => {

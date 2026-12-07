@@ -132,6 +132,8 @@ export interface AttachedImageItem {
   driveFileId?: string;
   /** Misskey向けの画像単位センシティブフラグ */
   isSensitive?: boolean;
+  /** Misskeyドライブへのアップロード先フォルダID（null/undefined は最上位） */
+  uploadFolderId?: string | null;
   /** Bluesky / Mastodon向けの画像代替テキスト (ALT) */
   alt?: string;
   /** ドライブ取得時の初期センシティブ状態（リセット時および更新判定用） */
@@ -216,6 +218,7 @@ interface AppContextValue {
   removeAttachedImage: (id: string) => void;
   setAttachedImageRawFile: (id: string, rawFile: File) => void;
   toggleAttachedImageSensitive: (id: string) => void;
+  setAttachedImageUploadFolder: (id: string, folderId: string | null) => void;
   updateAttachedImageAlt: (id: string, alt: string) => void;
   updateAttachedImage: (
     id: string,
@@ -1737,6 +1740,12 @@ export function AppProvider(props: { children: JSX.Element }) {
     );
   };
 
+  const setAttachedImageUploadFolder = (id: string, folderId: string | null) => {
+    setAttachedImages((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, uploadFolderId: folderId } : item))
+    );
+  };
+
   const updateAttachedImageAlt = (id: string, alt: string) => {
     setAttachedImages((prev) =>
       prev.map((item) => (item.id === id ? { ...item, alt } : item))
@@ -2788,6 +2797,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     removeAttachedImage,
     setAttachedImageRawFile,
     toggleAttachedImageSensitive,
+    setAttachedImageUploadFolder,
     updateAttachedImageAlt,
     updateAttachedImage,
     revertAttachedImage,
