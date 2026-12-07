@@ -2,6 +2,7 @@ import PullToRefresh from 'pulltorefreshjs';
 import { createSignal, onSettled, Show } from 'solid-js';
 import { mizuna_options } from '../config/mizunaOptions';
 import { useApp, type ViewType } from '../store/appStore';
+import { isBlueskyAccount, isMastodonAccount } from '../db/database';
 import { HoldHoverTip } from './HoldHoverTip';
 import { EASING, safeAnimate } from '../utils/animation';
 
@@ -11,6 +12,7 @@ export function Header() {
     currentView,
     setCurrentView,
     accounts,
+    currentUser,
     hasPendingUpdate,
     showUpdateBanner,
     applyPendingUpdate,
@@ -123,6 +125,25 @@ export function Header() {
           </div>
 
           <div class="mizuna-topbar-right">
+            <Show
+              when={(() => {
+                const user = currentUser();
+                return Boolean(user && !isBlueskyAccount(user) && !isMastodonAccount(user));
+              })()}
+            >
+              <HoldHoverTip label="ドライブ管理" sublabel="Misskey ドライブのファイル・フォルダ管理" placement="bottom">
+                <button
+                  type="button"
+                  id="topbar_drive_button"
+                  class={`mizuna-topbar-btn ${currentView() === 'drive' ? 'is-active' : ''}`}
+                  onClick={() => toggleTopView('drive')}
+                  aria-label="ドライブ管理"
+                >
+                  <i>cloud</i>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
             <HoldHoverTip label={t('header.announcements')} sublabel={t('header.announcements_sub')} placement="bottom">
               <button
                 type="button"

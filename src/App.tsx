@@ -9,6 +9,7 @@ import { FooterNav } from './components/FooterNav';
 import { Header } from './components/Header';
 import { NoteView } from './components/NoteView';
 import { HistoryView } from './components/HistoryView';
+import { DriveView } from './components/DriveView';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView';
 import { SettingsView } from './components/SettingsView';
 import { ShortcutsView } from './components/ShortcutsView';
@@ -194,6 +195,9 @@ function MainContent() {
             </Match>
             <Match when={currentView() === 'privacy'}>
               <PrivacyPolicyView />
+            </Match>
+            <Match when={currentView() === 'drive'}>
+              <DriveView />
             </Match>
           </Switch>
         </Show>

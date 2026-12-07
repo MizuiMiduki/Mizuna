@@ -1,0 +1,252 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import {
+  createDriveFolder,
+  deleteDriveFile,
+  deleteDriveFolder,
+  fetchDriveFiles,
+  fetchDriveFolders,
+  fetchDriveInfo,
+  updateDriveFile,
+  updateDriveFolder,
+  uploadDriveFile,
+} from '../src/services/misskeyApi';
+import { DriveView } from '../src/components/DriveView';
+import { AppProvider } from '../src/store/appStore';
+import { db, type AccountRecord } from '../src/db/database';
+
+const misskeyAccount: AccountRecord = {
+  id: 1,
+  name: 'テストユーザー',
+  username: 'mizui',
+  address: 'misskey.io',
+  token: 'test-token',
+  avatarurl: '',
+  add_mizuna_versinon: '6.2.0',
+  platform: 'misskey',
+};
+
+describe('Misskey Drive Management APIs', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('calls drive info, folder, and file endpoints with expected payloads', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1000, usage: 250 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        return new Response(
+          JSON.stringify([{ id: 'folder-1', name: 'Photos', createdAt: '2026-01-01T00:00:00Z' }]),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/drive/files')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'file-1',
+              name: 'pic.png',
+              type: 'image/png',
+              url: 'https://misskey.io/files/pic.png',
+              size: 1024,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/drive/folders/create')) {
+        return new Response(
+          JSON.stringify({ id: 'folder-2', name: 'NewDir', createdAt: '2026-01-01T00:00:00Z' }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/drive/folders/update')) {
+        return new Response(
+          JSON.stringify({ id: 'folder-2', name: 'RenamedDir', createdAt: '2026-01-01T00:00:00Z' }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/drive/files/create')) {
+        return new Response(
+          JSON.stringify({
+            id: 'file-2',
+            name: 'up.png',
+            type: 'image/png',
+            url: 'https://misskey.io/files/up.png',
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/drive/files/update')) {
+        return new Response(
+          JSON.stringify({
+            id: 'file-2',
+            name: 'renamed.png',
+            type: 'image/png',
+            url: 'https://misskey.io/files/up.png',
+            isSensitive: true,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(null, { status: 204 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const info = await fetchDriveInfo(misskeyAccount);
+    expect(info).toEqual({ capacity: 1000, usage: 250 });
+
+    const folders = await fetchDriveFolders(misskeyAccount, { folderId: null });
+    expect(folders).toHaveLength(1);
+    expect(folders[0].name).toBe('Photos');
+
+    const files = await fetchDriveFiles(misskeyAccount, { folderId: null });
+    expect(files).toHaveLength(1);
+    expect(files[0].name).toBe('pic.png');
+
+    const createdFolder = await createDriveFolder(misskeyAccount, 'NewDir', null);
+    expect(createdFolder.id).toBe('folder-2');
+
+    const updatedFolder = await updateDriveFolder(misskeyAccount, 'folder-2', {
+      name: 'RenamedDir',
+    });
+    expect(updatedFolder.name).toBe('RenamedDir');
+
+    await deleteDriveFolder(misskeyAccount, 'folder-2');
+
+    const uploaded = await uploadDriveFile(
+      misskeyAccount,
+      new File(['data'], 'up.png', { type: 'image/png' }),
+      { folderId: 'folder-1', isSensitive: true }
+    );
+    expect(uploaded.id).toBe('file-2');
+
+    const updatedFile = await updateDriveFile(misskeyAccount, 'file-2', {
+      name: 'renamed.png',
+      isSensitive: true,
+    });
+    expect(updatedFile.name).toBe('renamed.png');
+
+    await deleteDriveFile(misskeyAccount, 'file-2');
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+  });
+});
+
+describe('DriveView component', () => {
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    await db.account.clear();
+  });
+
+  it('shows empty guidance when no Misskey account is configured', async () => {
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    expect(
+      await screen.findByText('ドライブ管理を利用できる Misskey アカウントがありません。')
+    ).toBeInTheDocument();
+  });
+
+  it('loads drive info, folders, files and allows folder navigation and creation', async () => {
+    await db.account.add(misskeyAccount);
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1048576, usage: 524288 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        if (body.folderId === 'f-1') {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'f-1',
+              name: '旅行写真',
+              createdAt: '2026-01-01T00:00:00Z',
+              foldersCount: 0,
+              filesCount: 1,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/drive/files')) {
+        if (body.folderId === 'f-1') {
+          return new Response(
+            JSON.stringify([
+              {
+                id: 'img-sub',
+                name: 'sub-photo.jpg',
+                type: 'image/jpeg',
+                url: 'https://misskey.io/files/sub-photo.jpg',
+                size: 2048,
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'img-root',
+              name: 'root-photo.png',
+              type: 'image/png',
+              url: 'https://misskey.io/files/root-photo.png',
+              size: 4096,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/drive/folders/create')) {
+        return new Response(
+          JSON.stringify({
+            id: 'f-new',
+            name: body.name,
+            createdAt: '2026-01-02T00:00:00Z',
+            foldersCount: 0,
+            filesCount: 0,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    expect(await screen.findByText('旅行写真')).toBeInTheDocument();
+    expect(screen.getByText('root-photo.png')).toBeInTheDocument();
+    expect(screen.getByText(/50%\)/)).toBeInTheDocument();
+
+    // フォルダに入る
+    fireEvent.click(screen.getByText('旅行写真'));
+    expect(await screen.findByText('sub-photo.jpg')).toBeInTheDocument();
+
+    // ルートに戻る
+    fireEvent.click(screen.getByRole('button', { name: /ルート/ }));
+    expect(await screen.findByText('root-photo.png')).toBeInTheDocument();
+
+    // 新規フォルダ作成
+    fireEvent.click(screen.getByRole('button', { name: /新規フォルダ/ }));
+    const input = await screen.findByPlaceholderText('例: 写真・イラスト');
+    fireEvent.input(input, { target: { value: 'お気に入り' } });
+    const createBtn = screen.getByRole('button', { name: '作成' });
+    await waitFor(() => expect(createBtn).not.toBeDisabled());
+    fireEvent.click(createBtn);
+
+    expect(await screen.findByText('お気に入り')).toBeInTheDocument();
+  });
+});

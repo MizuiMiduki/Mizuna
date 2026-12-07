@@ -459,7 +459,7 @@ function FooterNavContent() {
   );
 }
 
-const MENU_BAR_VIEWS: ViewType[] = ['note', 'accounts', 'history', 'settings'];
+const MENU_BAR_VIEWS: ViewType[] = ['note', 'accounts', 'history', 'settings', 'drive'];
 
 export function FooterNav() {
   const { accounts, currentView } = useApp();

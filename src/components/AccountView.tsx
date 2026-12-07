@@ -433,6 +433,23 @@ export function AccountView() {
                         <span>履歴非対応</span>
                       </button>
                     </Show>
+                    <Show when={!isBlueskyAccount(account) && !isMastodonAccount(account)}>
+                      <button
+                        type="button"
+                        class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm"
+                        title="このアカウントの Misskey ドライブを管理"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (account.id !== undefined) {
+                            switchAccount(account.id);
+                          }
+                          setCurrentView('drive');
+                        }}
+                      >
+                        <i>cloud</i>
+                        <span>ドライブ</span>
+                      </button>
+                    </Show>
                     <span class="mizuna-ver-tag" title="追加時のMizunaバージョン">
                       v{account.add_mizuna_versinon}
                     </span>
