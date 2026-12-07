@@ -152,6 +152,13 @@ export function NoteView() {
   const [isSending, setIsSending] = createSignal(false);
   const [sendingStatus, setSendingStatus] = createSignal('');
   const [previewModalImageId, setPreviewModalImageId] = createSignal<string | null>(null);
+  const [playingLightboxVideoId, setPlayingLightboxVideoId] = createSignal<string | null>(null);
+  createEffect(
+    () => previewModalImageId(),
+    () => {
+      setPlayingLightboxVideoId(null);
+    }
+  );
   const previewModalImage = createMemo(() => {
     const id = previewModalImageId();
     if (!id) return null;
@@ -1228,6 +1235,11 @@ export function NoteView() {
 
     const images = attachedImages();
     if (images.length > 0) {
+      const hasVideo = images.some((item) => item.file.type.startsWith('video/'));
+      if (hasVideo && targets.some((acc) => isBlueskyAccount(acc))) {
+        showToast('Bluesky への動画投稿は現在未対応です', 'warning');
+        return;
+      }
       if (targets.length === 1) {
         if (
           !isBlueskyAccount(targets[0]) &&
@@ -2686,35 +2698,51 @@ export function NoteView() {
                     onTouchCancel={handleThumbTouchEnd}
                     onClick={() => handleOpenPreview(item)}
                   >
-                    <Show when={item.thumbUrl} keyed>
-                      {(thumb) => (
-                        <img
-                          class="input_image_preview"
-                          src={thumb}
-                          alt={item.name}
-                          data-name={item.name}
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      )}
+                    <Show
+                      when={!item.file.type.startsWith('video/') || Boolean(item.thumbUrl)}
+                      fallback={
+                        <div class="mizuna-media-video-placeholder">
+                          <i>movie</i>
+                        </div>
+                      }
+                    >
+                      <Show when={item.thumbUrl} keyed>
+                        {(thumb) => (
+                          <img
+                            class="input_image_preview"
+                            src={thumb}
+                            alt={item.name}
+                            data-name={item.name}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        )}
+                      </Show>
+                    </Show>
+                    <Show when={item.file.type.startsWith('video/')}>
+                      <span class="mizuna-video-thumb-badge" aria-hidden="true">
+                        <i>play_arrow</i>
+                      </span>
                     </Show>
                     <div class="mizuna-media-zoom-hint">
                       <i>zoom_in</i>
                     </div>
 
-                    <button
-                      type="button"
-                      class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
-                      title={t('note.edit_image')}
-                      aria-label={t('note.edit_image')}
-                      disabled={fetchingDriveImageId() === item.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleOpenImageEditor(item);
-                      }}
-                    >
-                      <i>{fetchingDriveImageId() === item.id ? 'hourglass_empty' : 'edit'}</i>
-                    </button>
+                    <Show when={!item.file.type.startsWith('video/')}>
+                      <button
+                        type="button"
+                        class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
+                        title={t('note.edit_image')}
+                        aria-label={t('note.edit_image')}
+                        disabled={fetchingDriveImageId() === item.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleOpenImageEditor(item);
+                        }}
+                      >
+                        <i>{fetchingDriveImageId() === item.id ? 'hourglass_empty' : 'edit'}</i>
+                      </button>
+                    </Show>
                     <Show when={platformCaps().supportsImageSensitive}>
                       <button
                         type="button"
@@ -3288,6 +3316,8 @@ export function NoteView() {
                 <For each={attachedImages()}>
                   {(item) => {
                     const isSelected = createMemo(() => item.id === previewModalImageId());
+                    const isVideo = () => item.file.type.startsWith('video/');
+                    const isPlaying = () => playingLightboxVideoId() === item.id;
                     return (
                       <div
                         class="mizuna-lightbox-slide"
@@ -3299,17 +3329,74 @@ export function NoteView() {
                           setPreviewModalImageId(null);
                         }}
                       >
-                        <img
-                          id={isSelected() ? 'modalImage' : undefined}
-                          class="mizuna-lightbox-img"
-                          src={item.dataUrl}
-                          alt={item.name || ''}
-                          data-name={item.name || ''}
-                          decoding="async"
-                          draggable={false}
-                          onDragStart={(e) => e.preventDefault()}
-                          onClick={(e) => e.stopPropagation()}
-                        />
+                        <Show
+                          when={isVideo()}
+                          fallback={
+                            <img
+                              id={isSelected() ? 'modalImage' : undefined}
+                              class="mizuna-lightbox-img"
+                              src={item.dataUrl}
+                              alt={item.name || ''}
+                              data-name={item.name || ''}
+                              decoding="async"
+                              draggable={false}
+                              onDragStart={(e) => e.preventDefault()}
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          }
+                        >
+                          <Show
+                            when={isPlaying()}
+                            fallback={
+                              <div
+                                class="mizuna-lightbox-video-poster"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPlayingLightboxVideoId(item.id);
+                                }}
+                              >
+                                <Show
+                                  when={item.thumbUrl}
+                                  fallback={
+                                    <div class="mizuna-video-poster-fallback is-lightbox">
+                                      <i>movie</i>
+                                    </div>
+                                  }
+                                >
+                                  <img
+                                    class="mizuna-lightbox-img"
+                                    src={item.thumbUrl!}
+                                    alt={item.name || ''}
+                                    decoding="async"
+                                    draggable={false}
+                                    onDragStart={(e) => e.preventDefault()}
+                                  />
+                                </Show>
+                                <button
+                                  type="button"
+                                  class="mizuna-video-play-btn is-large"
+                                  aria-label="動画を再生"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setPlayingLightboxVideoId(item.id);
+                                  }}
+                                >
+                                  <i>play_arrow</i>
+                                </button>
+                              </div>
+                            }
+                          >
+                            <video
+                              class="mizuna-lightbox-video"
+                              src={item.dataUrl}
+                              poster={item.thumbUrl || undefined}
+                              controls
+                              autoplay
+                              playsinline
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </Show>
+                        </Show>
                       </div>
                     );
                   }}
@@ -3346,8 +3433,9 @@ export function NoteView() {
                             <span class="mizuna-lightbox-raw-size">
                               {(((img.originalSize ?? 0) / 1024)).toFixed(1)} KB
                             </span>
-                            <Show
-                              when={img.compressedSize}
+                            <Show when={!img.file.type.startsWith('video/')}>
+                              <Show
+                                when={img.compressedSize}
                               keyed
                               fallback={
                                 <div class="mizuna-lightbox-compressing-wrap">
@@ -3379,6 +3467,7 @@ export function NoteView() {
                                   </>
                                 );
                               }}
+                              </Show>
                             </Show>
                           </Show>
                         </div>

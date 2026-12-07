@@ -14,6 +14,7 @@ import {
 import { DriveView } from '../src/components/DriveView';
 import { DriveImagePickerModal } from '../src/components/DriveImagePickerModal';
 import { matchesDateFilter, sortDriveFiles } from '../src/utils/driveFilter';
+import { getEffectivePlatformCapabilities } from '../src/utils/platformCapabilities';
 import { ScrollToTopButton } from '../src/components/ScrollToTopButton';
 import { AppProvider, useApp } from '../src/store/appStore';
 import { db, type AccountRecord } from '../src/db/database';
@@ -682,5 +683,59 @@ describe('ScrollToTopButton', () => {
     const folderSelect = screen.getByLabelText('フォルダ絞り込み') as HTMLSelectElement;
     fireEvent.change(folderSelect, { target: { value: 'f-sub' } });
     expect(await screen.findByText('sub-item.png')).toBeInTheDocument();
+  });
+
+  it('attaches video files without WebP compression and checks platform video capabilities', async () => {
+    expect(getEffectivePlatformCapabilities([misskeyAccount]).supportsVideoAttachment).toBe(true);
+    expect(
+      getEffectivePlatformCapabilities([
+        { ...misskeyAccount, id: 2, platform: 'mastodon', address: 'mastodon.social' },
+      ]).supportsVideoAttachment
+    ).toBe(true);
+    expect(
+      getEffectivePlatformCapabilities([
+        { ...misskeyAccount, id: 3, platform: 'bluesky', address: 'bsky.social' },
+      ]).supportsVideoAttachment
+    ).toBe(false);
+
+    let attachedCount = 0;
+    let attachedType = '';
+    let hasCompressed = false;
+
+    function VideoAttachHarness() {
+      const { addAttachedFiles, attachedImages } = useApp();
+      const videoFile = new File(['dummy-video-bytes'], 'movie.mp4', { type: 'video/mp4' });
+      return (
+        <>
+          <button
+            type="button"
+            data-testid="attach-video-btn"
+            onClick={() => addAttachedFiles([videoFile])}
+          >
+            attach
+          </button>
+          <span data-testid="attached-info">
+            {(() => {
+              const list = attachedImages();
+              attachedCount = list.length;
+              attachedType = list[0]?.file.type ?? '';
+              hasCompressed = Boolean(list[0]?.compressedFile);
+              return `${attachedCount}:${attachedType}:${hasCompressed}`;
+            })()}
+          </span>
+        </>
+      );
+    }
+
+    render(() => (
+      <AppProvider>
+        <VideoAttachHarness />
+      </AppProvider>
+    ));
+
+    fireEvent.click(screen.getByTestId('attach-video-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('attached-info')).toHaveTextContent('1:video/mp4:false');
+    });
   });
 });

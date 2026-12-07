@@ -16,6 +16,7 @@ export interface PlatformCapabilities {
   supportsCustomEmoji: boolean;
   supportsPoll: boolean;
   supportsImageAttachment: boolean;
+  supportsVideoAttachment: boolean;
   supportsImageSensitive: boolean;
   supportsImageAlt: boolean;
   supportsSelfLabels: boolean;
@@ -41,6 +42,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
       supportsCustomEmoji: false,
       supportsPoll: false,
       supportsImageAttachment: true,
+      supportsVideoAttachment: false,
       supportsImageSensitive: false,
       supportsImageAlt: true,
       supportsSelfLabels: true,
@@ -59,6 +61,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
       supportsCustomEmoji: true,
       supportsPoll: true,
       supportsImageAttachment: true,
+      supportsVideoAttachment: true,
       supportsImageSensitive: false,
       supportsImageAlt: true,
       supportsSelfLabels: false,
@@ -77,6 +80,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
     supportsCustomEmoji: true,
     supportsPoll: true,
     supportsImageAttachment: hasDrive,
+    supportsVideoAttachment: hasDrive,
     supportsImageSensitive: hasDrive,
     supportsImageAlt: false,
     supportsSelfLabels: false,
@@ -102,6 +106,7 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
       supportsCustomEmoji: true,
       supportsPoll: true,
       supportsImageAttachment: false,
+      supportsVideoAttachment: false,
       supportsImageSensitive: true,
       supportsImageAlt: false,
       supportsSelfLabels: false,
@@ -131,6 +136,7 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
     supportsCustomEmoji: isSameServer && perAccount.every((c) => c.supportsCustomEmoji),
     supportsPoll: perAccount.every((c) => c.supportsPoll),
     supportsImageAttachment: perAccount.every((c) => c.supportsImageAttachment),
+    supportsVideoAttachment: perAccount.every((c) => c.supportsVideoAttachment),
     supportsImageSensitive: perAccount.some((c) => c.supportsImageSensitive),
     supportsImageAlt: perAccount.some((c) => c.supportsImageAlt),
     supportsSelfLabels: perAccount.some((c) => c.supportsSelfLabels),

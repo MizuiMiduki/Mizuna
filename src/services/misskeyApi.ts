@@ -1052,14 +1052,17 @@ export async function deleteMisskeyNote(
  */
 export async function fetchDriveImages(
   account: AccountRecord,
-  options?: { untilId?: string; limit?: number; folderId?: string | null }
+  options?: { untilId?: string; limit?: number; folderId?: string | null; includeVideos?: boolean }
 ): Promise<MisskeyFile[]> {
   const limit = options?.limit ?? 24;
+  const includeVideos = Boolean(options?.includeVideos);
   const payload: Record<string, unknown> = {
     i: account.token,
     limit,
-    type: 'image/*',
   };
+  if (!includeVideos) {
+    payload.type = 'image/*';
+  }
   if (options && 'folderId' in options) {
     payload.folderId = options.folderId ?? null;
   }
@@ -1077,7 +1080,15 @@ export async function fetchDriveImages(
     if (res.ok) {
       const files: MisskeyFile[] = await res.json();
       if (Array.isArray(files)) {
-        return files.filter((f) => f && f.id && f.url && (!f.type || f.type.startsWith('image/')));
+        return files.filter(
+          (f) =>
+            f &&
+            f.id &&
+            f.url &&
+            (!f.type ||
+              f.type.startsWith('image/') ||
+              (includeVideos && f.type.startsWith('video/')))
+        );
       }
     }
   } catch {

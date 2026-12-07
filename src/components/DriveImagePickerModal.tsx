@@ -142,6 +142,7 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
           fetchDriveImages(user, {
             limit: DRIVE_IMAGE_PAGE_SIZE + 1,
             folderId: targetFolderId,
+            includeVideos: true,
           }),
         ]);
         const hasMoreItems = fetched.length > DRIVE_IMAGE_PAGE_SIZE;
@@ -155,6 +156,7 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
           limit: DRIVE_IMAGE_PAGE_SIZE + 1,
           untilId,
           folderId: targetFolderId,
+          includeVideos: true,
         });
         const hasMoreItems = fetched.length > DRIVE_IMAGE_PAGE_SIZE;
         const pageItems = hasMoreItems ? fetched.slice(0, DRIVE_IMAGE_PAGE_SIZE) : fetched;
@@ -575,6 +577,7 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                       <For each={filteredFiles()}>
                         {(file) => {
                           const isAlreadyAttached = () => attachedDriveIds().has(file.id);
+                          const isVideo = () => Boolean(file.type?.startsWith('video/'));
                           const selectedOrder = () => selectedIndexMap().get(file.id);
                           const isSelected = () => Boolean(selectedOrder());
 
@@ -588,12 +591,26 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                               onClick={() => toggleSelectFile(file)}
                               title={file.name}
                             >
-                              <img
-                                src={file.thumbnailUrl || file.url}
-                                alt={file.name}
-                                loading="lazy"
-                                decoding="async"
-                              />
+                              <Show
+                                when={!isVideo() || Boolean(file.thumbnailUrl)}
+                                fallback={
+                                  <div class="mizuna-drive-picker-video-placeholder">
+                                    <i>movie</i>
+                                  </div>
+                                }
+                              >
+                                <img
+                                  src={isVideo() ? file.thumbnailUrl! : file.thumbnailUrl || file.url}
+                                  alt={file.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                />
+                              </Show>
+                              <Show when={isVideo()}>
+                                <span class="mizuna-video-thumb-badge" aria-hidden="true">
+                                  <i>play_arrow</i>
+                                </span>
+                              </Show>
                               <Show when={isAlreadyAttached()}>
                                 <span class="mizuna-drive-attached-badge">
                                   {t('note.drive_already_attached')}
