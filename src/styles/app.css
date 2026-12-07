@@ -9554,7 +9554,14 @@ body.dark .mizuna-mfm-toolbar-divider {
   justify-content: center;
   cursor: pointer;
   opacity: 0.8;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.mizuna-gdrive-icon-circle:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary, #2b8cbe);
+  opacity: 1;
 }
 
 .mizuna-gdrive-icon-circle:hover {
@@ -10254,10 +10261,16 @@ body.dark .mizuna-mfm-toolbar-divider {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   transition: transform 0.16s ease, box-shadow 0.16s ease, bottom 0.2s ease;
+}
+
+.mizuna-scroll-top-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary, #2b8cbe), 0 4px 14px rgba(0, 0, 0, 0.16);
 }
 
 .mizuna-scroll-top-btn.is-above-fab {

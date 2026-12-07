@@ -32,7 +32,8 @@ export function ScrollToTopButton() {
     }
   );
 
-  const handleScrollToTop = () => {
+  const handleScrollToTop = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+    e.currentTarget.blur();
     window.scrollTo({
       top: 0,
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
