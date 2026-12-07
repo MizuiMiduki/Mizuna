@@ -105,6 +105,7 @@ export function DriveView() {
 
   const [selectedFileIds, setSelectedFileIds] = createSignal<string[]>([]);
   const [selectedFolderIds, setSelectedFolderIds] = createSignal<string[]>([]);
+  const [isSelectionMode, setIsSelectionMode] = createSignal(false);
   const [isBulkMoving, setIsBulkMoving] = createSignal(false);
   const [bulkMoveTargetId, setBulkMoveTargetId] = createSignal<string | null>(null);
 
@@ -210,7 +211,16 @@ export function DriveView() {
   const clearSelection = () => {
     setSelectedFileIds([]);
     setSelectedFolderIds([]);
+    setIsSelectionMode(false);
   };
+
+  const selectAllInCurrentFolder = () => {
+    setSelectedFolderIds(filteredFolders().map((f) => f.id));
+    setSelectedFileIds(filteredFiles().map((f) => f.id));
+    setIsSelectionMode(true);
+  };
+
+  const isSelecting = createMemo(() => isSelectionMode() || totalSelectedCount() > 0);
 
   const toggleFileSelection = (fileId: string, e?: Event) => {
     e?.stopPropagation();
@@ -294,7 +304,7 @@ export function DriveView() {
   };
 
   const handleEnterFolder = (folder: MisskeyDriveFolder) => {
-    if (totalSelectedCount() > 0) {
+    if (isSelecting()) {
       toggleFolderSelection(folder.id);
       return;
     }
@@ -507,7 +517,7 @@ export function DriveView() {
   };
 
   const openEditFileModal = async (file: MisskeyFile) => {
-    if (totalSelectedCount() > 0) {
+    if (isSelecting()) {
       toggleFileSelection(file.id);
       return;
     }
@@ -856,7 +866,7 @@ export function DriveView() {
             </div>
 
             <Show
-              when={totalSelectedCount() === 0}
+              when={!isSelecting()}
               fallback={
                 <div class="mizuna-gdrive-selection-bar">
                   <div class="mizuna-gdrive-selection-left">
@@ -874,6 +884,15 @@ export function DriveView() {
                     <button
                       type="button"
                       class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm"
+                      onClick={selectAllInCurrentFolder}
+                    >
+                      <i>select_all</i>
+                      <span>すべて</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm"
+                      disabled={totalSelectedCount() === 0}
                       onClick={() => void openBulkMoveModal()}
                     >
                       <i>drive_file_move</i>
@@ -882,6 +901,7 @@ export function DriveView() {
                     <button
                       type="button"
                       class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm is-danger-text"
+                      disabled={totalSelectedCount() === 0}
                       onClick={handleBulkDelete}
                     >
                       <i>delete</i>
@@ -893,6 +913,17 @@ export function DriveView() {
             >
               <div class="mizuna-gdrive-nav-row">
                 <nav class="mizuna-gdrive-breadcrumbs" aria-label="フォルダ階層">
+                  <Show when={breadcrumbs().length > 1}>
+                    <button
+                      type="button"
+                      class="mizuna-gdrive-icon-circle"
+                      aria-label="1つ上のフォルダへ戻る"
+                      title="上のフォルダへ"
+                      onClick={() => handleBreadcrumbClick(breadcrumbs().length - 2)}
+                    >
+                      <i>arrow_back</i>
+                    </button>
+                  </Show>
                   <For each={breadcrumbs()}>
                     {(crumb, idx) => (
                       <>
@@ -915,6 +946,15 @@ export function DriveView() {
                 </nav>
 
                 <div class="mizuna-gdrive-view-controls">
+                  <button
+                    type="button"
+                    class="mizuna-gdrive-icon-circle"
+                    aria-label="複数選択モード"
+                    title="複数選択"
+                    onClick={() => setIsSelectionMode(true)}
+                  >
+                    <i>checklist</i>
+                  </button>
                   <select
                     class="mizuna-gdrive-sort-select"
                     aria-label="並び替え"
@@ -1009,7 +1049,7 @@ export function DriveView() {
                           >
                             <button
                               type="button"
-                              class={`mizuna-gdrive-select-check ${isSelected() ? 'is-checked' : ''}`}
+                              class={`mizuna-gdrive-select-check ${isSelected() ? 'is-checked' : ''} ${isSelecting() ? 'is-visible' : ''}`}
                               aria-label={`フォルダ ${folder.name} を選択`}
                               onClick={(e) => toggleFolderSelection(folder.id, e)}
                             >
@@ -1073,10 +1113,30 @@ export function DriveView() {
                   when={filteredFiles().length > 0}
                   fallback={
                     <Show when={filteredFolders().length === 0}>
-                      <div class="mizuna-drive-empty-folder">
-                        <i>folder_open</i>
-                        <p>ファイルやフォルダはありません。右下の「＋ 新規」から追加できます。</p>
-                      </div>
+                      <Show
+                        when={searchQuery().trim() || categoryFilter() !== 'all'}
+                        fallback={
+                          <div class="mizuna-drive-empty-folder">
+                            <i>folder_open</i>
+                            <p>ファイルやフォルダはありません。右下の「＋ 新規」から追加できます。</p>
+                          </div>
+                        }
+                      >
+                        <div class="mizuna-drive-empty-folder">
+                          <i>search_off</i>
+                          <p>条件に一致するファイルやフォルダが見つかりませんでした。</p>
+                          <button
+                            type="button"
+                            class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                            onClick={() => {
+                              setSearchQuery('');
+                              setCategoryFilter('all');
+                            }}
+                          >
+                            条件をリセット
+                          </button>
+                        </div>
+                      </Show>
                     </Show>
                   }
                 >
@@ -1102,7 +1162,7 @@ export function DriveView() {
                               <div class="mizuna-gdrive-card-header">
                                 <button
                                   type="button"
-                                  class={`mizuna-gdrive-select-check ${isSelected() ? 'is-checked' : ''}`}
+                                  class={`mizuna-gdrive-select-check ${isSelected() ? 'is-checked' : ''} ${isSelecting() ? 'is-visible' : ''}`}
                                   aria-label={`${file.name} を選択`}
                                   onClick={(e) => toggleFileSelection(file.id, e)}
                                 >
@@ -1201,7 +1261,7 @@ export function DriveView() {
                               </div>
                               <button
                                 type="button"
-                                class={`mizuna-gdrive-select-check ${isSelected() ? 'is-checked' : ''}`}
+                                class={`mizuna-gdrive-select-check ${isSelected() ? 'is-checked' : ''} ${isSelecting() ? 'is-visible' : ''}`}
                                 aria-label={`${file.name} を選択`}
                                 onClick={(e) => toggleFileSelection(file.id, e)}
                               >
@@ -1489,6 +1549,32 @@ export function DriveView() {
                   <img src={file().url} alt={file().comment || file().name} />
                 </div>
               </Show>
+              <div class="mizuna-gdrive-modal-meta-row">
+                <span>
+                  {file().type || 'unknown'}
+                  {file().size ? ` · ${formatBytes(file().size!)}` : ''}
+                  {file().createdAt ? ` · ${formatDateShort(file().createdAt)}` : ''}
+                </span>
+                <div class="mizuna-gdrive-modal-meta-actions">
+                  <button
+                    type="button"
+                    class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm"
+                    onClick={() => void handleCopyFileUrl(file().url)}
+                  >
+                    <i>link</i>
+                    <span>URLコピー</span>
+                  </button>
+                  <a
+                    class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm"
+                    href={file().url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <i>open_in_new</i>
+                    <span>開く</span>
+                  </a>
+                </div>
+              </div>
               <label class="mizuna-drive-field">
                 <span>ファイル名</span>
                 <input
