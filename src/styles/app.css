@@ -2073,6 +2073,7 @@ body {
   height: var(--mizuna-btn-h) !important;
   padding: var(--mizuna-btn-pad) !important;
   margin: 0 !important;
+  border: none;
   border-radius: var(--mizuna-radius-pill) !important;
   font-size: var(--mizuna-btn-font);
   font-weight: 600;
