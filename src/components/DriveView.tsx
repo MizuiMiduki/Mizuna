@@ -2009,41 +2009,44 @@ export function DriveView() {
                 />
                 <span>センシティブ（NSFW / 閲覧注意）としてマークする</span>
               </label>
-              <div class="mizuna-drive-modal-actions">
-                <button
-                  type="button"
-                  class="mizuna-btn mizuna-btn-danger-outline mizuna-btn-sm"
-                  onClick={() => handleDeleteFile(file())}
-                >
-                  削除
-                </button>
-                <Show when={file().type?.startsWith('image/')}>
+              <div class="mizuna-drive-modal-actions mizuna-drive-modal-actions-split">
+                <div class="mizuna-drive-modal-actions-group">
                   <button
                     type="button"
-                    class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
-                    disabled={isFetchingForEdit()}
-                    onClick={() => void handleEditExistingFile(file())}
+                    class="mizuna-btn mizuna-btn-danger-outline mizuna-btn-sm"
+                    onClick={() => handleDeleteFile(file())}
                   >
-                    <i>tune</i>
-                    <span>{isFetchingForEdit() ? '読込中...' : '加工して保存'}</span>
+                    削除
                   </button>
-                </Show>
-                <div style={{ flex: 1 }} />
-                <button
-                  type="button"
-                  class="mizuna-btn mizuna-btn-outline"
-                  onClick={() => setEditingFile(null)}
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="submit"
-                  class="mizuna-btn mizuna-btn-primary"
-                  disabled={isSavingFile() || !editFileName().trim()}
-                  onClick={(e) => void handleSaveFile(e)}
-                >
-                  {isSavingFile() ? '保存中...' : '保存'}
-                </button>
+                  <Show when={file().type?.startsWith('image/')}>
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                      disabled={isFetchingForEdit()}
+                      onClick={() => void handleEditExistingFile(file())}
+                    >
+                      <i>tune</i>
+                      <span>{isFetchingForEdit() ? '読込中...' : '加工して保存'}</span>
+                    </button>
+                  </Show>
+                </div>
+                <div class="mizuna-drive-modal-actions-group is-primary">
+                  <button
+                    type="button"
+                    class="mizuna-btn mizuna-btn-outline"
+                    onClick={() => setEditingFile(null)}
+                  >
+                    キャンセル
+                  </button>
+                  <button
+                    type="submit"
+                    class="mizuna-btn mizuna-btn-primary"
+                    disabled={isSavingFile() || !editFileName().trim()}
+                    onClick={(e) => void handleSaveFile(e)}
+                  >
+                    {isSavingFile() ? '保存中...' : '保存'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

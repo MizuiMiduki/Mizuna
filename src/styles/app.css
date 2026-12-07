@@ -10469,6 +10469,22 @@ body.dark .mizuna-mfm-toolbar-divider {
   margin-top: 4px;
 }
 
+.mizuna-drive-modal-actions-split {
+  justify-content: space-between;
+}
+
+.mizuna-drive-modal-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mizuna-drive-modal-actions-group.is-primary {
+  margin-left: auto;
+  flex-wrap: nowrap;
+}
+
 .mizuna-btn-error-text {
   background: transparent !important;
   color: var(--error, #e53935) !important;
