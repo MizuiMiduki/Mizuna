@@ -28,6 +28,7 @@ interface DriveImagePickerModalProps {
 }
 
 type PickerStep = 'choose' | 'drive';
+type MediaTypeFilter = 'all' | 'image' | 'video';
 
 interface BreadcrumbItem {
   id: string | null;
@@ -52,6 +53,7 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
     { id: null, name: 'マイドライブ' },
   ]);
   const [searchQuery, setSearchQuery] = createSignal('');
+  const [mediaTypeFilter, setMediaTypeFilter] = createSignal<MediaTypeFilter>('all');
   const [datePreset, setDatePreset] = createSignal<DateFilterPreset>('all');
   const [dateFrom, setDateFrom] = createSignal('');
   const [dateTo, setDateTo] = createSignal('');
@@ -75,10 +77,13 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
 
   const filteredFiles = createMemo(() => {
     const q = searchQuery().trim().toLowerCase();
+    const mediaType = mediaTypeFilter();
     const preset = datePreset();
     const fromDate = dateFrom();
     const toDate = dateTo();
     const filtered = driveFiles().filter((f) => {
+      if (mediaType === 'image' && f.type && !f.type.startsWith('image/')) return false;
+      if (mediaType === 'video' && !f.type?.startsWith('video/')) return false;
       if (!matchesDateFilter(f.createdAt, { preset, fromDate, toDate })) return false;
       if (!q) return true;
       return (
@@ -116,7 +121,11 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
     return map;
   });
 
-  const loadDriveFiles = async (reset = false, targetFolderId: string | null = currentFolderId()) => {
+  const loadDriveFiles = async (
+    reset = false,
+    targetFolderId: string | null = currentFolderId(),
+    targetMediaType: MediaTypeFilter = mediaTypeFilter()
+  ) => {
     const user = currentUser();
     if (!user) return;
 
@@ -142,7 +151,7 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
           fetchDriveImages(user, {
             limit: DRIVE_IMAGE_PAGE_SIZE + 1,
             folderId: targetFolderId,
-            includeVideos: true,
+            mediaType: targetMediaType,
           }),
         ]);
         const hasMoreItems = fetched.length > DRIVE_IMAGE_PAGE_SIZE;
@@ -156,7 +165,7 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
           limit: DRIVE_IMAGE_PAGE_SIZE + 1,
           untilId,
           folderId: targetFolderId,
-          includeVideos: true,
+          mediaType: targetMediaType,
         });
         const hasMoreItems = fetched.length > DRIVE_IMAGE_PAGE_SIZE;
         const pageItems = hasMoreItems ? fetched.slice(0, DRIVE_IMAGE_PAGE_SIZE) : fetched;
@@ -206,6 +215,12 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
     void loadDriveFiles(true, targetId);
   };
 
+  const handleMediaTypeChange = (nextType: MediaTypeFilter) => {
+    if (nextType === mediaTypeFilter()) return;
+    setMediaTypeFilter(nextType);
+    void loadDriveFiles(true, currentFolderId(), nextType);
+  };
+
   createEffect(
     () => props.isOpen,
     (isOpen) => {
@@ -217,6 +232,7 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
         setAllKnownFolders([]);
         setDriveFiles([]);
         setSearchQuery('');
+        setMediaTypeFilter('all');
         setDatePreset('all');
         setDateFrom('');
         setDateTo('');
@@ -464,6 +480,22 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                       </div>
 
                       <div class="mizuna-drive-subfilters">
+                        <label class="mizuna-drive-subfilter-item">
+                          <i>perm_media</i>
+                          <select
+                            class="mizuna-drive-subfilter-select"
+                            aria-label="メディア種別絞り込み"
+                            value={mediaTypeFilter()}
+                            onChange={(e) =>
+                              handleMediaTypeChange(e.currentTarget.value as MediaTypeFilter)
+                            }
+                          >
+                            <option value="all">すべて</option>
+                            <option value="image">画像</option>
+                            <option value="video">動画</option>
+                          </select>
+                        </label>
+
                         <Show when={allKnownFolders().length > 0 || breadcrumbs().length > 1}>
                           <label class="mizuna-drive-subfilter-item">
                             <i>folder</i>

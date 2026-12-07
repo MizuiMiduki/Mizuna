@@ -561,6 +561,19 @@ describe('ScrollToTopButton', () => {
     // パンくずリストでマイドライブに戻る
     fireEvent.click(screen.getByRole('button', { name: 'マイドライブ' }));
     expect(await screen.findByAltText('root.png')).toBeInTheDocument();
+
+    // メディア種別プルダウンで「動画」を選択できる
+    const mediaTypeSelect = screen.getByLabelText('メディア種別絞り込み') as HTMLSelectElement;
+    fireEvent.change(mediaTypeSelect, { target: { value: 'video' } });
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some((call) => {
+          const url = String(call[0]);
+          const body = typeof call[1]?.body === 'string' ? JSON.parse(call[1].body) : {};
+          return url.endsWith('/api/drive/files') && body.type === 'video/*';
+        })
+      ).toBe(true);
+    });
   });
 
   it('filters files by date preset/custom range and folder dropdown in DriveView and DriveImagePickerModal', async () => {

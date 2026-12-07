@@ -1052,16 +1052,25 @@ export async function deleteMisskeyNote(
  */
 export async function fetchDriveImages(
   account: AccountRecord,
-  options?: { untilId?: string; limit?: number; folderId?: string | null; includeVideos?: boolean }
+  options?: {
+    untilId?: string;
+    limit?: number;
+    folderId?: string | null;
+    includeVideos?: boolean;
+    mediaType?: 'all' | 'image' | 'video';
+  }
 ): Promise<MisskeyFile[]> {
   const limit = options?.limit ?? 24;
-  const includeVideos = Boolean(options?.includeVideos);
+  const mediaType =
+    options?.mediaType ?? (options?.includeVideos ? 'all' : 'image');
   const payload: Record<string, unknown> = {
     i: account.token,
     limit,
   };
-  if (!includeVideos) {
+  if (mediaType === 'image') {
     payload.type = 'image/*';
+  } else if (mediaType === 'video') {
+    payload.type = 'video/*';
   }
   if (options && 'folderId' in options) {
     payload.folderId = options.folderId ?? null;
@@ -1080,15 +1089,12 @@ export async function fetchDriveImages(
     if (res.ok) {
       const files: MisskeyFile[] = await res.json();
       if (Array.isArray(files)) {
-        return files.filter(
-          (f) =>
-            f &&
-            f.id &&
-            f.url &&
-            (!f.type ||
-              f.type.startsWith('image/') ||
-              (includeVideos && f.type.startsWith('video/')))
-        );
+        return files.filter((f) => {
+          if (!f || !f.id || !f.url) return false;
+          if (mediaType === 'image') return !f.type || f.type.startsWith('image/');
+          if (mediaType === 'video') return Boolean(f.type?.startsWith('video/'));
+          return !f.type || f.type.startsWith('image/') || f.type.startsWith('video/');
+        });
       }
     }
   } catch {
