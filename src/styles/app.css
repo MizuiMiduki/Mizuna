@@ -9481,178 +9481,583 @@ body.dark .mizuna-mfm-toolbar-divider {
 
 
 
+
 /* ==========================================
-   Misskey ドライブ管理 (v6.2.0)
+   Misskey ドライブ管理 (Google Drive / Files 風 UI)
    ========================================== */
 
-.mizuna-drive-view {
+.mizuna-gdrive-page {
   max-width: 960px;
   margin: 0 auto;
-  padding: 12px 16px 96px;
+  padding: 10px 14px 128px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  transition: outline-color 0.2s ease, background-color 0.2s ease;
+  gap: 12px;
+  position: relative;
 }
 
-.mizuna-drive-view.is-drag-over {
+.mizuna-gdrive-page.is-drag-over {
   outline: 2px dashed var(--primary, #2b8cbe);
   outline-offset: -4px;
-  border-radius: 16px;
+  border-radius: 18px;
   background: color-mix(in srgb, var(--primary, #2b8cbe) 6%, transparent);
 }
 
-.mizuna-drive-header {
+.mizuna-gdrive-top-bar {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: var(--mizuna-radius-lg, 18px);
-  background: var(--surface-container, rgba(255, 255, 255, 0.72));
-  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.2));
-}
-
-.mizuna-drive-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.mizuna-drive-title-group {
-  display: flex;
-  align-items: center;
   gap: 8px;
 }
 
-.mizuna-drive-title-group .mizuna-section-title {
-  margin: 0;
+.mizuna-gdrive-search-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 8px 0 16px;
+  border-radius: 9999px;
+  background: var(--surface-container-high, rgba(128, 128, 128, 0.12));
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.16));
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.mizuna-gdrive-search-pill:focus-within {
+  background: var(--surface, #fff);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-search-icon {
+  font-size: 20px;
+  opacity: 0.7;
+}
+
+.mizuna-gdrive-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.94rem;
+  outline: none;
+}
+
+.mizuna-gdrive-icon-circle {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.8;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.mizuna-gdrive-icon-circle:hover {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.mizuna-gdrive-icon-circle i {
+  font-size: 20px;
+}
+
+.mizuna-gdrive-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+  font-size: 0.8rem;
+}
+
+.mizuna-gdrive-account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgba(128, 128, 128, 0.1);
+}
+
+.mizuna-gdrive-account-chip i {
+  font-size: 16px;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-account-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  outline: none;
+  cursor: pointer;
+}
+
+.mizuna-gdrive-storage-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 1.1rem;
+  opacity: 0.85;
 }
 
-.mizuna-drive-account-select {
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.28));
-  background: var(--surface, transparent);
-  color: inherit;
-  font-size: 0.84rem;
-  max-width: 100%;
-}
-
-.mizuna-drive-account-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  font-size: 0.82rem;
-  opacity: 0.9;
-}
-
-.mizuna-drive-capacity {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 200px;
-}
-
-.mizuna-drive-capacity-bar {
-  width: 120px;
-  height: 7px;
+.mizuna-gdrive-storage-bar {
+  width: 72px;
+  height: 6px;
   border-radius: 9999px;
   background: rgba(128, 128, 128, 0.22);
   overflow: hidden;
 }
 
-.mizuna-drive-capacity-fill {
+.mizuna-gdrive-storage-fill {
   height: 100%;
   border-radius: 9999px;
   background: var(--primary, #2b8cbe);
-  transition: width 0.25s ease;
 }
 
-.mizuna-drive-toolbar {
+.mizuna-gdrive-selection-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary, #2b8cbe) 35%, transparent);
 }
 
-.mizuna-drive-breadcrumbs {
+.mizuna-gdrive-selection-left {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  font-size: 0.85rem;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
 }
 
-.mizuna-drive-crumb-btn {
-  display: inline-flex;
+.mizuna-gdrive-selection-actions {
+  display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
+}
+
+.is-danger-text {
+  color: #e53935;
+}
+
+.mizuna-gdrive-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mizuna-gdrive-breadcrumbs {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  gap: 2px;
+  scrollbar-width: none;
+}
+
+.mizuna-gdrive-breadcrumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.mizuna-gdrive-crumb-btn {
   border: none;
-  border-radius: 8px;
   background: transparent;
   color: inherit;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 500;
   cursor: pointer;
-  font-size: 0.84rem;
+  white-space: nowrap;
 }
 
-.mizuna-drive-crumb-btn:hover:not(:disabled) {
-  background: rgba(128, 128, 128, 0.14);
+.mizuna-gdrive-crumb-btn:hover:not(:disabled) {
+  background: rgba(128, 128, 128, 0.12);
 }
 
-.mizuna-drive-crumb-btn.is-current {
+.mizuna-gdrive-crumb-btn.is-current {
   font-weight: 700;
   cursor: default;
 }
 
-.mizuna-drive-crumb-btn i {
+.mizuna-gdrive-crumb-arrow {
+  font-size: 18px;
+  opacity: 0.5;
+}
+
+.mizuna-gdrive-view-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-sort-select {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.24));
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+}
+
+.mizuna-gdrive-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.mizuna-gdrive-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.mizuna-gdrive-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.28));
+  background: transparent;
+  color: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-gdrive-chip i {
   font-size: 16px;
 }
 
-.mizuna-drive-crumb-sep {
-  opacity: 0.45;
+.mizuna-gdrive-chip.is-active {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 16%, transparent);
+  color: var(--primary, #2b8cbe);
+  border-color: transparent;
+  font-weight: 600;
 }
 
-.mizuna-drive-actions {
+.mizuna-gdrive-section-title {
+  margin: 4px 2px 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.mizuna-gdrive-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.mizuna-gdrive-folder-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-}
-
-.mizuna-drive-search-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  height: 38px;
+  padding: 8px 6px 8px 10px;
   border-radius: 12px;
-  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.24));
-  background: var(--surface-container, rgba(255, 255, 255, 0.65));
+  background: var(--surface-container, rgba(128, 128, 128, 0.08));
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.mizuna-drive-search-wrap i {
-  font-size: 18px;
+.mizuna-gdrive-folder-item:hover {
+  background: var(--surface-container-high, rgba(128, 128, 128, 0.14));
+}
+
+.mizuna-gdrive-folder-item.is-selected {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-folder-icon {
+  font-size: 22px;
+  color: #5f6368;
+}
+
+.dark .mizuna-gdrive-folder-icon {
+  color: #c4c7c5;
+}
+
+.mizuna-gdrive-folder-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mizuna-gdrive-item-name {
+  font-size: 0.86rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-gdrive-item-sub {
+  font-size: 0.74rem;
   opacity: 0.65;
 }
 
-.mizuna-drive-search-input {
-  flex: 1;
+.mizuna-gdrive-select-check {
   border: none;
   background: transparent;
   color: inherit;
-  font-size: 0.86rem;
-  outline: none;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-select-check:hover,
+.mizuna-gdrive-select-check.is-checked {
+  opacity: 1;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-select-check i {
+  font-size: 19px;
+}
+
+.mizuna-gdrive-file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.mizuna-gdrive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mizuna-gdrive-file-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--surface-container, rgba(128, 128, 128, 0.08));
+  border: 1px solid transparent;
+  overflow: visible;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-gdrive-file-card:hover {
+  background: var(--surface-container-high, rgba(128, 128, 128, 0.14));
+}
+
+.mizuna-gdrive-file-card.is-selected {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 6px 8px;
+}
+
+.mizuna-gdrive-card-header .mizuna-gdrive-item-name {
+  flex: 1;
+}
+
+.mizuna-gdrive-type-icon {
+  font-size: 18px;
+  color: var(--primary, #2b8cbe);
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-file-thumb {
+  position: relative;
+  width: calc(100% - 12px);
+  margin: 0 6px 6px;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.1);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mizuna-gdrive-file-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mizuna-gdrive-file-thumb img.is-sensitive {
+  filter: blur(12px) scale(1.06);
+}
+
+.mizuna-gdrive-file-card.is-list {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+}
+
+.mizuna-gdrive-file-card.is-list .mizuna-gdrive-file-thumb {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-list-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mizuna-gdrive-menu-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-popover {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 40;
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: var(--on-surface, #1a1a1a);
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.22));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mizuna-gdrive-popover button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mizuna-gdrive-popover button:hover {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.mizuna-gdrive-popover button.is-danger {
+  color: #e53935;
+}
+
+.mizuna-gdrive-popover button i {
+  font-size: 18px;
+}
+
+.mizuna-gdrive-fab-wrap {
+  position: fixed;
+  right: 20px;
+  bottom: 92px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.mizuna-gdrive-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 20px 0 16px;
+  border: none;
+  border-radius: 16px;
+  background: var(--primary, #2b8cbe);
+  color: #fff;
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mizuna-gdrive-fab:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.mizuna-gdrive-fab i {
+  font-size: 22px;
+}
+
+.mizuna-gdrive-new-menu {
+  min-width: 230px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--surface, #fff);
+  color: var(--on-surface, #1a1a1a);
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.22));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mizuna-gdrive-new-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mizuna-gdrive-new-menu button:hover:not(:disabled) {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.mizuna-gdrive-new-menu button i {
+  font-size: 20px;
+  color: var(--primary, #2b8cbe);
 }
 
 .mizuna-drive-error {
@@ -9675,167 +10080,19 @@ body.dark .mizuna-mfm-toolbar-divider {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 36px 16px;
+  padding: 40px 16px;
   text-align: center;
   opacity: 0.85;
 }
 
 .mizuna-drive-empty-state i,
 .mizuna-drive-empty-folder i {
-  font-size: 42px;
-  opacity: 0.6;
-}
-
-.mizuna-drive-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.mizuna-drive-section-label {
-  margin: 0;
-  font-size: 0.82rem;
-  font-weight: 700;
-  opacity: 0.72;
-}
-
-.mizuna-drive-folder-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-}
-
-.mizuna-drive-folder-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.22));
-  background: var(--surface-container, rgba(255, 255, 255, 0.68));
-  cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease;
-}
-
-.mizuna-drive-folder-card:hover {
-  border-color: var(--primary, #2b8cbe);
-  transform: translateY(-1px);
-}
-
-.mizuna-drive-folder-main {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1;
-}
-
-.mizuna-drive-folder-icon {
-  font-size: 24px;
-  color: var(--primary, #2b8cbe);
-}
-
-.mizuna-drive-folder-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.mizuna-drive-folder-name {
-  font-size: 0.88rem;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mizuna-drive-folder-counts {
-  font-size: 0.72rem;
-  opacity: 0.65;
-}
-
-.mizuna-drive-item-actions,
-.mizuna-drive-file-footer {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.mizuna-drive-icon-btn {
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0.78;
-}
-
-.mizuna-drive-icon-btn:hover {
-  opacity: 1;
-  background: rgba(128, 128, 128, 0.14);
-}
-
-.mizuna-drive-icon-btn.is-danger:hover {
-  color: #e53935;
-  background: color-mix(in srgb, #e53935 12%, transparent);
-}
-
-.mizuna-drive-icon-btn i {
-  font-size: 18px;
-}
-
-.mizuna-drive-file-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 12px;
-}
-
-.mizuna-drive-file-card {
-  display: flex;
-  flex-direction: column;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.22));
-  background: var(--surface-container, rgba(255, 255, 255, 0.68));
-  cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease;
-}
-
-.mizuna-drive-file-card:hover {
-  border-color: var(--primary, #2b8cbe);
-  transform: translateY(-1px);
-}
-
-.mizuna-drive-file-thumb {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  background: rgba(128, 128, 128, 0.1);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.mizuna-drive-file-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.mizuna-drive-file-thumb img.is-sensitive {
-  filter: blur(12px) scale(1.06);
+  font-size: 44px;
+  opacity: 0.55;
 }
 
 .mizuna-drive-file-icon-box i {
-  font-size: 38px;
+  font-size: 36px;
   opacity: 0.6;
 }
 
@@ -9849,31 +10106,6 @@ body.dark .mizuna-mfm-toolbar-divider {
   font-weight: 700;
   background: rgba(211, 47, 47, 0.9);
   color: #fff;
-}
-
-.mizuna-drive-file-body {
-  padding: 8px 10px 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.mizuna-drive-file-name {
-  font-size: 0.82rem;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mizuna-drive-file-meta {
-  font-size: 0.72rem;
-  opacity: 0.65;
-}
-
-.mizuna-drive-file-footer {
-  padding: 2px 6px 6px;
-  justify-content: flex-end;
 }
 
 .mizuna-drive-load-more {

@@ -235,19 +235,24 @@ describe('DriveView component', () => {
     fireEvent.click(screen.getByText('旅行写真'));
     expect(await screen.findByText('sub-photo.jpg')).toBeInTheDocument();
 
-    // ルートに戻る
-    fireEvent.click(screen.getByRole('button', { name: /ルート/ }));
+    // マイドライブに戻る
+    fireEvent.click(screen.getByRole('button', { name: 'マイドライブ' }));
     expect(await screen.findByText('root-photo.png')).toBeInTheDocument();
 
-    // 新規フォルダ作成
-    fireEvent.click(screen.getByRole('button', { name: /新規フォルダ/ }));
-    const input = await screen.findByPlaceholderText('例: 写真・イラスト');
+    // 新規メニューを開いて新規フォルダ作成
+    fireEvent.click(screen.getByRole('button', { name: /新規/ }));
+    expect(await screen.findByRole('menuitem', { name: /画像を加工してアップロード/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: /新しいフォルダ/ }));
+    const input = await screen.findByPlaceholderText('無題のフォルダ');
     fireEvent.input(input, { target: { value: 'お気に入り' } });
     const createBtn = screen.getByRole('button', { name: '作成' });
     await waitFor(() => expect(createBtn).not.toBeDisabled());
     fireEvent.click(createBtn);
 
     expect(await screen.findByText('お気に入り')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /加工してアップロード/ })).toBeInTheDocument();
+
+    // リスト表示への切り替え
+    fireEvent.click(screen.getByRole('button', { name: 'リスト表示に切り替え' }));
+    expect(await screen.findByRole('button', { name: 'グリッド表示に切り替え' })).toBeInTheDocument();
   });
 });
