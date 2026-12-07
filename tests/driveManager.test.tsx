@@ -305,4 +305,91 @@ describe('ScrollToTopButton', () => {
 
     scrollToSpy.mockRestore();
   });
+
+  it('hides load-more button when there are exactly 40 files and no more pages', async () => {
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+
+    const fortyFiles = Array.from({ length: 40 }, (_, i) => ({
+      id: `f-${i + 1}`,
+      name: `file-${i + 1}.png`,
+      type: 'image/png',
+      url: `https://misskey.io/files/file-${i + 1}.png`,
+      thumbnailUrl: `https://misskey.io/files/thumb-${i + 1}.webp`,
+      size: 1024,
+    }));
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1000, usage: 100 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/files')) {
+        return new Response(JSON.stringify(fortyFiles), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    expect(await screen.findByText('file-1.png')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'さらに読み込む' })).toBeNull();
+  });
+
+  it('displays video thumbnail in DriveView and loads <video> only after clicking play', async () => {
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+
+    const videoFile = {
+      id: 'vid-1',
+      name: 'clip.mp4',
+      type: 'video/mp4',
+      url: 'https://misskey.io/files/clip.mp4',
+      thumbnailUrl: 'https://misskey.io/files/clip-thumb.webp',
+      size: 512000,
+    };
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1000, usage: 100 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/files')) {
+        return new Response(JSON.stringify([videoFile]), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    const thumbImg = await screen.findByAltText('clip.mp4');
+    expect(thumbImg).toHaveAttribute('src', 'https://misskey.io/files/clip-thumb.webp');
+
+    // 詳細モーダルを開く（デフォルトはサムネイルのみで <video> は未読み込み）
+    fireEvent.click(screen.getByText('clip.mp4'));
+    const playBtn = await screen.findByRole('button', { name: '動画を再生' });
+    expect(document.querySelector('video')).toBeNull();
+
+    // 再生ボタンをクリックすると <video> の読み込み・再生が開始される
+    fireEvent.click(playBtn);
+    await waitFor(() => {
+      const videoEl = document.querySelector('video');
+      expect(videoEl).not.toBeNull();
+      expect(videoEl).toHaveAttribute('src', 'https://misskey.io/files/clip.mp4');
+    });
+  });
 });

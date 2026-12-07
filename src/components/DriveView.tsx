@@ -104,6 +104,7 @@ export function DriveView() {
   const [viewMode, setViewMode] = createSignal<ViewMode>('grid');
   const [sortKey, setSortKey] = createSignal<SortKey>('newest');
   const [categoryFilter, setCategoryFilter] = createSignal<FileCategory>('all');
+  const DRIVE_FILES_PAGE_SIZE = 40;
   const [isLoading, setIsLoading] = createSignal(false);
   const [isLoadingMore, setIsLoadingMore] = createSignal(false);
   const [hasMoreFiles, setHasMoreFiles] = createSignal(false);
@@ -121,6 +122,7 @@ export function DriveView() {
   const [openMenuKey, setOpenMenuKey] = createSignal<string | null>(null);
 
   const [editingFile, setEditingFile] = createSignal<MisskeyFile | null>(null);
+  const [isDetailVideoPlaying, setIsDetailVideoPlaying] = createSignal(false);
   const [editFileName, setEditFileName] = createSignal('');
   const [editFileComment, setEditFileComment] = createSignal('');
   const [editFileSensitive, setEditFileSensitive] = createSignal(false);
@@ -267,13 +269,14 @@ export function DriveView() {
     try {
       const [folderList, fileList, info] = await Promise.all([
         fetchDriveFolders(account, { folderId, limit: 50 }),
-        fetchDriveFiles(account, { folderId, limit: 40 }),
+        fetchDriveFiles(account, { folderId, limit: DRIVE_FILES_PAGE_SIZE + 1 }),
         options?.refreshInfo !== false ? fetchDriveInfo(account) : Promise.resolve(driveInfo()),
       ]);
+      const hasMore = fileList.length > DRIVE_FILES_PAGE_SIZE;
       setFolders(folderList);
       mergeKnownFolders(folderList);
-      setFiles(fileList);
-      setHasMoreFiles(fileList.length >= 40);
+      setFiles(hasMore ? fileList.slice(0, DRIVE_FILES_PAGE_SIZE) : fileList);
+      setHasMoreFiles(hasMore);
       if (info) setDriveInfo(info);
     } catch (err) {
       const isPerm =
@@ -346,15 +349,21 @@ export function DriveView() {
     try {
       const more = await fetchDriveFiles(acc, {
         folderId: currentFolderId(),
-        limit: 40,
+        limit: DRIVE_FILES_PAGE_SIZE + 1,
         untilId,
       });
-      if (more.length > 0) {
+      const hasMore = more.length > DRIVE_FILES_PAGE_SIZE;
+      const pageItems = hasMore ? more.slice(0, DRIVE_FILES_PAGE_SIZE) : more;
+      let addedCount = 0;
+      if (pageItems.length > 0) {
         const existingIds = new Set(current.map((f) => f.id));
-        const unique = more.filter((f) => !existingIds.has(f.id));
-        setFiles([...current, ...unique]);
+        const unique = pageItems.filter((f) => !existingIds.has(f.id));
+        addedCount = unique.length;
+        if (unique.length > 0) {
+          setFiles([...current, ...unique]);
+        }
       }
-      setHasMoreFiles(more.length >= 40);
+      setHasMoreFiles(hasMore && addedCount > 0);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '追加読み込みに失敗しました', 'error');
     } finally {
@@ -517,6 +526,7 @@ export function DriveView() {
       return;
     }
     setOpenMenuKey(null);
+    setIsDetailVideoPlaying(false);
     setEditingFile(file);
     setEditFileName(file.name);
     setEditFileComment(file.comment ?? '');
@@ -1156,6 +1166,7 @@ export function DriveView() {
                     <For each={filteredFiles()}>
                       {(file) => {
                         const isImage = () => file.type?.startsWith('image/');
+                        const isVideo = () => file.type?.startsWith('video/');
                         const isSelected = () => selectedFileIds().includes(file.id);
 
                         return (
@@ -1187,7 +1198,7 @@ export function DriveView() {
 
                             <div class="mizuna-gdrive-file-thumb">
                               <Show
-                                when={isImage()}
+                                when={isImage() || (isVideo() && Boolean(file.thumbnailUrl))}
                                 fallback={
                                   <div class="mizuna-drive-file-icon-box">
                                     <i>{getFileIcon(file.type || '')}</i>
@@ -1195,11 +1206,20 @@ export function DriveView() {
                                 }
                               >
                                 <img
-                                  src={file.thumbnailUrl || file.url}
+                                  src={
+                                    isVideo()
+                                      ? file.thumbnailUrl!
+                                      : file.thumbnailUrl || file.url
+                                  }
                                   alt={file.comment || file.name}
                                   loading="lazy"
                                   class={file.isSensitive ? 'is-sensitive' : ''}
                                 />
+                              </Show>
+                              <Show when={isVideo() && Boolean(file.thumbnailUrl)}>
+                                <span class="mizuna-video-thumb-badge" aria-hidden="true">
+                                  <i>play_arrow</i>
+                                </span>
                               </Show>
                               <Show when={file.isSensitive}>
                                 <span class="mizuna-drive-nsfw-badge">NSFW</span>
@@ -1233,7 +1253,7 @@ export function DriveView() {
                   </div>
                 </Show>
 
-                <Show when={hasMoreFiles()}>
+                <Show when={hasMoreFiles() && files().length > 0}>
                   <div class="mizuna-drive-load-more">
                     <button
                       type="button"
@@ -1444,7 +1464,13 @@ export function DriveView() {
 
       <Show when={editingFile()}>
         {(file) => (
-          <div class="mizuna-drive-modal-backdrop" onClick={() => setEditingFile(null)}>
+          <div
+            class="mizuna-drive-modal-backdrop"
+            onClick={() => {
+              setIsDetailVideoPlaying(false);
+              setEditingFile(null);
+            }}
+          >
             <form
               class="mizuna-drive-modal"
               onClick={(e) => e.stopPropagation()}
@@ -1454,6 +1480,53 @@ export function DriveView() {
               <Show when={file().type?.startsWith('image/')}>
                 <div class="mizuna-drive-modal-preview">
                   <img src={file().url} alt={file().comment || file().name} />
+                </div>
+              </Show>
+              <Show when={file().type?.startsWith('video/')}>
+                <div class="mizuna-drive-modal-preview">
+                  <Show
+                    when={isDetailVideoPlaying()}
+                    fallback={
+                      <div
+                        class="mizuna-video-poster-wrap"
+                        onClick={() => setIsDetailVideoPlaying(true)}
+                      >
+                        <Show
+                          when={file().thumbnailUrl}
+                          fallback={
+                            <div class="mizuna-video-poster-fallback">
+                              <i>movie</i>
+                            </div>
+                          }
+                        >
+                          <img
+                            src={file().thumbnailUrl!}
+                            alt={file().comment || file().name}
+                          />
+                        </Show>
+                        <button
+                          type="button"
+                          class="mizuna-video-play-btn"
+                          aria-label="動画を再生"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsDetailVideoPlaying(true);
+                          }}
+                        >
+                          <i>play_arrow</i>
+                        </button>
+                      </div>
+                    }
+                  >
+                    <video
+                      class="mizuna-drive-modal-video"
+                      src={file().url}
+                      poster={file().thumbnailUrl || undefined}
+                      controls
+                      autoplay
+                      playsinline
+                    />
+                  </Show>
                 </div>
               </Show>
               <div class="mizuna-gdrive-modal-meta-row">
