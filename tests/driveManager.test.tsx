@@ -10,6 +10,7 @@ import {
   updateDriveFile,
   updateDriveFolder,
   uploadDriveFile,
+  uploadImagesToDrive,
 } from '../src/services/misskeyApi';
 import { DriveView } from '../src/components/DriveView';
 import { DriveImagePickerModal } from '../src/components/DriveImagePickerModal';
@@ -750,5 +751,29 @@ describe('ScrollToTopButton', () => {
     await waitFor(() => {
       expect(screen.getByTestId('attached-info')).toHaveTextContent('1:video/mp4:false');
     });
+  });
+
+  it('passes folderId and skips WebP compression when uploading videos via uploadImagesToDrive', async () => {
+    let capturedFormData: FormData | undefined;
+    const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      capturedFormData = init?.body as FormData;
+      return new Response(JSON.stringify({ id: 'uploaded-vid-1' }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const videoFile = new File(['video-data'], 'clip.mp4', { type: 'video/mp4' });
+    const ids = await uploadImagesToDrive(
+      [videoFile],
+      misskeyAccount,
+      undefined,
+      [false],
+      'folder-target-1'
+    );
+
+    expect(ids).toEqual(['uploaded-vid-1']);
+    expect(capturedFormData?.get('folderId')).toBe('folder-target-1');
+    const uploadedFile = capturedFormData?.get('file') as File;
+    expect(uploadedFile.type).toBe('video/mp4');
+    expect(uploadedFile.name).toBe('clip.mp4');
   });
 });

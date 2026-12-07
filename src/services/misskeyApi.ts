@@ -676,16 +676,24 @@ export async function uploadImagesToDrive(
   files: File[],
   account: AccountRecord,
   onStatusChange?: (statusText: string) => void,
-  sensitiveFlags?: boolean[]
+  sensitiveFlags?: boolean[],
+  folderId?: string | null
 ): Promise<string[]> {
-  onStatusChange?.('画像圧縮中...');
+  const needsCompression = files.some(
+    (file) => file.type !== 'image/webp' && !file.type.startsWith('video/')
+  );
+  if (needsCompression) {
+    onStatusChange?.('画像圧縮中...');
+  }
   const compressedFiles = await Promise.all(
     files.map((file) =>
-      file.type === 'image/webp' ? Promise.resolve(file) : compressAndConvertToWebP(file, 0.75)
+      file.type === 'image/webp' || file.type.startsWith('video/')
+        ? Promise.resolve(file)
+        : compressAndConvertToWebP(file, 0.75)
     )
   );
 
-  onStatusChange?.(`画像アップロード中 (0/${compressedFiles.length})...`);
+  onStatusChange?.(`アップロード中 (0/${compressedFiles.length})...`);
   const fileIds: string[] = new Array(compressedFiles.length);
   let completedCount = 0;
 
@@ -694,6 +702,9 @@ export async function uploadImagesToDrive(
       const formData = new FormData();
       formData.append('file', file);
       formData.append('i', account.token);
+      if (folderId) {
+        formData.append('folderId', folderId);
+      }
       if (sensitiveFlags?.[index]) {
         formData.append('isSensitive', 'true');
       }
@@ -704,13 +715,13 @@ export async function uploadImagesToDrive(
       });
 
       if (!res.ok) {
-        throw new Error(`画像のアップロードに失敗しました: ${file.name}`);
+        throw new Error(`ファイルのアップロードに失敗しました: ${file.name}`);
       }
 
       const data = await res.json();
       fileIds[index] = data.id;
       completedCount++;
-      onStatusChange?.(`画像アップロード中 (${completedCount}/${compressedFiles.length})...`);
+      onStatusChange?.(`アップロード中 (${completedCount}/${compressedFiles.length})...`);
     })
   );
 

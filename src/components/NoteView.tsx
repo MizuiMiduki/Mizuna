@@ -20,10 +20,12 @@ import { createMastodonStatus } from '../services/mastodonApi';
 import { getEffectivePlatformCapabilities } from '../utils/platformCapabilities';
 import {
   createMisskeyNote,
+  fetchDriveFolders,
   fetchServerHashtagList,
   updateMisskeyDriveFileSensitive,
   uploadImagesToDrive,
   type HashtagItem,
+  type MisskeyDriveFolder,
   type MisskeyFile,
   type MisskeyPollParam,
 } from '../services/misskeyApi';
@@ -152,6 +154,9 @@ export function NoteView() {
   const [isSending, setIsSending] = createSignal(false);
   const [sendingStatus, setSendingStatus] = createSignal('');
   const [previewModalImageId, setPreviewModalImageId] = createSignal<string | null>(null);
+  const [uploadFolderId, setUploadFolderId] = createSignal<string | null>(null);
+  const [driveFoldersForUpload, setDriveFoldersForUpload] = createSignal<MisskeyDriveFolder[]>([]);
+  let loadedUploadFoldersAccountId: number | null = null;
   const [playingLightboxVideoId, setPlayingLightboxVideoId] = createSignal<string | null>(null);
   createEffect(
     () => previewModalImageId(),
@@ -159,6 +164,17 @@ export function NoteView() {
       setPlayingLightboxVideoId(null);
     }
   );
+  createEffect(
+    () => currentUser()?.id ?? null,
+    (accId) => {
+      setUploadFolderId(null);
+      if (accId !== loadedUploadFoldersAccountId) {
+        setDriveFoldersForUpload([]);
+        loadedUploadFoldersAccountId = null;
+      }
+    }
+  );
+
   const previewModalImage = createMemo(() => {
     const id = previewModalImageId();
     if (!id) return null;
@@ -708,6 +724,29 @@ export function NoteView() {
 
   const platformCaps = createMemo(() => getEffectivePlatformCapabilities(targetAccounts()));
   const hasBlueskyTarget = createMemo(() => platformCaps().hasBlueskyTarget);
+
+  createEffect(
+    () => ({
+      acc: currentUser(),
+      supportsDrive: platformCaps().supportsDrive,
+      hasLocalFiles: attachedImages().some((item) => !item.driveFileId),
+    }),
+    ({ acc, supportsDrive, hasLocalFiles }) => {
+      if (!acc || !supportsDrive || !hasLocalFiles) return;
+      const accId = acc.id ?? null;
+      if (accId !== null && loadedUploadFoldersAccountId === accId) return;
+      loadedUploadFoldersAccountId = accId;
+      void fetchDriveFolders(acc, { folderId: null, limit: 50 })
+        .then((folders) => {
+          if (currentUser()?.id === acc.id) {
+            setDriveFoldersForUpload(folders);
+          }
+        })
+        .catch(() => {
+          // フォルダ取得失敗時はルートのみ選択可能のままにする
+        });
+    }
+  );
 
   const maxCharCount = createMemo(() => {
     const base = platformCaps().maxChars;
@@ -1301,7 +1340,8 @@ export function NoteView() {
             localFiles,
             targetAcc,
             onStatus,
-            localSensitiveFlags
+            localSensitiveFlags,
+            targetAcc.id === user.id ? uploadFolderId() : null
           );
         }
         const driveSensitiveUpdates = images.filter(
@@ -1422,6 +1462,7 @@ export function NoteView() {
 
         showToast(t('note.sent'), 'success');
         clearNoteForm(false);
+        setUploadFolderId(null);
         setMultiAccountIds([]);
         cancelReply();
         setShowPreview(false);
@@ -2796,6 +2837,29 @@ export function NoteView() {
               <span>
                 <b>{attachedImages().length}</b> / 16 枚
               </span>
+              <Show
+                when={
+                  platformCaps().supportsDrive &&
+                  attachedImages().some((item) => !item.driveFileId)
+                }
+              >
+                <label class="mizuna-media-folder-picker">
+                  <i>folder</i>
+                  <select
+                    class="mizuna-media-folder-select"
+                    aria-label="アップロード先フォルダ"
+                    value={uploadFolderId() ?? ''}
+                    onChange={(e) =>
+                      setUploadFolderId(e.currentTarget.value ? e.currentTarget.value : null)
+                    }
+                  >
+                    <option value="">マイドライブ（最上位）</option>
+                    <For each={driveFoldersForUpload()}>
+                      {(folder) => <option value={folder.id}>{folder.name}</option>}
+                    </For>
+                  </select>
+                </label>
+              </Show>
             </div>
           </div>
         </Show>
