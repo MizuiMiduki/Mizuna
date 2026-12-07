@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import { useApp } from '../store/appStore';
 import { animateViewEnter } from '../utils/animation';
@@ -252,6 +252,10 @@ export function DriveView() {
   let fileInputRef: HTMLInputElement | undefined;
   let editUploadInputRef: HTMLInputElement | undefined;
   let containerRef: HTMLDivElement | undefined;
+
+  onSettled(() => {
+    animateViewEnter(containerRef);
+  });
 
   const currentFolderId = createMemo(() => {
     const trail = breadcrumbs();
@@ -904,12 +908,7 @@ export function DriveView() {
 
   return (
     <div
-      ref={(el) => {
-        if (!containerRef) {
-          containerRef = el;
-          animateViewEnter(el);
-        }
-      }}
+      ref={containerRef}
       class={`mizuna-gdrive-page ${isDragOver() ? 'is-drag-over' : ''}`}
       onClick={() => {
         if (openMenuKey()) setOpenMenuKey(null);
