@@ -10188,7 +10188,7 @@ body.dark .mizuna-mfm-toolbar-divider {
   height: 52px;
   padding: 0 20px 0 16px;
   border: none;
-  border-radius: 16px;
+  border-radius: 16px !important;
   background: var(--primary-container, #c7e7ff);
   color: var(--on-primary-container, var(--text_color, #181c20));
   font-size: 0.94rem;
