@@ -248,5 +248,6 @@ describe('DriveView component', () => {
     fireEvent.click(createBtn);
 
     expect(await screen.findByText('お気に入り')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /加工してアップロード/ })).toBeInTheDocument();
   });
 });

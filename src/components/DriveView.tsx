@@ -1,6 +1,8 @@
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { useApp } from '../store/appStore';
 import { isBlueskyAccount, isMastodonAccount, type AccountRecord } from '../db/database';
+import { ToolsEditorModal } from './ToolsEditorModal';
+import type { ToolsEditorPresets } from '../utils/toolsBridge';
 import {
   createDriveFolder,
   deleteDriveFile,
@@ -42,7 +44,8 @@ function getFileIcon(mimeType: string): string {
 }
 
 export function DriveView() {
-  const { accounts, currentUser, switchAccount, setCurrentView, showToast, openDialog } = useApp();
+  const { accounts, currentUser, settings, switchAccount, setCurrentView, showToast, openDialog } =
+    useApp();
 
   const misskeyAccounts = createMemo(() =>
     accounts().filter((acc) => !isBlueskyAccount(acc) && !isMastodonAccount(acc))
@@ -88,8 +91,57 @@ export function DriveView() {
   const [isCreatingFolder, setIsCreatingFolder] = createSignal(false);
 
   const [allKnownFolders, setAllKnownFolders] = createSignal<MisskeyDriveFolder[]>([]);
+  const [pendingEditFile, setPendingEditFile] = createSignal<File | null>(null);
+  const [isFetchingForEdit, setIsFetchingForEdit] = createSignal(false);
 
   let fileInputRef: HTMLInputElement | undefined;
+  let editUploadInputRef: HTMLInputElement | undefined;
+
+  const editorPresets = createMemo<ToolsEditorPresets>(() => {
+    const s = settings();
+    const acc = activeMisskeyAccount();
+    const defaultUserText = acc ? `@${acc.username}@${acc.address}` : '';
+    const signatureText = s.signature_text?.trim() || s.watermark_text?.trim() || defaultUserText;
+    const watermarkText = s.watermark_text?.trim() || defaultUserText || '@username@instance';
+    const sigPos = s.signature_position ?? s.watermark_position;
+    const hasSigPos = Boolean(sigPos && sigPos !== 'none');
+    const resolvedSigPos = sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
+    return {
+      watermark: {
+        enabled: Boolean(s.watermark_enabled && watermarkText),
+        text: watermarkText,
+        pattern: s.watermark_pattern || 'diagonal',
+        opacity: (s.watermark_opacity ?? 22) / 100,
+      },
+      signature: {
+        enabled: Boolean(hasSigPos && signatureText),
+        text: signatureText,
+        position: resolvedSigPos,
+        opacity: (s.watermark_opacity ?? 45) / 100,
+      },
+    };
+  });
+
+  const handleEditExistingFile = async (file: MisskeyFile) => {
+    if (isFetchingForEdit()) return;
+    setIsFetchingForEdit(true);
+    try {
+      const res = await fetch(file.url);
+      if (!res.ok) {
+        throw new Error(`画像の取得に失敗しました (HTTP ${res.status})`);
+      }
+      const blob = await res.blob();
+      const loadedFile = new File([blob], file.name || 'drive-image.png', {
+        type: blob.type || file.type || 'image/png',
+      });
+      setEditingFile(null);
+      setPendingEditFile(loadedFile);
+    } catch {
+      showToast('サーバー制限（CORS）等のため画像を直接読み込めませんでした。端末から「加工してアップロード」をご利用ください。', 'warning');
+    } finally {
+      setIsFetchingForEdit(false);
+    }
+  };
 
   const currentFolderId = createMemo(() => {
     const trail = breadcrumbs();
@@ -615,6 +667,30 @@ export function DriveView() {
               <i>{isUploading() ? 'hourglass_top' : 'upload_file'}</i>
               <span>{isUploading() ? 'アップロード中...' : 'アップロード'}</span>
             </button>
+            <input
+              ref={(el) => {
+                editUploadInputRef = el;
+              }}
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const picked = e.currentTarget.files?.[0];
+                e.currentTarget.value = '';
+                if (picked) {
+                  setPendingEditFile(picked);
+                }
+              }}
+            />
+            <button
+              type="button"
+              class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+              onClick={() => editUploadInputRef?.click()}
+              disabled={isUploading()}
+            >
+              <i>tune</i>
+              <span>加工してアップロード</span>
+            </button>
             <button
               type="button"
               class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
@@ -1012,6 +1088,17 @@ export function DriveView() {
                 >
                   削除
                 </button>
+                <Show when={file().type?.startsWith('image/')}>
+                  <button
+                    type="button"
+                    class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                    disabled={isFetchingForEdit()}
+                    onClick={() => void handleEditExistingFile(file())}
+                  >
+                    <i>tune</i>
+                    <span>{isFetchingForEdit() ? '読込中...' : '加工して保存'}</span>
+                  </button>
+                </Show>
                 <div style={{ flex: 1 }} />
                 <button
                   type="button"
@@ -1031,6 +1118,21 @@ export function DriveView() {
               </div>
             </form>
           </div>
+        )}
+      </Show>
+
+      <Show when={pendingEditFile()} keyed>
+        {(fileToEdit) => (
+          <ToolsEditorModal
+            file={fileToEdit}
+            exifSourceFile={fileToEdit}
+            presets={editorPresets()}
+            onSave={(editedFile) => {
+              setPendingEditFile(null);
+              void handleUploadFiles([editedFile]);
+            }}
+            onClose={() => setPendingEditFile(null)}
+          />
         )}
       </Show>
     </div>
