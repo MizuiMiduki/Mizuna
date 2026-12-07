@@ -14,6 +14,12 @@ import {
 } from '../services/misskeyApi';
 import { useApp } from '../store/appStore';
 import { animateModalEnter } from '../utils/animation';
+import {
+  matchesDateFilter,
+  sortDriveFiles,
+  type DateFilterPreset,
+  type DriveSortKey,
+} from '../utils/driveFilter';
 
 interface DriveImagePickerModalProps {
   isOpen: boolean;
@@ -40,10 +46,16 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
 
   const [step, setStep] = createSignal<PickerStep>('choose');
   const [driveFolders, setDriveFolders] = createSignal<MisskeyDriveFolder[]>([]);
+  const [allKnownFolders, setAllKnownFolders] = createSignal<MisskeyDriveFolder[]>([]);
   const [driveFiles, setDriveFiles] = createSignal<MisskeyFile[]>([]);
   const [breadcrumbs, setBreadcrumbs] = createSignal<BreadcrumbItem[]>([
     { id: null, name: 'マイドライブ' },
   ]);
+  const [searchQuery, setSearchQuery] = createSignal('');
+  const [datePreset, setDatePreset] = createSignal<DateFilterPreset>('all');
+  const [dateFrom, setDateFrom] = createSignal('');
+  const [dateTo, setDateTo] = createSignal('');
+  const [sortKey, setSortKey] = createSignal<DriveSortKey>('newest');
   const [selectedFiles, setSelectedFiles] = createSignal<MisskeyFile[]>([]);
   const [isLoading, setIsLoading] = createSignal(false);
   const [isLoadingMore, setIsLoadingMore] = createSignal(false);
@@ -54,6 +66,38 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
     const trail = breadcrumbs();
     return trail[trail.length - 1]?.id ?? null;
   });
+
+  const filteredFolders = createMemo(() => {
+    const q = searchQuery().trim().toLowerCase();
+    if (!q) return driveFolders();
+    return driveFolders().filter((f) => f.name.toLowerCase().includes(q));
+  });
+
+  const filteredFiles = createMemo(() => {
+    const q = searchQuery().trim().toLowerCase();
+    const preset = datePreset();
+    const fromDate = dateFrom();
+    const toDate = dateTo();
+    const filtered = driveFiles().filter((f) => {
+      if (!matchesDateFilter(f.createdAt, { preset, fromDate, toDate })) return false;
+      if (!q) return true;
+      return (
+        f.name.toLowerCase().includes(q) ||
+        Boolean(f.comment && f.comment.toLowerCase().includes(q))
+      );
+    });
+    return sortDriveFiles(filtered, sortKey());
+  });
+
+  const mergeKnownFolders = (loaded: MisskeyDriveFolder[]) => {
+    if (loaded.length === 0) return;
+    setAllKnownFolders((prev) => {
+      const map = new Map<string, MisskeyDriveFolder>();
+      for (const item of prev) map.set(item.id, item);
+      for (const item of loaded) map.set(item.id, item);
+      return Array.from(map.values());
+    });
+  };
 
   let backdropRef: HTMLDivElement | undefined;
   let cardRef: HTMLDivElement | undefined;
@@ -103,6 +147,7 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
         const hasMoreItems = fetched.length > DRIVE_IMAGE_PAGE_SIZE;
         const pageItems = hasMoreItems ? fetched.slice(0, DRIVE_IMAGE_PAGE_SIZE) : fetched;
         setDriveFolders(folders);
+        mergeKnownFolders(folders);
         setDriveFiles(pageItems);
         setHasMore(hasMoreItems);
       } else {
@@ -129,6 +174,7 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
 
   const handleEnterFolder = (folder: MisskeyDriveFolder) => {
     setBreadcrumbs((prev) => [...prev, { id: folder.id, name: folder.name }]);
+    setSearchQuery('');
     void loadDriveFiles(true, folder.id);
   };
 
@@ -138,6 +184,23 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
     const nextTrail = trail.slice(0, index + 1);
     const targetId = nextTrail[nextTrail.length - 1]?.id ?? null;
     setBreadcrumbs(nextTrail);
+    setSearchQuery('');
+    void loadDriveFiles(true, targetId);
+  };
+
+  const handleFolderFilterSelect = (folderIdValue: string) => {
+    const targetId = folderIdValue ? folderIdValue : null;
+    if (targetId === currentFolderId()) return;
+    if (targetId === null) {
+      setBreadcrumbs([{ id: null, name: 'マイドライブ' }]);
+    } else {
+      const targetFolder = allKnownFolders().find((f) => f.id === targetId);
+      setBreadcrumbs([
+        { id: null, name: 'マイドライブ' },
+        { id: targetId, name: targetFolder?.name ?? 'フォルダ' },
+      ]);
+    }
+    setSearchQuery('');
     void loadDriveFiles(true, targetId);
   };
 
@@ -149,7 +212,13 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
         setStep('choose');
         setBreadcrumbs([{ id: null, name: 'マイドライブ' }]);
         setDriveFolders([]);
+        setAllKnownFolders([]);
         setDriveFiles([]);
+        setSearchQuery('');
+        setDatePreset('all');
+        setDateFrom('');
+        setDateTo('');
+        setSortKey('newest');
         setSelectedFiles([]);
         setErrorMessage(null);
 
@@ -378,23 +447,112 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                     </div>
                   </Show>
 
+                  <Show when={!isLoading() && !errorMessage()}>
+                    <div class="mizuna-drive-picker-filters">
+                      <div class="mizuna-drive-picker-search-wrap">
+                        <i>search</i>
+                        <input
+                          type="search"
+                          class="mizuna-drive-picker-search"
+                          placeholder="ファイル・フォルダ名で検索..."
+                          aria-label="ドライブ内検索"
+                          value={searchQuery()}
+                          onInput={(e) => setSearchQuery(e.currentTarget.value)}
+                        />
+                      </div>
+
+                      <div class="mizuna-drive-subfilters">
+                        <Show when={allKnownFolders().length > 0 || breadcrumbs().length > 1}>
+                          <label class="mizuna-drive-subfilter-item">
+                            <i>folder</i>
+                            <select
+                              class="mizuna-drive-subfilter-select"
+                              aria-label="フォルダ絞り込み"
+                              value={currentFolderId() ?? ''}
+                              onChange={(e) => handleFolderFilterSelect(e.currentTarget.value)}
+                            >
+                              <option value="">マイドライブ（最上位）</option>
+                              <For each={allKnownFolders()}>
+                                {(folder) => <option value={folder.id}>{folder.name}</option>}
+                              </For>
+                            </select>
+                          </label>
+                        </Show>
+
+                        <label class="mizuna-drive-subfilter-item">
+                          <i>calendar_today</i>
+                          <select
+                            class="mizuna-drive-subfilter-select"
+                            aria-label="日付絞り込み"
+                            value={datePreset()}
+                            onChange={(e) => setDatePreset(e.currentTarget.value as DateFilterPreset)}
+                          >
+                            <option value="all">全期間</option>
+                            <option value="today">今日</option>
+                            <option value="7d">過去7日間</option>
+                            <option value="30d">過去30日間</option>
+                            <option value="custom">期間を指定</option>
+                          </select>
+                        </label>
+
+                        <label class="mizuna-drive-subfilter-item">
+                          <i>sort</i>
+                          <select
+                            class="mizuna-drive-subfilter-select"
+                            aria-label="並び替え"
+                            value={sortKey()}
+                            onChange={(e) => setSortKey(e.currentTarget.value as DriveSortKey)}
+                          >
+                            <option value="newest">新しい順</option>
+                            <option value="oldest">古い順</option>
+                            <option value="name">名前順</option>
+                          </select>
+                        </label>
+
+                        <Show when={datePreset() === 'custom'}>
+                          <div class="mizuna-drive-date-range">
+                            <input
+                              type="date"
+                              class="mizuna-drive-date-input"
+                              aria-label="開始日"
+                              value={dateFrom()}
+                              onInput={(e) => setDateFrom(e.currentTarget.value)}
+                            />
+                            <span>〜</span>
+                            <input
+                              type="date"
+                              class="mizuna-drive-date-input"
+                              aria-label="終了日"
+                              value={dateTo()}
+                              onInput={(e) => setDateTo(e.currentTarget.value)}
+                            />
+                          </div>
+                        </Show>
+                      </div>
+                    </div>
+                  </Show>
+
                   <Show
                     when={
                       !isLoading() &&
                       !errorMessage() &&
-                      driveFolders().length === 0 &&
-                      driveFiles().length === 0
+                      filteredFolders().length === 0 &&
+                      filteredFiles().length === 0
                     }
                   >
                     <div class="mizuna-drive-status">
                       <i>perm_media</i>
-                      <span>{t('note.drive_empty')}</span>
+                      <span>
+                        {searchQuery().trim() || datePreset() !== 'all'
+                          ? '条件に一致する画像やフォルダが見つかりませんでした'
+                          : t('note.drive_empty')}
+                      </span>
                     </div>
                   </Show>
 
-                  <Show when={!isLoading() && !errorMessage() && driveFolders().length > 0}>
+                  <Show when={!isLoading() && !errorMessage() && filteredFolders().length > 0}>
                     <div class="mizuna-drive-picker-folders">
-                      <For each={driveFolders()}>
+                      <For each={filteredFolders()}>
                         {(folder) => (
                           <button
                             type="button"
@@ -412,9 +570,9 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                     </div>
                   </Show>
 
-                  <Show when={!isLoading() && driveFiles().length > 0}>
+                  <Show when={!isLoading() && filteredFiles().length > 0}>
                     <div class="mizuna-drive-grid">
-                      <For each={driveFiles()}>
+                      <For each={filteredFiles()}>
                         {(file) => {
                           const isAlreadyAttached = () => attachedDriveIds().has(file.id);
                           const selectedOrder = () => selectedIndexMap().get(file.id);

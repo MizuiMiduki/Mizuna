@@ -18,6 +18,12 @@ import {
 } from '../services/misskeyApi';
 import { ToolsEditorModal } from './ToolsEditorModal';
 import { buildToolsEditorPresets } from '../utils/toolsBridge';
+import {
+  matchesDateFilter,
+  sortDriveFiles,
+  type DateFilterPreset,
+  type DriveSortKey,
+} from '../utils/driveFilter';
 
 interface BreadcrumbItem {
   id: string | null;
@@ -25,7 +31,7 @@ interface BreadcrumbItem {
 }
 
 type ViewMode = 'grid' | 'list';
-type SortKey = 'newest' | 'name' | 'size';
+type SortKey = DriveSortKey;
 type FileCategory = 'all' | 'image' | 'video' | 'audio' | 'document';
 
 const CATEGORY_CHIPS: readonly { id: FileCategory; label: string; icon: string }[] = [
@@ -111,6 +117,9 @@ export function DriveView() {
   const [viewMode, setViewMode] = createSignal<ViewMode>('grid');
   const [sortKey, setSortKey] = createSignal<SortKey>('newest');
   const [categoryFilter, setCategoryFilter] = createSignal<FileCategory>('all');
+  const [datePreset, setDatePreset] = createSignal<DateFilterPreset>('all');
+  const [dateFrom, setDateFrom] = createSignal('');
+  const [dateTo, setDateTo] = createSignal('');
   const DRIVE_FILES_PAGE_SIZE = 10;
   const [isLoading, setIsLoading] = createSignal(false);
   const [isLoadingMore, setIsLoadingMore] = createSignal(false);
@@ -208,8 +217,12 @@ export function DriveView() {
   const filteredFiles = createMemo(() => {
     const q = searchQuery().trim().toLowerCase();
     const cat = categoryFilter();
+    const preset = datePreset();
+    const fromDate = dateFrom();
+    const toDate = dateTo();
     const list = files().filter((f) => {
       if (!matchesCategory(f.type || '', cat)) return false;
+      if (!matchesDateFilter(f.createdAt, { preset, fromDate, toDate })) return false;
       if (!q) return true;
       return (
         f.name.toLowerCase().includes(q) ||
@@ -217,14 +230,7 @@ export function DriveView() {
         (f.type && f.type.toLowerCase().includes(q))
       );
     });
-    const sort = sortKey();
-    if (sort === 'name') {
-      return [...list].sort((a, b) => a.name.localeCompare(b.name, 'ja'));
-    }
-    if (sort === 'size') {
-      return [...list].sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
-    }
-    return list;
+    return sortDriveFiles(list, sortKey());
   });
 
   const clearSelection = () => {
@@ -364,6 +370,24 @@ export function DriveView() {
         category: nextCategory,
       });
     }
+  };
+
+  const handleFolderFilterSelect = (folderIdValue: string) => {
+    const acc = activeMisskeyAccount();
+    if (!acc) return;
+    const targetId = folderIdValue ? folderIdValue : null;
+    if (targetId === currentFolderId()) return;
+    if (targetId === null) {
+      setBreadcrumbs([{ id: null, name: 'マイドライブ' }]);
+    } else {
+      const targetFolder = allKnownFolders().find((f) => f.id === targetId);
+      setBreadcrumbs([
+        { id: null, name: 'マイドライブ' },
+        { id: targetId, name: targetFolder?.name ?? 'フォルダ' },
+      ]);
+    }
+    setSearchQuery('');
+    void loadFolderContents(acc, targetId, { refreshInfo: false });
   };
 
   const handleLoadMoreFiles = async () => {
@@ -1007,6 +1031,7 @@ export function DriveView() {
                     onChange={(e) => setSortKey(e.currentTarget.value as SortKey)}
                   >
                     <option value="newest">新しい順</option>
+                    <option value="oldest">古い順</option>
                     <option value="name">名前順</option>
                     <option value="size">サイズ順</option>
                   </select>
@@ -1037,6 +1062,59 @@ export function DriveView() {
                     </button>
                   )}
                 </For>
+              </div>
+
+              <div class="mizuna-drive-subfilters">
+                <label class="mizuna-drive-subfilter-item">
+                  <i>folder</i>
+                  <select
+                    class="mizuna-drive-subfilter-select"
+                    aria-label="フォルダ絞り込み"
+                    value={currentFolderId() ?? ''}
+                    onChange={(e) => handleFolderFilterSelect(e.currentTarget.value)}
+                  >
+                    <option value="">マイドライブ（最上位）</option>
+                    <For each={allKnownFolders()}>
+                      {(folder) => <option value={folder.id}>{folder.name}</option>}
+                    </For>
+                  </select>
+                </label>
+
+                <label class="mizuna-drive-subfilter-item">
+                  <i>calendar_today</i>
+                  <select
+                    class="mizuna-drive-subfilter-select"
+                    aria-label="日付絞り込み"
+                    value={datePreset()}
+                    onChange={(e) => setDatePreset(e.currentTarget.value as DateFilterPreset)}
+                  >
+                    <option value="all">全期間</option>
+                    <option value="today">今日</option>
+                    <option value="7d">過去7日間</option>
+                    <option value="30d">過去30日間</option>
+                    <option value="custom">期間を指定</option>
+                  </select>
+                </label>
+
+                <Show when={datePreset() === 'custom'}>
+                  <div class="mizuna-drive-date-range">
+                    <input
+                      type="date"
+                      class="mizuna-drive-date-input"
+                      aria-label="開始日"
+                      value={dateFrom()}
+                      onInput={(e) => setDateFrom(e.currentTarget.value)}
+                    />
+                    <span>〜</span>
+                    <input
+                      type="date"
+                      class="mizuna-drive-date-input"
+                      aria-label="終了日"
+                      value={dateTo()}
+                      onInput={(e) => setDateTo(e.currentTarget.value)}
+                    />
+                  </div>
+                </Show>
               </div>
             </Show>
 
@@ -1159,7 +1237,11 @@ export function DriveView() {
                   fallback={
                     <Show when={filteredFolders().length === 0}>
                       <Show
-                        when={searchQuery().trim() || categoryFilter() !== 'all'}
+                        when={
+                          searchQuery().trim() ||
+                          categoryFilter() !== 'all' ||
+                          datePreset() !== 'all'
+                        }
                         fallback={
                           <div class="mizuna-drive-empty-folder">
                             <i>folder_open</i>
@@ -1175,6 +1257,9 @@ export function DriveView() {
                             class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
                             onClick={() => {
                               setSearchQuery('');
+                              setDatePreset('all');
+                              setDateFrom('');
+                              setDateTo('');
                               handleCategoryChange('all');
                             }}
                           >

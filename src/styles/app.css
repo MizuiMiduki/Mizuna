@@ -8648,6 +8648,93 @@ body.dark .mizuna-mfm-toolbar-divider {
   flex-shrink: 0;
 }
 
+.mizuna-drive-picker-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mizuna-drive-picker-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mizuna-drive-picker-search-wrap > i {
+  position: absolute;
+  left: 10px;
+  font-size: 18px;
+  color: var(--on-surface-variant);
+  pointer-events: none;
+}
+
+.mizuna-drive-picker-search {
+  width: 100%;
+  padding: 7px 12px 7px 34px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
+  color: var(--on-surface);
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.mizuna-drive-picker-search:focus {
+  border-color: var(--primary);
+}
+
+.mizuna-drive-subfilters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mizuna-drive-subfilter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 65%, transparent);
+  color: var(--on-surface);
+  font-size: 0.78rem;
+}
+
+.mizuna-drive-subfilter-item > i {
+  font-size: 16px;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-drive-subfilter-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  max-width: 160px;
+}
+
+.mizuna-drive-date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-drive-date-input {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 65%, transparent);
+  color: var(--on-surface);
+  font-size: 0.76rem;
+}
+
 .mizuna-drive-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));

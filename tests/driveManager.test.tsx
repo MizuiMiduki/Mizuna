@@ -13,6 +13,7 @@ import {
 } from '../src/services/misskeyApi';
 import { DriveView } from '../src/components/DriveView';
 import { DriveImagePickerModal } from '../src/components/DriveImagePickerModal';
+import { matchesDateFilter, sortDriveFiles } from '../src/utils/driveFilter';
 import { ScrollToTopButton } from '../src/components/ScrollToTopButton';
 import { AppProvider, useApp } from '../src/store/appStore';
 import { db, type AccountRecord } from '../src/db/database';
@@ -229,12 +230,14 @@ describe('DriveView component', () => {
       </AppProvider>
     ));
 
-    expect(await screen.findByText('旅行写真')).toBeInTheDocument();
+    expect(
+      await screen.findByText('旅行写真', { selector: '.mizuna-gdrive-item-name' })
+    ).toBeInTheDocument();
     expect(screen.getByText('root-photo.png')).toBeInTheDocument();
     expect(screen.getByText(/50%\)/)).toBeInTheDocument();
 
     // フォルダに入る
-    fireEvent.click(screen.getByText('旅行写真'));
+    fireEvent.click(screen.getByText('旅行写真', { selector: '.mizuna-gdrive-item-name' }));
     expect(await screen.findByText('sub-photo.jpg')).toBeInTheDocument();
 
     // マイドライブに戻る
@@ -251,7 +254,9 @@ describe('DriveView component', () => {
     await waitFor(() => expect(createBtn).not.toBeDisabled());
     fireEvent.click(createBtn);
 
-    expect(await screen.findByText('お気に入り')).toBeInTheDocument();
+    expect(
+      await screen.findByText('お気に入り', { selector: '.mizuna-gdrive-item-name' })
+    ).toBeInTheDocument();
 
     // リスト表示への切り替え
     fireEvent.click(screen.getByRole('button', { name: 'リスト表示に切り替え' }));
@@ -541,16 +546,141 @@ describe('ScrollToTopButton', () => {
     );
 
     // ルートのフォルダと画像が表示される
-    expect(await screen.findByText('イラスト')).toBeInTheDocument();
+    const folderLabel = await screen.findByText('イラスト', {
+      selector: '.mizuna-drive-picker-folder-name',
+    });
+    expect(folderLabel).toBeInTheDocument();
     expect(screen.getByAltText('root.png')).toBeInTheDocument();
 
     // フォルダに入る
-    fireEvent.click(screen.getByText('イラスト'));
+    fireEvent.click(folderLabel);
     expect(await screen.findByAltText('illust.png')).toBeInTheDocument();
     expect(screen.queryByAltText('root.png')).toBeNull();
 
     // パンくずリストでマイドライブに戻る
     fireEvent.click(screen.getByRole('button', { name: 'マイドライブ' }));
     expect(await screen.findByAltText('root.png')).toBeInTheDocument();
+  });
+
+  it('filters files by date preset/custom range and folder dropdown in DriveView and DriveImagePickerModal', async () => {
+    const now = new Date('2026-12-07T12:00:00Z');
+    expect(
+      matchesDateFilter('2026-12-07T08:00:00Z', { preset: 'today', now })
+    ).toBe(true);
+    expect(
+      matchesDateFilter('2026-11-01T08:00:00Z', { preset: '30d', now })
+    ).toBe(false);
+    expect(
+      matchesDateFilter('2026-12-05T10:00:00Z', {
+        preset: 'custom',
+        fromDate: '2026-12-04',
+        toDate: '2026-12-06',
+        now,
+      })
+    ).toBe(true);
+
+    const sortedOldest = sortDriveFiles(
+      [
+        { name: 'b.png', createdAt: '2026-12-07T10:00:00Z' },
+        { name: 'a.png', createdAt: '2026-01-01T00:00:00Z' },
+      ],
+      'oldest'
+    );
+    expect(sortedOldest.map((f) => f.name)).toEqual(['a.png', 'b.png']);
+
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+
+    const recentIso = new Date().toISOString();
+    const oldIso = '2020-01-01T00:00:00Z';
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1000, usage: 100 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        if (body.folderId === 'f-sub') {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'f-sub',
+              name: 'サブフォルダ',
+              createdAt: recentIso,
+              foldersCount: 0,
+              filesCount: 1,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/drive/files')) {
+        if (body.folderId === 'f-sub') {
+          return new Response(
+            JSON.stringify([
+              {
+                id: 'sub-img',
+                name: 'sub-item.png',
+                type: 'image/png',
+                url: 'https://misskey.io/files/sub-item.png',
+                thumbnailUrl: 'https://misskey.io/files/sub-item-thumb.webp',
+                createdAt: recentIso,
+                size: 1024,
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'recent-img',
+              name: 'recent.png',
+              type: 'image/png',
+              url: 'https://misskey.io/files/recent.png',
+              thumbnailUrl: 'https://misskey.io/files/recent-thumb.webp',
+              createdAt: recentIso,
+              size: 1024,
+            },
+            {
+              id: 'old-img',
+              name: 'old.png',
+              type: 'image/png',
+              url: 'https://misskey.io/files/old.png',
+              thumbnailUrl: 'https://misskey.io/files/old-thumb.webp',
+              createdAt: oldIso,
+              size: 1024,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    expect(await screen.findByText('recent.png')).toBeInTheDocument();
+    expect(screen.getByText('old.png')).toBeInTheDocument();
+
+    // 日付絞り込みで「今日」を選択すると古いファイルが非表示になる
+    const dateSelect = screen.getByLabelText('日付絞り込み') as HTMLSelectElement;
+    fireEvent.change(dateSelect, { target: { value: 'today' } });
+    await waitFor(() => {
+      expect(screen.getByText('recent.png')).toBeInTheDocument();
+      expect(screen.queryByText('old.png')).toBeNull();
+    });
+
+    // フォルダ絞り込みドロップダウンでサブフォルダに移動できる
+    const folderSelect = screen.getByLabelText('フォルダ絞り込み') as HTMLSelectElement;
+    fireEvent.change(folderSelect, { target: { value: 'f-sub' } });
+    expect(await screen.findByText('sub-item.png')).toBeInTheDocument();
   });
 });
