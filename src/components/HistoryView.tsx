@@ -112,8 +112,46 @@ export function HistoryView() {
   // 画像プレビューモーダル（投稿単位のカルーセル・スワイプ対応）
   const [previewFiles, setPreviewFiles] = createSignal<MisskeyFile[]>([]);
   const [previewIndex, setPreviewIndex] = createSignal<number>(-1);
+  const [playingVideoId, setPlayingVideoId] = createSignal<string | null>(null);
   const [lightboxDragX, setLightboxDragX] = createSignal(0);
   const [isLightboxDragging, setIsLightboxDragging] = createSignal(false);
+
+  createEffect(
+    () => previewIndex(),
+    () => {
+      setPlayingVideoId(null);
+    }
+  );
+
+  const renderAttachmentThumb = (file: MisskeyFile, files: MisskeyFile[], index: number) => {
+    const isVideo = Boolean(file.type?.startsWith('video/'));
+    return (
+      <div
+        class="mizuna-note-file-item"
+        onClick={() => openPreview(files, index)}
+      >
+        <Show
+          when={!isVideo || Boolean(file.thumbnailUrl)}
+          fallback={
+            <div class="mizuna-note-video-placeholder">
+              <i>movie</i>
+            </div>
+          }
+        >
+          <img
+            src={isVideo ? file.thumbnailUrl! : file.thumbnailUrl || file.url}
+            alt={file.name}
+            loading="lazy"
+          />
+        </Show>
+        <Show when={isVideo}>
+          <span class="mizuna-video-thumb-badge" aria-hidden="true">
+            <i>play_arrow</i>
+          </span>
+        </Show>
+      </div>
+    );
+  };
 
   const isPreviewOpen = createMemo(() => previewIndex() >= 0 && previewFiles().length > 0);
   const currentPreviewFile = createMemo(() => {
@@ -127,6 +165,7 @@ export function HistoryView() {
     if (!files || files.length === 0) return;
     setIsLightboxDragging(false);
     setLightboxDragX(0);
+    setPlayingVideoId(null);
     setPreviewFiles(files);
     setPreviewIndex(Math.max(0, Math.min(index, files.length - 1)));
   };
@@ -134,6 +173,7 @@ export function HistoryView() {
   const closePreview = () => {
     setIsLightboxDragging(false);
     setLightboxDragX(0);
+    setPlayingVideoId(null);
     setPreviewIndex(-1);
     setPreviewFiles([]);
   };
@@ -1091,22 +1131,11 @@ export function HistoryView() {
                           }}
                         </Show>
 
-                        {/* 添付画像 */}
+                        {/* 添付画像・動画 */}
                         <Show when={note.files && note.files.length > 0}>
                           <div class={`mizuna-note-files-grid count-${Math.min(note.files!.length, 4)}`}>
                             <For each={note.files}>
-                              {(file, fileIdx) => (
-                                <div
-                                  class="mizuna-note-file-item"
-                                  onClick={() => openPreview(note.files!, fileIdx())}
-                                >
-                                  <img
-                                    src={file.thumbnailUrl || file.url}
-                                    alt={file.name}
-                                    loading="lazy"
-                                  />
-                                </div>
-                              )}
+                              {(file, fileIdx) => renderAttachmentThumb(file, note.files!, fileIdx())}
                             </For>
                           </div>
                         </Show>
@@ -1227,18 +1256,9 @@ export function HistoryView() {
                                       <Show when={childNote.files && childNote.files.length > 0}>
                                         <div class={`mizuna-note-files-grid count-${Math.min(childNote.files!.length, 4)}`}>
                                           <For each={childNote.files}>
-                                            {(file, fileIdx) => (
-                                              <div
-                                                class="mizuna-note-file-item"
-                                                onClick={() => openPreview(childNote.files!, fileIdx())}
-                                              >
-                                                <img
-                                                  src={file.thumbnailUrl || file.url}
-                                                  alt={file.name}
-                                                  loading="lazy"
-                                                />
-                                              </div>
-                                            )}
+                                            {(file, fileIdx) =>
+                                              renderAttachmentThumb(file, childNote.files!, fileIdx())
+                                            }
                                           </For>
                                         </div>
                                       </Show>
@@ -1393,28 +1413,90 @@ export function HistoryView() {
                 }}
               >
                 <For each={previewFiles()}>
-                  {(file) => (
-                    <div
-                      class="mizuna-lightbox-slide"
-                      onClick={() => {
-                        if (hasLightboxSwiped) {
-                          hasLightboxSwiped = false;
-                          return;
-                        }
-                        closePreview();
-                      }}
-                    >
-                      <img
-                        class="mizuna-lightbox-img"
-                        src={file.url}
-                        alt={file.name || ''}
-                        decoding="async"
-                        draggable={false}
-                        onDragStart={(e) => e.preventDefault()}
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </div>
-                  )}
+                  {(file) => {
+                    const isVideo = () => Boolean(file.type?.startsWith('video/'));
+                    const videoKey = () => file.id || file.url;
+                    const isPlaying = () => playingVideoId() === videoKey();
+                    return (
+                      <div
+                        class="mizuna-lightbox-slide"
+                        onClick={() => {
+                          if (hasLightboxSwiped) {
+                            hasLightboxSwiped = false;
+                            return;
+                          }
+                          closePreview();
+                        }}
+                      >
+                        <Show
+                          when={isVideo()}
+                          fallback={
+                            <img
+                              class="mizuna-lightbox-img"
+                              src={file.url}
+                              alt={file.name || ''}
+                              decoding="async"
+                              draggable={false}
+                              onDragStart={(e) => e.preventDefault()}
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          }
+                        >
+                          <Show
+                            when={isPlaying()}
+                            fallback={
+                              <div
+                                class="mizuna-lightbox-video-poster"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPlayingVideoId(videoKey());
+                                }}
+                              >
+                                <Show
+                                  when={file.thumbnailUrl}
+                                  fallback={
+                                    <div class="mizuna-video-poster-fallback is-lightbox">
+                                      <i>movie</i>
+                                    </div>
+                                  }
+                                >
+                                  <img
+                                    class="mizuna-lightbox-img"
+                                    src={file.thumbnailUrl!}
+                                    alt={file.name || ''}
+                                    decoding="async"
+                                    draggable={false}
+                                    onDragStart={(e) => e.preventDefault()}
+                                  />
+                                </Show>
+                                <button
+                                  type="button"
+                                  class="mizuna-video-play-btn is-large"
+                                  aria-label="動画を再生"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setPlayingVideoId(videoKey());
+                                  }}
+                                >
+                                  <i>play_arrow</i>
+                                </button>
+                              </div>
+                            }
+                          >
+                            <video
+                              class="mizuna-lightbox-video"
+                              src={file.url}
+                              poster={file.thumbnailUrl || undefined}
+                              controls
+                              autoplay
+                              playsinline
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </Show>
+                        </Show>
+                      </div>
+                    );
+                  }}
                 </For>
               </div>
             </div>

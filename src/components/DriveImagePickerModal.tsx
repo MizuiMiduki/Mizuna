@@ -68,15 +68,19 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
       const currentList = reset ? [] : driveFiles();
       const untilId =
         currentList.length > 0 ? currentList[currentList.length - 1].id : undefined;
-      const fetched = await fetchDriveImages(user, { limit: 24, untilId });
+      const DRIVE_IMAGE_PAGE_SIZE = 24;
+      const fetched = await fetchDriveImages(user, { limit: DRIVE_IMAGE_PAGE_SIZE + 1, untilId });
 
-      setHasMore(fetched.length >= 24);
+      const hasMoreItems = fetched.length > DRIVE_IMAGE_PAGE_SIZE;
+      const pageItems = hasMoreItems ? fetched.slice(0, DRIVE_IMAGE_PAGE_SIZE) : fetched;
       if (reset) {
-        setDriveFiles(fetched);
+        setDriveFiles(pageItems);
+        setHasMore(hasMoreItems);
       } else {
         const existingIds = new Set(currentList.map((f) => f.id));
-        const deduped = fetched.filter((f) => !existingIds.has(f.id));
+        const deduped = pageItems.filter((f) => !existingIds.has(f.id));
         setDriveFiles([...currentList, ...deduped]);
+        setHasMore(hasMoreItems && deduped.length > 0);
       }
     } catch (err) {
       console.error('Failed to load Misskey Drive images:', err);

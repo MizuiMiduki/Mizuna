@@ -305,4 +305,151 @@ describe('ScrollToTopButton', () => {
 
     scrollToSpy.mockRestore();
   });
+
+  it('hides load-more button when there are exactly 10 files and no more pages', async () => {
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+
+    const tenFiles = Array.from({ length: 10 }, (_, i) => ({
+      id: `f-${i + 1}`,
+      name: `file-${i + 1}.png`,
+      type: 'image/png',
+      url: `https://misskey.io/files/file-${i + 1}.png`,
+      thumbnailUrl: `https://misskey.io/files/thumb-${i + 1}.webp`,
+      size: 1024,
+    }));
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1000, usage: 100 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/files')) {
+        return new Response(JSON.stringify(tenFiles), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    expect(await screen.findByText('file-1.png')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'さらに読み込む' })).toBeNull();
+  });
+
+  it('displays video thumbnail in DriveView and loads <video> only after clicking play', async () => {
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+
+    const videoFile = {
+      id: 'vid-1',
+      name: 'clip.mp4',
+      type: 'video/mp4',
+      url: 'https://misskey.io/files/clip.mp4',
+      thumbnailUrl: 'https://misskey.io/files/clip-thumb.webp',
+      size: 512000,
+    };
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1000, usage: 100 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/files')) {
+        return new Response(JSON.stringify([videoFile]), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    const thumbImg = await screen.findByAltText('clip.mp4');
+    expect(thumbImg).toHaveAttribute('src', 'https://misskey.io/files/clip-thumb.webp');
+
+    // 詳細モーダルを開く（デフォルトはサムネイルのみで <video> は未読み込み）
+    fireEvent.click(screen.getByText('clip.mp4'));
+    const playBtn = await screen.findByRole('button', { name: '動画を再生' });
+    expect(document.querySelector('video')).toBeNull();
+
+    // 再生ボタンをクリックすると <video> の読み込み・再生が開始される
+    fireEvent.click(playBtn);
+    await waitFor(() => {
+      const videoEl = document.querySelector('video');
+      expect(videoEl).not.toBeNull();
+      expect(videoEl).toHaveAttribute('src', 'https://misskey.io/files/clip.mp4');
+    });
+  });
+
+  it('hides load-more button when filtering yields 0 or 1 files', async () => {
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+
+    const fortyOneImages = Array.from({ length: 41 }, (_, i) => ({
+      id: `img-${i + 1}`,
+      name: `photo-${i + 1}.png`,
+      type: 'image/png',
+      url: `https://misskey.io/files/photo-${i + 1}.png`,
+      thumbnailUrl: `https://misskey.io/files/thumb-${i + 1}.webp`,
+      size: 1024,
+    }));
+    const oneVideo = {
+      id: 'vid-only',
+      name: 'only-video.mp4',
+      type: 'video/mp4',
+      url: 'https://misskey.io/files/only-video.mp4',
+      thumbnailUrl: 'https://misskey.io/files/only-video-thumb.webp',
+      size: 2048,
+    };
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1000, usage: 100 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/files')) {
+        if (body.type === 'video/*') {
+          return new Response(JSON.stringify([oneVideo]), { status: 200 });
+        }
+        return new Response(JSON.stringify(fortyOneImages), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    // 初期状態（すべて）では41件以上あるため「さらに読み込む」が表示される
+    expect(await screen.findByRole('button', { name: 'さらに読み込む' })).toBeInTheDocument();
+
+    // 「書類」タブ（0件）に切り替えると「さらに読み込む」が非表示になる
+    fireEvent.click(screen.getByRole('tab', { name: /書類/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'さらに読み込む' })).toBeNull();
+    });
+
+    // 「動画」タブ（1件のみ）に切り替えると type: 'video/*' で再取得され「さらに読み込む」が非表示になる
+    fireEvent.click(screen.getByRole('tab', { name: /動画/ }));
+    expect(await screen.findByText('only-video.mp4')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'さらに読み込む' })).toBeNull();
+  });
 });
