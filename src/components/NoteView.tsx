@@ -69,6 +69,7 @@ import { getRecentHashtags, addRecentHashtag } from '../utils/hashtagStorage';
 import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmojiStorage';
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
+import { ModalActions } from './ModalActions';
 import { buildToolsEditorPresets } from '../utils/toolsBridge';
 
 const ToolsEditorModal = clientOnly(() => import('./ToolsEditorModal'), {
@@ -171,6 +172,8 @@ export function NoteView() {
   const [previewModalImageId, setPreviewModalImageId] = createSignal<string | null>(null);
   const [uploadFolderId, setUploadFolderId] = createSignal<string | null>(null);
   const [driveFoldersForUpload, setDriveFoldersForUpload] = createSignal<MisskeyDriveFolder[]>([]);
+  const [isUploadFolderModalOpen, setIsUploadFolderModalOpen] = createSignal(false);
+  const [draftBulkUploadFolderId, setDraftBulkUploadFolderId] = createSignal<string | null>(null);
   const [isCreatingUploadFolder, setIsCreatingUploadFolder] = createSignal(false);
   const [newUploadFolderName, setNewUploadFolderName] = createSignal('');
   const [isSubmittingUploadFolder, setIsSubmittingUploadFolder] = createSignal(false);
@@ -204,6 +207,7 @@ export function NoteView() {
       if (targetItemId) {
         setAttachedImageUploadFolder(targetItemId, created.id);
       } else {
+        setDraftBulkUploadFolderId(created.id);
         setUploadFolderId(created.id);
         for (const item of attachedImages()) {
           if (!item.driveFileId) {
@@ -753,6 +757,18 @@ export function NoteView() {
       if (open) {
         const unregister = pushModalBackHandler(() => {
           setIsAccountPickerOpen(false);
+        });
+        return unregister;
+      }
+    }
+  );
+
+  createEffect(
+    () => isUploadFolderModalOpen(),
+    (open) => {
+      if (open) {
+        const unregister = pushModalBackHandler(() => {
+          setIsUploadFolderModalOpen(false);
         });
         return unregister;
       }
@@ -2891,81 +2907,24 @@ export function NoteView() {
                   attachedImages().some((item) => !item.driveFileId)
                 }
               >
-                <div class="mizuna-media-folder-controls">
-                  <label class="mizuna-media-folder-picker">
-                    <i>folder</i>
-                    <select
-                      class="mizuna-media-folder-select"
-                      aria-label="アップロード先フォルダ"
-                      value={uploadFolderId() ?? ''}
-                      onChange={(e) => {
-                        const nextId = e.currentTarget.value ? e.currentTarget.value : null;
-                        setUploadFolderId(nextId);
-                        for (const item of attachedImages()) {
-                          if (!item.driveFileId) {
-                            setAttachedImageUploadFolder(item.id, nextId);
-                          }
-                        }
-                      }}
-                    >
-                      <option value="">一括: 最上位</option>
-                      <For each={driveFoldersForUpload()}>
-                        {(folder) => <option value={folder.id}>一括: {folder.name}</option>}
-                      </For>
-                    </select>
-                  </label>
-                  <Show
-                    when={isCreatingUploadFolder()}
-                    fallback={
-                      <button
-                        type="button"
-                        class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
-                        aria-label="アップロード先フォルダを新規作成"
-                        onClick={() => {
-                          setNewUploadFolderName('');
-                          setIsCreatingUploadFolder(true);
-                        }}
-                      >
-                        <i>create_new_folder</i>
-                        <span>新規フォルダ</span>
-                      </button>
-                    }
-                  >
-                    <div class="mizuna-drive-inline-folder-row is-compact">
-                      <input
-                        type="text"
-                        placeholder="フォルダ名..."
-                        aria-label="新しいアップロード先フォルダ名"
-                        value={newUploadFolderName()}
-                        onInput={(e) => setNewUploadFolderName(e.currentTarget.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void handleCreateUploadFolder();
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
-                        disabled={isSubmittingUploadFolder() || !newUploadFolderName().trim()}
-                        onClick={() => void handleCreateUploadFolder()}
-                      >
-                        {isSubmittingUploadFolder() ? '作成中...' : '作成'}
-                      </button>
-                      <button
-                        type="button"
-                        class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
-                        onClick={() => {
-                          setIsCreatingUploadFolder(false);
-                          setNewUploadFolderName('');
-                        }}
-                      >
-                        取消
-                      </button>
-                    </div>
-                  </Show>
-                </div>
+                <button
+                  type="button"
+                  class="mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-media-folder-trigger"
+                  aria-label="アップロード先フォルダを一括設定"
+                  title="アップロード先フォルダを一括設定"
+                  onClick={() => {
+                    setDraftBulkUploadFolderId(uploadFolderId());
+                    setIsCreatingUploadFolder(false);
+                    setNewUploadFolderName('');
+                    setIsUploadFolderModalOpen(true);
+                  }}
+                >
+                  <i>folder</i>
+                  <span>
+                    {driveFoldersForUpload().find((f) => f.id === uploadFolderId())?.name ??
+                      '最上位'}
+                  </span>
+                </button>
               </Show>
             </div>
           </div>
@@ -3827,6 +3786,109 @@ export function NoteView() {
         onClose={() => setIsCustomEmojiPickerOpen(false)}
         onSelectEmoji={handleSelectCustomEmoji}
       />
+
+      {/* アップロード先フォルダ一括設定モーダル */}
+      <Show when={isUploadFolderModalOpen()}>
+        <Portal>
+          <div
+            class="mizuna-drive-modal-backdrop"
+            onClick={() => setIsUploadFolderModalOpen(false)}
+          >
+            <form
+              class="mizuna-drive-modal"
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const nextId = draftBulkUploadFolderId();
+                setUploadFolderId(nextId);
+                for (const item of attachedImages()) {
+                  if (!item.driveFileId) {
+                    setAttachedImageUploadFolder(item.id, nextId);
+                  }
+                }
+                setIsUploadFolderModalOpen(false);
+              }}
+            >
+              <h3>アップロード先フォルダを一括設定</h3>
+              <div class="mizuna-drive-field">
+                <span>保存先フォルダ</span>
+                <select
+                  aria-label="アップロード先フォルダ"
+                  value={draftBulkUploadFolderId() ?? ''}
+                  onChange={(e) =>
+                    setDraftBulkUploadFolderId(e.currentTarget.value ? e.currentTarget.value : null)
+                  }
+                >
+                  <option value="">マイドライブ（最上位）</option>
+                  <For each={driveFoldersForUpload()}>
+                    {(folder) => <option value={folder.id}>{folder.name}</option>}
+                  </For>
+                </select>
+                <Show
+                  when={isCreatingUploadFolder()}
+                  fallback={
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-drive-inline-folder-trigger"
+                      onClick={() => {
+                        setNewUploadFolderName('');
+                        setIsCreatingUploadFolder(true);
+                      }}
+                    >
+                      <i>create_new_folder</i>
+                      <span>新しいフォルダを作成</span>
+                    </button>
+                  }
+                >
+                  <div class="mizuna-drive-inline-folder-row">
+                    <input
+                      type="text"
+                      placeholder="新しいフォルダ名"
+                      aria-label="新しいアップロード先フォルダ名"
+                      value={newUploadFolderName()}
+                      onInput={(e) => setNewUploadFolderName(e.currentTarget.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleCreateUploadFolder();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setIsCreatingUploadFolder(false);
+                          setNewUploadFolderName('');
+                        }
+                      }}
+                      autofocus
+                    />
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
+                      disabled={isSubmittingUploadFolder() || !newUploadFolderName().trim()}
+                      onClick={() => void handleCreateUploadFolder()}
+                    >
+                      {isSubmittingUploadFolder() ? '作成中...' : '作成'}
+                    </button>
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                      disabled={isSubmittingUploadFolder()}
+                      onClick={() => {
+                        setIsCreatingUploadFolder(false);
+                        setNewUploadFolderName('');
+                      }}
+                    >
+                      取消
+                    </button>
+                  </div>
+                </Show>
+              </div>
+              <ModalActions
+                onCancel={() => setIsUploadFolderModalOpen(false)}
+                confirmLabel="適用"
+              />
+            </form>
+          </div>
+        </Portal>
+      </Show>
     </div>
   );
 }

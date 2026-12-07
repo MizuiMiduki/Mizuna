@@ -2429,3 +2429,13 @@
   gap: 6px;
   min-width: 0;
 }
+
+.mizuna-media-folder-trigger {
+  max-width: 190px;
+}
+
+.mizuna-media-folder-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

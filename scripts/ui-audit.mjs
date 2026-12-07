@@ -284,7 +284,11 @@ async function runAudit() {
     client?.close();
     proc?.kill('SIGKILL');
     server.close();
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true });
+    } catch {
+      // Chrome may still be releasing lock files on exit
+    }
   }
 }
 
