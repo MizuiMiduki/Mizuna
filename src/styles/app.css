@@ -2133,6 +2133,28 @@ body {
   color: var(--on-error) !important;
 }
 
+.mizuna-btn-ghost,
+.mizuna-btn-text {
+  border: none !important;
+  background: transparent !important;
+  color: var(--on-surface-variant) !important;
+  box-shadow: none !important;
+}
+
+@media (hover: hover) {
+  .mizuna-btn-ghost:hover,
+  .mizuna-btn-text:hover {
+    background: color-mix(in srgb, var(--on-surface) 8%, transparent) !important;
+    color: var(--on-surface) !important;
+  }
+}
+
+.mizuna-btn-sm {
+  height: 34px !important;
+  padding: 0 12px !important;
+  font-size: 0.8rem !important;
+}
+
 /* =========================================
    サブ画面用 右下フローティング戻るボタン (.mizuna-floating-back-btn)
    ========================================= */
@@ -10428,14 +10450,16 @@ body.dark .mizuna-mfm-toolbar-divider {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 4px;
 }
 
 .mizuna-btn-error-text {
-  background: transparent;
-  color: #e53935;
-  border: none;
+  background: transparent !important;
+  color: var(--error, #e53935) !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .mizuna-gdrive-modal-meta-row {

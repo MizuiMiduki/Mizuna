@@ -1793,7 +1793,7 @@ export function DriveView() {
                 <div class="mizuna-gdrive-modal-meta-actions">
                   <button
                     type="button"
-                    class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm"
+                    class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
                     onClick={() => void handleCopyFileUrl(file().url)}
                   >
                     <i>link</i>
