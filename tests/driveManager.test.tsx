@@ -306,11 +306,11 @@ describe('ScrollToTopButton', () => {
     scrollToSpy.mockRestore();
   });
 
-  it('hides load-more button when there are exactly 40 files and no more pages', async () => {
+  it('hides load-more button when there are exactly 10 files and no more pages', async () => {
     await db.account.clear();
     await db.account.add(misskeyAccount);
 
-    const fortyFiles = Array.from({ length: 40 }, (_, i) => ({
+    const tenFiles = Array.from({ length: 10 }, (_, i) => ({
       id: `f-${i + 1}`,
       name: `file-${i + 1}.png`,
       type: 'image/png',
@@ -327,7 +327,7 @@ describe('ScrollToTopButton', () => {
         return new Response(JSON.stringify([]), { status: 200 });
       }
       if (url.endsWith('/api/drive/files')) {
-        return new Response(JSON.stringify(fortyFiles), { status: 200 });
+        return new Response(JSON.stringify(tenFiles), { status: 200 });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     });

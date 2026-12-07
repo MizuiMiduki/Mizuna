@@ -111,7 +111,7 @@ export function DriveView() {
   const [viewMode, setViewMode] = createSignal<ViewMode>('grid');
   const [sortKey, setSortKey] = createSignal<SortKey>('newest');
   const [categoryFilter, setCategoryFilter] = createSignal<FileCategory>('all');
-  const DRIVE_FILES_PAGE_SIZE = 40;
+  const DRIVE_FILES_PAGE_SIZE = 10;
   const [isLoading, setIsLoading] = createSignal(false);
   const [isLoadingMore, setIsLoadingMore] = createSignal(false);
   const [hasMoreFiles, setHasMoreFiles] = createSignal(false);
