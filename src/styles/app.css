@@ -10194,7 +10194,7 @@ body.dark .mizuna-mfm-toolbar-divider {
   font-size: 0.94rem;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16) !important;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -10205,13 +10205,13 @@ body.dark .mizuna-mfm-toolbar-divider {
 
 @media (hover: hover) {
   .mizuna-gdrive-fab:hover:not(:disabled) {
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22) !important;
   }
 }
 
 .mizuna-gdrive-fab i {
   font-size: 22px;
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.16s ease;
 }
 
 .mizuna-gdrive-fab i.is-rotated {
@@ -10234,23 +10234,19 @@ body.dark .mizuna-mfm-toolbar-divider {
   flex-direction: column;
   gap: 4px;
   opacity: 0;
-  transform: translateY(6px);
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 0.14s ease-out,
-    transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 0.16s;
+    opacity 0.15s ease,
+    visibility 0s linear 0.15s;
 }
 
 .mizuna-gdrive-new-menu.is-open {
   opacity: 1;
-  transform: translateY(0);
   visibility: visible;
   pointer-events: auto;
   transition:
-    opacity 0.16s ease-out,
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.15s ease,
     visibility 0s linear 0s;
 }
 
