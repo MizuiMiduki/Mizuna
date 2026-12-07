@@ -1919,6 +1919,11 @@
   padding: 8px 0;
 }
 
+html:has(.mizuna-drive-modal-backdrop),
+body:has(.mizuna-drive-modal-backdrop) {
+  overflow: hidden;
+}
+
 .mizuna-drive-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1928,6 +1933,8 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  overscroll-behavior: contain;
+  touch-action: none;
 }
 
 .mizuna-drive-modal {
@@ -1935,6 +1942,8 @@
   max-width: 440px;
   max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   border-radius: 18px;
   padding: 18px;
   background: var(--surface-container-low, var(--surface, #fff));
