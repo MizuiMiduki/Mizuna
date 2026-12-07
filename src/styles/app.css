@@ -10189,6 +10189,9 @@ body.dark .mizuna-mfm-toolbar-divider {
   padding: 0 20px 0 16px;
   border: 1px solid color-mix(in srgb, var(--primary, #2b8cbe) 22%, transparent);
   border-radius: 16px;
+  overflow: hidden;
+  isolation: isolate;
+  transform: translateZ(0);
   background: var(--primary-container, #c7e7ff);
   color: var(--on-primary-container, var(--text_color, #181c20));
   font-size: 0.94rem;
@@ -10199,20 +10202,25 @@ body.dark .mizuna-mfm-toolbar-divider {
   transition: box-shadow 0.15s ease;
 }
 
+.mizuna-gdrive-fab::after {
+  display: none !important;
+}
+
 @media (hover: hover) {
   .mizuna-gdrive-fab:hover:not(:disabled) {
-    transform: translateY(-2px);
+    transform: translate3d(0, -2px, 0);
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
   }
 }
 
 .mizuna-gdrive-fab i {
   font-size: 22px;
+  transform: translateZ(0) rotate(0deg);
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .mizuna-gdrive-fab i.is-rotated {
-  transform: rotate(45deg);
+  transform: translateZ(0) rotate(45deg);
 }
 
 .mizuna-gdrive-new-menu {
