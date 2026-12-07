@@ -1019,13 +1019,14 @@ export function DriveView() {
       fallback={
         <button
           type="button"
-          class="mizuna-drive-inline-folder-trigger"
+          class="mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-drive-inline-folder-trigger"
           onClick={() => {
             setInlineFolderTarget(target);
             setInlineFolderName('');
           }}
         >
-          ＋ 新しいフォルダを作成
+          <i>create_new_folder</i>
+          <span>新しいフォルダを作成</span>
         </button>
       }
     >
@@ -1048,7 +1049,7 @@ export function DriveView() {
         />
         <button
           type="button"
-          class="mizuna-btn mizuna-btn-primary"
+          class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
           disabled={!inlineFolderName().trim() || isCreatingInlineFolder()}
           onClick={() => void handleCreateInlineFolder(parentId, onSelect)}
         >
@@ -1056,7 +1057,7 @@ export function DriveView() {
         </button>
         <button
           type="button"
-          class="mizuna-btn mizuna-btn-outline"
+          class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
           disabled={isCreatingInlineFolder()}
           onClick={resetInlineFolderCreator}
         >

@@ -3664,6 +3664,18 @@ export function NoteView() {
                               </For>
                             </select>
                           </label>
+                          <button
+                            type="button"
+                            class="mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-lightbox-new-folder-btn"
+                            aria-label="新しいフォルダを作成"
+                            title="新しいフォルダを作成"
+                            onClick={() => {
+                              setNewUploadFolderName('');
+                              setIsCreatingUploadFolder((prev) => !prev);
+                            }}
+                          >
+                            <i>create_new_folder</i>
+                          </button>
                         </Show>
                         <Show when={platformCaps().supportsImageSensitive}>
                           <button
@@ -3702,6 +3714,52 @@ export function NoteView() {
                           <i>close</i>
                         </button>
                       </div>
+                      <Show
+                        when={
+                          platformCaps().supportsDrive &&
+                          !img.driveFileId &&
+                          isCreatingUploadFolder()
+                        }
+                      >
+                        <div class="mizuna-drive-inline-folder-row is-compact is-lightbox">
+                          <input
+                            type="text"
+                            placeholder="新しいフォルダ名..."
+                            aria-label="新しいアップロード先フォルダ名"
+                            value={newUploadFolderName()}
+                            onInput={(e) => setNewUploadFolderName(e.currentTarget.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleCreateUploadFolder(img.id);
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setIsCreatingUploadFolder(false);
+                                setNewUploadFolderName('');
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
+                            disabled={isSubmittingUploadFolder() || !newUploadFolderName().trim()}
+                            onClick={() => void handleCreateUploadFolder(img.id)}
+                          >
+                            {isSubmittingUploadFolder() ? '作成中...' : '作成'}
+                          </button>
+                          <button
+                            type="button"
+                            class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                            disabled={isSubmittingUploadFolder()}
+                            onClick={() => {
+                              setIsCreatingUploadFolder(false);
+                              setNewUploadFolderName('');
+                            }}
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </Show>
                       <Show when={platformCaps().supportsImageAlt}>
                         <div class="mizuna-lightbox-alt-box">
                           <div class="mizuna-lightbox-alt-header">

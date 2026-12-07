@@ -2376,22 +2376,24 @@
 
 .mizuna-drive-inline-folder-trigger {
   align-self: flex-start;
-  margin-top: 4px !important;
+  margin-top: 6px !important;
 }
 
 .mizuna-drive-inline-folder-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 4px;
+  margin-top: 6px;
   flex-wrap: wrap;
 }
 
 .mizuna-drive-inline-folder-row input {
   flex: 1 1 130px;
   min-width: 0;
-  padding: 6px 10px;
-  border-radius: 10px;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: var(--mizuna-radius-pill, 999px);
   border: 1px solid color-mix(in srgb, var(--outline-variant) 75%, transparent);
   background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
   color: var(--on-surface);
@@ -2400,6 +2402,15 @@
 
 .mizuna-drive-inline-folder-row.is-compact {
   margin-top: 0;
+}
+
+.mizuna-drive-inline-folder-row.is-lightbox {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.mizuna-lightbox-new-folder-btn {
+  padding: 0 10px !important;
 }
 
 .mizuna-media-folder-controls {

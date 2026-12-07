@@ -81,10 +81,11 @@ describe('UI Design & Consistency Guards', () => {
   });
 
   describe('Component & CSS static consistency rules', () => {
-    it('DriveView uses ModalActions and has no text-only Cancel buttons in drive modals', () => {
+    it('DriveView uses ModalActions and styled pill buttons for Cancel and inline folder creation', () => {
       const driveView = readComponent('DriveView.tsx');
       expect(driveView).toContain('<ModalActions');
       expect(driveView).not.toMatch(/class="[^"]*mizuna-btn-text[^"]*"[\s\S]{0,120}キャンセル/);
+      expect(driveView).toContain('mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-drive-inline-folder-trigger');
     });
 
     it('all modal/overlay views register pushModalBackHandler for Android/browser back consistency', () => {
