@@ -1159,9 +1159,14 @@
 }
 
 .mizuna-media-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   font-size: 0.74rem;
   color: var(--on-surface-variant);
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 /* コンポーザー下部ツールバー */
