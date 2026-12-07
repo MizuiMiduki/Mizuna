@@ -1052,7 +1052,7 @@ export async function deleteMisskeyNote(
  */
 export async function fetchDriveImages(
   account: AccountRecord,
-  options?: { untilId?: string; limit?: number }
+  options?: { untilId?: string; limit?: number; folderId?: string | null }
 ): Promise<MisskeyFile[]> {
   const limit = options?.limit ?? 24;
   const payload: Record<string, unknown> = {
@@ -1060,6 +1060,9 @@ export async function fetchDriveImages(
     limit,
     type: 'image/*',
   };
+  if (options && 'folderId' in options) {
+    payload.folderId = options.folderId ?? null;
+  }
   if (options?.untilId) {
     payload.untilId = options.untilId;
   }

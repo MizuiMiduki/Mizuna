@@ -12,6 +12,7 @@ import {
   uploadDriveFile,
 } from '../src/services/misskeyApi';
 import { DriveView } from '../src/components/DriveView';
+import { DriveImagePickerModal } from '../src/components/DriveImagePickerModal';
 import { ScrollToTopButton } from '../src/components/ScrollToTopButton';
 import { AppProvider, useApp } from '../src/store/appStore';
 import { db, type AccountRecord } from '../src/db/database';
@@ -451,5 +452,105 @@ describe('ScrollToTopButton', () => {
     fireEvent.click(screen.getByRole('tab', { name: /動画/ }));
     expect(await screen.findByText('only-video.mp4')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'さらに読み込む' })).toBeNull();
+  });
+
+  it('supports folder navigation and breadcrumbs in DriveImagePickerModal', async () => {
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      if (url.endsWith('/api/drive/folders')) {
+        if (body.folderId === 'dir-1') {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'dir-1',
+              name: 'イラスト',
+              createdAt: '2026-01-01T00:00:00Z',
+              foldersCount: 0,
+              filesCount: 1,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/drive/files')) {
+        if (body.folderId === 'dir-1') {
+          return new Response(
+            JSON.stringify([
+              {
+                id: 'img-in-dir',
+                name: 'illust.png',
+                type: 'image/png',
+                url: 'https://misskey.io/files/illust.png',
+                thumbnailUrl: 'https://misskey.io/files/illust-thumb.webp',
+                size: 2048,
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'img-root',
+              name: 'root.png',
+              type: 'image/png',
+              url: 'https://misskey.io/files/root.png',
+              thumbnailUrl: 'https://misskey.io/files/root-thumb.webp',
+              size: 1024,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    function PickerHarness() {
+      const { isInitializing } = useApp();
+      return (
+        <>
+          <span data-testid="picker-ready">{isInitializing() ? 'loading' : 'ready'}</span>
+          <DriveImagePickerModal
+            isOpen={true}
+            onClose={() => {}}
+            onOpenLocalFilePicker={() => {}}
+          />
+        </>
+      );
+    }
+
+    render(() => (
+      <AppProvider>
+        <PickerHarness />
+      </AppProvider>
+    ));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('picker-ready')).toHaveTextContent('ready');
+    });
+
+    // ドライブから選択を開く
+    fireEvent.click(
+      await screen.findByText(/Select Uploaded Image|アップロード済みの画像から選択/)
+    );
+
+    // ルートのフォルダと画像が表示される
+    expect(await screen.findByText('イラスト')).toBeInTheDocument();
+    expect(screen.getByAltText('root.png')).toBeInTheDocument();
+
+    // フォルダに入る
+    fireEvent.click(screen.getByText('イラスト'));
+    expect(await screen.findByAltText('illust.png')).toBeInTheDocument();
+    expect(screen.queryByAltText('root.png')).toBeNull();
+
+    // パンくずリストでマイドライブに戻る
+    fireEvent.click(screen.getByRole('button', { name: 'マイドライブ' }));
+    expect(await screen.findByAltText('root.png')).toBeInTheDocument();
   });
 });

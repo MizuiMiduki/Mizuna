@@ -8565,6 +8565,89 @@ body.dark .mizuna-mfm-toolbar-divider {
   color: var(--error, #ba1a1a);
 }
 
+.mizuna-drive-picker-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 2px;
+}
+
+.mizuna-drive-picker-crumb-btn {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.mizuna-drive-picker-crumb-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.mizuna-drive-picker-crumb-btn.is-current,
+.mizuna-drive-picker-crumb-btn:disabled {
+  color: var(--on-surface);
+  cursor: default;
+}
+
+.mizuna-drive-picker-crumb-sep {
+  font-size: 16px;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-drive-picker-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.mizuna-drive-picker-folder-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
+  color: var(--on-surface);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-drive-picker-folder-btn:hover {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface-container-high));
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.mizuna-drive-picker-folder-btn > i:first-child {
+  font-size: 18px;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mizuna-drive-picker-folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-drive-picker-folder-arrow {
+  font-size: 16px;
+  color: var(--on-surface-variant);
+  flex-shrink: 0;
+}
+
 .mizuna-drive-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));

@@ -6,7 +6,12 @@ import {
   Show,
 } from 'solid-js';
 import { Portal } from '@solidjs/web';
-import { fetchDriveImages, type MisskeyFile } from '../services/misskeyApi';
+import {
+  fetchDriveFolders,
+  fetchDriveImages,
+  type MisskeyDriveFolder,
+  type MisskeyFile,
+} from '../services/misskeyApi';
 import { useApp } from '../store/appStore';
 import { animateModalEnter } from '../utils/animation';
 
@@ -17,6 +22,11 @@ interface DriveImagePickerModalProps {
 }
 
 type PickerStep = 'choose' | 'drive';
+
+interface BreadcrumbItem {
+  id: string | null;
+  name: string;
+}
 
 export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
   const {
@@ -29,12 +39,21 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
   } = useApp();
 
   const [step, setStep] = createSignal<PickerStep>('choose');
+  const [driveFolders, setDriveFolders] = createSignal<MisskeyDriveFolder[]>([]);
   const [driveFiles, setDriveFiles] = createSignal<MisskeyFile[]>([]);
+  const [breadcrumbs, setBreadcrumbs] = createSignal<BreadcrumbItem[]>([
+    { id: null, name: 'マイドライブ' },
+  ]);
   const [selectedFiles, setSelectedFiles] = createSignal<MisskeyFile[]>([]);
   const [isLoading, setIsLoading] = createSignal(false);
   const [isLoadingMore, setIsLoadingMore] = createSignal(false);
   const [hasMore, setHasMore] = createSignal(false);
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
+
+  const currentFolderId = createMemo(() => {
+    const trail = breadcrumbs();
+    return trail[trail.length - 1]?.id ?? null;
+  });
 
   let backdropRef: HTMLDivElement | undefined;
   let cardRef: HTMLDivElement | undefined;
@@ -53,13 +72,14 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
     return map;
   });
 
-  const loadDriveFiles = async (reset = false) => {
+  const loadDriveFiles = async (reset = false, targetFolderId: string | null = currentFolderId()) => {
     const user = currentUser();
     if (!user) return;
 
     if (reset) {
       setIsLoading(true);
       setErrorMessage(null);
+      setHasMore(false);
     } else {
       setIsLoadingMore(true);
     }
@@ -69,14 +89,30 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
       const untilId =
         currentList.length > 0 ? currentList[currentList.length - 1].id : undefined;
       const DRIVE_IMAGE_PAGE_SIZE = 24;
-      const fetched = await fetchDriveImages(user, { limit: DRIVE_IMAGE_PAGE_SIZE + 1, untilId });
 
-      const hasMoreItems = fetched.length > DRIVE_IMAGE_PAGE_SIZE;
-      const pageItems = hasMoreItems ? fetched.slice(0, DRIVE_IMAGE_PAGE_SIZE) : fetched;
       if (reset) {
+        const [folders, fetched] = await Promise.all([
+          fetchDriveFolders(user, { folderId: targetFolderId, limit: 50 }).catch(
+            () => [] as MisskeyDriveFolder[]
+          ),
+          fetchDriveImages(user, {
+            limit: DRIVE_IMAGE_PAGE_SIZE + 1,
+            folderId: targetFolderId,
+          }),
+        ]);
+        const hasMoreItems = fetched.length > DRIVE_IMAGE_PAGE_SIZE;
+        const pageItems = hasMoreItems ? fetched.slice(0, DRIVE_IMAGE_PAGE_SIZE) : fetched;
+        setDriveFolders(folders);
         setDriveFiles(pageItems);
         setHasMore(hasMoreItems);
       } else {
+        const fetched = await fetchDriveImages(user, {
+          limit: DRIVE_IMAGE_PAGE_SIZE + 1,
+          untilId,
+          folderId: targetFolderId,
+        });
+        const hasMoreItems = fetched.length > DRIVE_IMAGE_PAGE_SIZE;
+        const pageItems = hasMoreItems ? fetched.slice(0, DRIVE_IMAGE_PAGE_SIZE) : fetched;
         const existingIds = new Set(currentList.map((f) => f.id));
         const deduped = pageItems.filter((f) => !existingIds.has(f.id));
         setDriveFiles([...currentList, ...deduped]);
@@ -91,12 +127,29 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
     }
   };
 
+  const handleEnterFolder = (folder: MisskeyDriveFolder) => {
+    setBreadcrumbs((prev) => [...prev, { id: folder.id, name: folder.name }]);
+    void loadDriveFiles(true, folder.id);
+  };
+
+  const handleBreadcrumbClick = (index: number) => {
+    const trail = breadcrumbs();
+    if (index < 0 || index >= trail.length || index === trail.length - 1) return;
+    const nextTrail = trail.slice(0, index + 1);
+    const targetId = nextTrail[nextTrail.length - 1]?.id ?? null;
+    setBreadcrumbs(nextTrail);
+    void loadDriveFiles(true, targetId);
+  };
+
   createEffect(
     () => props.isOpen,
     (isOpen) => {
       if (isOpen) {
         // モーダルを開いた時点ではまだ通信せず、まず選択肢を表示する
         setStep('choose');
+        setBreadcrumbs([{ id: null, name: 'マイドライブ' }]);
+        setDriveFolders([]);
+        setDriveFiles([]);
         setSelectedFiles([]);
         setErrorMessage(null);
 
@@ -283,9 +336,34 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                 </div>
               </Show>
 
-              {/* ステップ2: Misskeyドライブ（アップロード済み画像）の取得・選択 */}
+              {/* ステップ2: Misskeyドライブ（フォルダ移動・アップロード済み画像）の取得・選択 */}
               <Show when={step() === 'drive'}>
                 <div class="mizuna-drive-section">
+                  <Show when={breadcrumbs().length > 1 || driveFolders().length > 0}>
+                    <nav class="mizuna-drive-picker-breadcrumbs" aria-label="フォルダ階層">
+                      <For each={breadcrumbs()}>
+                        {(crumb, index) => {
+                          const isLast = () => index() === breadcrumbs().length - 1;
+                          return (
+                            <>
+                              <Show when={index() > 0}>
+                                <i class="mizuna-drive-picker-crumb-sep">chevron_right</i>
+                              </Show>
+                              <button
+                                type="button"
+                                class={`mizuna-drive-picker-crumb-btn ${isLast() ? 'is-current' : ''}`}
+                                disabled={isLast() || isLoading()}
+                                onClick={() => handleBreadcrumbClick(index())}
+                              >
+                                {crumb.name}
+                              </button>
+                            </>
+                          );
+                        }}
+                      </For>
+                    </nav>
+                  </Show>
+
                   <Show when={isLoading()}>
                     <div class="mizuna-drive-status">
                       <div class="mizuna-spinner" />
@@ -300,10 +378,37 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                     </div>
                   </Show>
 
-                  <Show when={!isLoading() && !errorMessage() && driveFiles().length === 0}>
+                  <Show
+                    when={
+                      !isLoading() &&
+                      !errorMessage() &&
+                      driveFolders().length === 0 &&
+                      driveFiles().length === 0
+                    }
+                  >
                     <div class="mizuna-drive-status">
                       <i>perm_media</i>
                       <span>{t('note.drive_empty')}</span>
+                    </div>
+                  </Show>
+
+                  <Show when={!isLoading() && !errorMessage() && driveFolders().length > 0}>
+                    <div class="mizuna-drive-picker-folders">
+                      <For each={driveFolders()}>
+                        {(folder) => (
+                          <button
+                            type="button"
+                            class="mizuna-drive-picker-folder-btn"
+                            onClick={() => handleEnterFolder(folder)}
+                          >
+                            <i>folder</i>
+                            <span class="mizuna-drive-picker-folder-name" title={folder.name}>
+                              {folder.name}
+                            </span>
+                            <i class="mizuna-drive-picker-folder-arrow">chevron_right</i>
+                          </button>
+                        )}
+                      </For>
                     </div>
                   </Show>
 
