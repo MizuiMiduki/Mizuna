@@ -392,4 +392,64 @@ describe('ScrollToTopButton', () => {
       expect(videoEl).toHaveAttribute('src', 'https://misskey.io/files/clip.mp4');
     });
   });
+
+  it('hides load-more button when filtering yields 0 or 1 files', async () => {
+    await db.account.clear();
+    await db.account.add(misskeyAccount);
+
+    const fortyOneImages = Array.from({ length: 41 }, (_, i) => ({
+      id: `img-${i + 1}`,
+      name: `photo-${i + 1}.png`,
+      type: 'image/png',
+      url: `https://misskey.io/files/photo-${i + 1}.png`,
+      thumbnailUrl: `https://misskey.io/files/thumb-${i + 1}.webp`,
+      size: 1024,
+    }));
+    const oneVideo = {
+      id: 'vid-only',
+      name: 'only-video.mp4',
+      type: 'video/mp4',
+      url: 'https://misskey.io/files/only-video.mp4',
+      thumbnailUrl: 'https://misskey.io/files/only-video-thumb.webp',
+      size: 2048,
+    };
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      if (url.endsWith('/api/drive')) {
+        return new Response(JSON.stringify({ capacity: 1000, usage: 100 }), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/folders')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.endsWith('/api/drive/files')) {
+        if (body.type === 'video/*') {
+          return new Response(JSON.stringify([oneVideo]), { status: 200 });
+        }
+        return new Response(JSON.stringify(fortyOneImages), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(() => (
+      <AppProvider>
+        <DriveView />
+      </AppProvider>
+    ));
+
+    // 初期状態（すべて）では41件以上あるため「さらに読み込む」が表示される
+    expect(await screen.findByRole('button', { name: 'さらに読み込む' })).toBeInTheDocument();
+
+    // 「書類」タブ（0件）に切り替えると「さらに読み込む」が非表示になる
+    fireEvent.click(screen.getByRole('tab', { name: /書類/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'さらに読み込む' })).toBeNull();
+    });
+
+    // 「動画」タブ（1件のみ）に切り替えると type: 'video/*' で再取得され「さらに読み込む」が非表示になる
+    fireEvent.click(screen.getByRole('tab', { name: /動画/ }));
+    expect(await screen.findByText('only-video.mp4')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'さらに読み込む' })).toBeNull();
+  });
 });

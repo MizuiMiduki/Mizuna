@@ -78,6 +78,13 @@ function matchesCategory(mimeType: string, category: FileCategory): boolean {
   return true;
 }
 
+function getDriveFileTypeParam(category: FileCategory): string | undefined {
+  if (category === 'image') return 'image/*';
+  if (category === 'video') return 'video/*';
+  if (category === 'audio') return 'audio/*';
+  return undefined;
+}
+
 export function DriveView() {
   const { accounts, currentUser, settings, switchAccount, setCurrentView, showToast, openDialog } =
     useApp();
@@ -260,16 +267,22 @@ export function DriveView() {
   const loadFolderContents = async (
     account: AccountRecord,
     folderId: string | null,
-    options?: { refreshInfo?: boolean }
+    options?: { refreshInfo?: boolean; category?: FileCategory }
   ) => {
     setIsLoading(true);
     setErrorMessage(null);
+    setHasMoreFiles(false);
     clearSelection();
     setOpenMenuKey(null);
+    const typeParam = getDriveFileTypeParam(options?.category ?? categoryFilter());
     try {
       const [folderList, fileList, info] = await Promise.all([
         fetchDriveFolders(account, { folderId, limit: 50 }),
-        fetchDriveFiles(account, { folderId, limit: DRIVE_FILES_PAGE_SIZE + 1 }),
+        fetchDriveFiles(account, {
+          folderId,
+          limit: DRIVE_FILES_PAGE_SIZE + 1,
+          type: typeParam,
+        }),
         options?.refreshInfo !== false ? fetchDriveInfo(account) : Promise.resolve(driveInfo()),
       ]);
       const hasMore = fileList.length > DRIVE_FILES_PAGE_SIZE;
@@ -340,6 +353,19 @@ export function DriveView() {
     void loadFolderContents(acc, targetId, { refreshInfo: false });
   };
 
+  const handleCategoryChange = (nextCategory: FileCategory) => {
+    const prevCategory = categoryFilter();
+    setCategoryFilter(nextCategory);
+    const acc = activeMisskeyAccount();
+    if (!acc) return;
+    if (getDriveFileTypeParam(prevCategory) !== getDriveFileTypeParam(nextCategory)) {
+      void loadFolderContents(acc, currentFolderId(), {
+        refreshInfo: false,
+        category: nextCategory,
+      });
+    }
+  };
+
   const handleLoadMoreFiles = async () => {
     const acc = activeMisskeyAccount();
     const current = files();
@@ -351,6 +377,7 @@ export function DriveView() {
         folderId: currentFolderId(),
         limit: DRIVE_FILES_PAGE_SIZE + 1,
         untilId,
+        type: getDriveFileTypeParam(categoryFilter()),
       });
       const hasMore = more.length > DRIVE_FILES_PAGE_SIZE;
       const pageItems = hasMore ? more.slice(0, DRIVE_FILES_PAGE_SIZE) : more;
@@ -1003,7 +1030,7 @@ export function DriveView() {
                       role="tab"
                       aria-selected={categoryFilter() === chip.id ? 'true' : 'false'}
                       class={`mizuna-gdrive-chip ${categoryFilter() === chip.id ? 'is-active' : ''}`}
-                      onClick={() => setCategoryFilter(chip.id)}
+                      onClick={() => handleCategoryChange(chip.id)}
                     >
                       <i>{chip.icon}</i>
                       <span>{chip.label}</span>
@@ -1148,7 +1175,7 @@ export function DriveView() {
                             class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
                             onClick={() => {
                               setSearchQuery('');
-                              setCategoryFilter('all');
+                              handleCategoryChange('all');
                             }}
                           >
                             条件をリセット
@@ -1253,7 +1280,7 @@ export function DriveView() {
                   </div>
                 </Show>
 
-                <Show when={hasMoreFiles() && files().length > 0}>
+                <Show when={hasMoreFiles() && filteredFiles().length > 0}>
                   <div class="mizuna-drive-load-more">
                     <button
                       type="button"
