@@ -67,6 +67,7 @@ import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmoj
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ToolsEditorModal } from './ToolsEditorModal';
+import { buildToolsEditorPresets } from '../utils/toolsBridge';
 import { DraftsModal } from './DraftsModal';
 import { DriveImagePickerModal } from './DriveImagePickerModal';
 import { CustomEmojiPickerModal } from './CustomEmojiPickerModal';
@@ -3450,17 +3451,6 @@ export function NoteView() {
       {/* 画像加工モーダル */}
       <Show when={editingImageItem()} keyed>
         {(item) => {
-          const s = settings();
-          const u = currentUser();
-          const defaultUserText = u ? `@${u.username}@${u.address}` : '';
-          const signatureText =
-            s.signature_text?.trim() || s.watermark_text?.trim() || defaultUserText;
-          const watermarkText =
-            s.watermark_text?.trim() || defaultUserText || '@username@instance';
-          const sigPos = s.signature_position ?? s.watermark_position;
-          const hasSigPos = Boolean(sigPos && sigPos !== 'none');
-          const resolvedSigPos =
-            sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
           const alreadyEdited = Boolean(item.isToolsEdited);
           const unframedFile = item.hasExifFrame ? (item.rawFile || undefined) : undefined;
           const exifSourceFile = item.rawFile || item.file;
@@ -3469,20 +3459,7 @@ export function NoteView() {
               file={alreadyEdited ? item.file : (item.rawFile || item.file)}
               unframedFile={unframedFile}
               exifSourceFile={exifSourceFile}
-              presets={{
-                watermark: {
-                  enabled: !alreadyEdited && Boolean(s.watermark_enabled && watermarkText),
-                  text: watermarkText,
-                  pattern: s.watermark_pattern || 'diagonal',
-                  opacity: (s.watermark_opacity ?? 22) / 100,
-                },
-                signature: {
-                  enabled: !alreadyEdited && Boolean(hasSigPos && signatureText),
-                  text: signatureText,
-                  position: resolvedSigPos,
-                  opacity: 0.85,
-                },
-              }}
+              presets={buildToolsEditorPresets(settings(), currentUser(), { alreadyEdited })}
               onClose={() => setEditingImageItem(null)}
               onSave={(updatedFile, meta) => {
                 showToast('画像を編集しました', 'success');

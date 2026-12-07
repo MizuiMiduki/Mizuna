@@ -286,3 +286,45 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
     window.removeEventListener('message', handleMessage);
   };
 }
+
+/**
+ * 設定とアカウント情報から ToolsEditorModal 用の透かし・署名プリセットを生成する
+ */
+export function buildToolsEditorPresets(
+  settings: {
+    watermark_enabled?: boolean;
+    watermark_text?: string;
+    watermark_pattern?: 'diagonal' | 'grid' | 'center-huge';
+    watermark_opacity?: number;
+    watermark_position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center' | 'none';
+    signature_text?: string;
+    signature_position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center' | 'none';
+  },
+  account?: { username: string; address: string } | null,
+  options?: { alreadyEdited?: boolean }
+): ToolsEditorPresets {
+  const defaultUserText = account ? `@${account.username}@${account.address}` : '';
+  const signatureText =
+    settings.signature_text?.trim() || settings.watermark_text?.trim() || defaultUserText;
+  const watermarkText =
+    settings.watermark_text?.trim() || defaultUserText || '@username@instance';
+  const sigPos = settings.signature_position ?? settings.watermark_position;
+  const hasSigPos = Boolean(sigPos && sigPos !== 'none');
+  const resolvedSigPos = sigPos && sigPos !== 'none' ? sigPos : 'bottom-right';
+  const alreadyEdited = Boolean(options?.alreadyEdited);
+
+  return {
+    watermark: {
+      enabled: !alreadyEdited && Boolean(settings.watermark_enabled && watermarkText),
+      text: watermarkText,
+      pattern: settings.watermark_pattern || 'diagonal',
+      opacity: (settings.watermark_opacity ?? 22) / 100,
+    },
+    signature: {
+      enabled: !alreadyEdited && Boolean(hasSigPos && signatureText),
+      text: signatureText,
+      position: resolvedSigPos,
+      opacity: 0.85,
+    },
+  };
+}

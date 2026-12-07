@@ -120,6 +120,22 @@ export interface MisskeyFile {
   size?: number;
   createdAt?: string;
   isSensitive?: boolean;
+  folderId?: string | null;
+  comment?: string | null;
+}
+
+export interface MisskeyDriveFolder {
+  id: string;
+  createdAt: string;
+  name: string;
+  parentId?: string | null;
+  foldersCount?: number;
+  filesCount?: number;
+}
+
+export interface MisskeyDriveInfo {
+  capacity: number;
+  usage: number;
 }
 
 export interface MisskeyNote {
@@ -1316,4 +1332,256 @@ export async function fetchAnnouncements(page = 1, perPage = 10): Promise<Announ
     totalItems: 0,
     currentPage: page,
   };
+}
+
+// ==========================================
+// Misskey ドライブ管理 API
+// ==========================================
+
+async function extractMisskeyErrorDetail(res: Response): Promise<string> {
+  try {
+    const errBody = await res.json();
+    if (errBody?.error?.message) {
+      return String(errBody.error.message);
+    }
+  } catch {
+    // ignore non-JSON error body
+  }
+  return '';
+}
+
+async function postMisskeyDriveApi<T>(
+  account: AccountRecord,
+  endpoint: string,
+  payload: Record<string, unknown>,
+  fallbackMessage: string
+): Promise<T> {
+  const res = await fetch(`https://${account.address}/api/${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      i: account.token,
+      ...payload,
+    }),
+  });
+
+  if (!res.ok) {
+    const errorDetail = await extractMisskeyErrorDetail(res);
+    throw new MisskeyApiError(
+      errorDetail ? `${fallbackMessage}: ${errorDetail}` : `${fallbackMessage} (HTTP ${res.status})`,
+      { status: res.status }
+    );
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await res.text();
+  if (!text) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
+}
+
+/**
+ * ドライブ容量・使用量を取得する
+ */
+export async function fetchDriveInfo(account: AccountRecord): Promise<MisskeyDriveInfo> {
+  return postMisskeyDriveApi<MisskeyDriveInfo>(
+    account,
+    'drive',
+    {},
+    'ドライブ情報の取得に失敗しました'
+  );
+}
+
+/**
+ * 指定フォルダ内のファイル一覧を取得する（folderId が null の場合はルート直下）
+ */
+export async function fetchDriveFiles(
+  account: AccountRecord,
+  options?: { folderId?: string | null; limit?: number; untilId?: string; type?: string }
+): Promise<MisskeyFile[]> {
+  const payload: Record<string, unknown> = {
+    limit: options?.limit ?? 40,
+  };
+  if (options && 'folderId' in options) {
+    payload.folderId = options.folderId ?? null;
+  }
+  if (options?.untilId) {
+    payload.untilId = options.untilId;
+  }
+  if (options?.type) {
+    payload.type = options.type;
+  }
+  const files = await postMisskeyDriveApi<MisskeyFile[]>(
+    account,
+    'drive/files',
+    payload,
+    'ドライブファイルの取得に失敗しました'
+  );
+  return Array.isArray(files) ? files : [];
+}
+
+/**
+ * 指定フォルダ内のサブフォルダ一覧を取得する（folderId が null の場合はルート直下）
+ */
+export async function fetchDriveFolders(
+  account: AccountRecord,
+  options?: { folderId?: string | null; limit?: number; untilId?: string }
+): Promise<MisskeyDriveFolder[]> {
+  const payload: Record<string, unknown> = {
+    limit: options?.limit ?? 50,
+  };
+  if (options && 'folderId' in options) {
+    payload.folderId = options.folderId ?? null;
+  }
+  if (options?.untilId) {
+    payload.untilId = options.untilId;
+  }
+  const folders = await postMisskeyDriveApi<MisskeyDriveFolder[]>(
+    account,
+    'drive/folders',
+    payload,
+    'フォルダ一覧の取得に失敗しました'
+  );
+  return Array.isArray(folders) ? folders : [];
+}
+
+/**
+ * ドライブに新規ファイルをアップロードする
+ */
+export async function uploadDriveFile(
+  account: AccountRecord,
+  file: File,
+  options?: {
+    folderId?: string | null;
+    name?: string;
+    isSensitive?: boolean;
+    comment?: string;
+  }
+): Promise<MisskeyFile> {
+  const formData = new FormData();
+  formData.append('i', account.token);
+  formData.append('file', file);
+  if (options?.folderId) {
+    formData.append('folderId', options.folderId);
+  }
+  if (options?.name) {
+    formData.append('name', options.name);
+  }
+  if (options?.isSensitive) {
+    formData.append('isSensitive', 'true');
+  }
+  if (options?.comment) {
+    formData.append('comment', options.comment);
+  }
+
+  const res = await fetch(`https://${account.address}/api/drive/files/create`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const errorDetail = await extractMisskeyErrorDetail(res);
+    throw new MisskeyApiError(
+      errorDetail
+        ? `ファイルのアップロードに失敗しました: ${errorDetail}`
+        : `ファイルのアップロードに失敗しました (${file.name}, HTTP ${res.status})`,
+      { status: res.status }
+    );
+  }
+
+  return (await res.json()) as MisskeyFile;
+}
+
+/**
+ * ドライブファイルのプロパティ（名前・フォルダ・センシティブ・説明文）を更新する
+ */
+export async function updateDriveFile(
+  account: AccountRecord,
+  fileId: string,
+  updates: {
+    folderId?: string | null;
+    name?: string;
+    isSensitive?: boolean;
+    comment?: string | null;
+  }
+): Promise<MisskeyFile> {
+  return postMisskeyDriveApi<MisskeyFile>(
+    account,
+    'drive/files/update',
+    {
+      fileId,
+      ...updates,
+    },
+    'ファイル情報の更新に失敗しました'
+  );
+}
+
+/**
+ * ドライブファイルを削除する
+ */
+export async function deleteDriveFile(account: AccountRecord, fileId: string): Promise<void> {
+  await postMisskeyDriveApi<void>(
+    account,
+    'drive/files/delete',
+    { fileId },
+    'ファイルの削除に失敗しました'
+  );
+}
+
+/**
+ * ドライブに新しいフォルダを作成する
+ */
+export async function createDriveFolder(
+  account: AccountRecord,
+  name: string,
+  parentId?: string | null
+): Promise<MisskeyDriveFolder> {
+  const payload: Record<string, unknown> = { name };
+  if (parentId !== undefined) {
+    payload.parentId = parentId;
+  }
+  return postMisskeyDriveApi<MisskeyDriveFolder>(
+    account,
+    'drive/folders/create',
+    payload,
+    'フォルダの作成に失敗しました'
+  );
+}
+
+/**
+ * ドライブフォルダの名前や親フォルダを更新する
+ */
+export async function updateDriveFolder(
+  account: AccountRecord,
+  folderId: string,
+  updates: {
+    name?: string;
+    parentId?: string | null;
+  }
+): Promise<MisskeyDriveFolder> {
+  return postMisskeyDriveApi<MisskeyDriveFolder>(
+    account,
+    'drive/folders/update',
+    {
+      folderId,
+      ...updates,
+    },
+    'フォルダの更新に失敗しました'
+  );
+}
+
+/**
+ * ドライブフォルダを削除する
+ */
+export async function deleteDriveFolder(account: AccountRecord, folderId: string): Promise<void> {
+  await postMisskeyDriveApi<void>(
+    account,
+    'drive/folders/delete',
+    { folderId },
+    'フォルダの削除に失敗しました'
+  );
 }

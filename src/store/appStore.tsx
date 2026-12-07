@@ -75,7 +75,8 @@ export type ViewType =
   | 'about'
   | 'announcements'
   | 'privacy'
-  | 'history';
+  | 'history'
+  | 'drive';
 export type VisibilityType = 'public' | 'home' | 'followers';
 export type ToastType = 'success' | 'info' | 'warning' | 'error';
 
@@ -298,6 +299,7 @@ const VALID_VIEWS: ViewType[] = [
   'announcements',
   'privacy',
   'history',
+  'drive',
 ];
 
 function getSavedView(): ViewType | null {

@@ -9480,3 +9480,812 @@ body.dark .mizuna-mfm-toolbar-divider {
 
 
 
+
+
+/* ==========================================
+   Misskey ドライブ管理 (Google Drive / Files 風 UI)
+   ========================================== */
+
+.mizuna-gdrive-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 10px 14px 128px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+}
+
+.mizuna-gdrive-page.is-drag-over {
+  outline: 2px dashed var(--primary, #2b8cbe);
+  outline-offset: -4px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 6%, transparent);
+}
+
+.mizuna-gdrive-top-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mizuna-gdrive-search-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 8px 0 16px;
+  border-radius: 9999px;
+  background: var(--surface-container-high, rgba(128, 128, 128, 0.12));
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.16));
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.mizuna-gdrive-search-pill:focus-within {
+  background: var(--surface, #fff);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-search-icon {
+  font-size: 20px;
+  opacity: 0.7;
+}
+
+.mizuna-gdrive-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.94rem;
+  outline: none;
+}
+
+.mizuna-gdrive-icon-circle {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.8;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.mizuna-gdrive-icon-circle:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary, #2b8cbe);
+  opacity: 1;
+}
+
+.mizuna-gdrive-icon-circle:hover {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.mizuna-gdrive-icon-circle i {
+  font-size: 20px;
+}
+
+.mizuna-gdrive-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+  font-size: 0.8rem;
+}
+
+.mizuna-gdrive-account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgba(128, 128, 128, 0.1);
+}
+
+.mizuna-gdrive-account-chip i {
+  font-size: 16px;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-account-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  outline: none;
+  cursor: pointer;
+}
+
+.mizuna-gdrive-storage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.85;
+}
+
+.mizuna-gdrive-storage-bar {
+  width: 72px;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(128, 128, 128, 0.22);
+  overflow: hidden;
+}
+
+.mizuna-gdrive-storage-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary, #2b8cbe) 35%, transparent);
+}
+
+.mizuna-gdrive-selection-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.mizuna-gdrive-selection-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.is-danger-text {
+  color: #e53935;
+}
+
+.mizuna-gdrive-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mizuna-gdrive-breadcrumbs {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  gap: 2px;
+  scrollbar-width: none;
+}
+
+.mizuna-gdrive-breadcrumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.mizuna-gdrive-crumb-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mizuna-gdrive-crumb-btn:hover:not(:disabled) {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.mizuna-gdrive-crumb-btn.is-current {
+  font-weight: 700;
+  cursor: default;
+}
+
+.mizuna-gdrive-crumb-arrow {
+  font-size: 18px;
+  opacity: 0.5;
+}
+
+.mizuna-gdrive-view-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-sort-select {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.24));
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+}
+
+.mizuna-gdrive-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.mizuna-gdrive-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.mizuna-gdrive-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.28));
+  background: transparent;
+  color: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-gdrive-chip i {
+  font-size: 16px;
+}
+
+.mizuna-gdrive-chip.is-active {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 16%, transparent);
+  color: var(--primary, #2b8cbe);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.mizuna-gdrive-section-title {
+  margin: 4px 2px 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.mizuna-gdrive-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.mizuna-gdrive-folder-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-container, rgba(128, 128, 128, 0.08));
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-gdrive-folder-item:hover {
+  background: var(--surface-container-high, rgba(128, 128, 128, 0.14));
+}
+
+.mizuna-gdrive-folder-item.is-selected {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-folder-icon {
+  font-size: 22px;
+  color: #5f6368;
+}
+
+.dark .mizuna-gdrive-folder-icon {
+  color: #c4c7c5;
+}
+
+.mizuna-gdrive-folder-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mizuna-gdrive-item-name {
+  font-size: 0.86rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-gdrive-item-sub {
+  font-size: 0.74rem;
+  opacity: 0.65;
+}
+
+.mizuna-gdrive-select-check {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  width: 0;
+  height: 24px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  flex-shrink: 0;
+  transition: width 0.14s ease, opacity 0.14s ease;
+}
+
+.mizuna-gdrive-folder-item:hover .mizuna-gdrive-select-check,
+.mizuna-gdrive-file-card:hover .mizuna-gdrive-select-check,
+.mizuna-gdrive-select-check.is-visible,
+.mizuna-gdrive-select-check.is-checked {
+  width: 24px;
+  opacity: 0.72;
+}
+
+.mizuna-gdrive-select-check:hover,
+.mizuna-gdrive-select-check.is-checked {
+  opacity: 1 !important;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-select-check i {
+  font-size: 19px;
+}
+
+.mizuna-gdrive-file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.mizuna-gdrive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mizuna-gdrive-file-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--surface-container, rgba(128, 128, 128, 0.08));
+  border: 1px solid transparent;
+  overflow: visible;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-gdrive-file-card:hover {
+  background: var(--surface-container-high, rgba(128, 128, 128, 0.14));
+}
+
+.mizuna-gdrive-file-card.is-selected {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 6px 8px;
+}
+
+.mizuna-gdrive-card-header .mizuna-gdrive-item-name {
+  flex: 1;
+}
+
+.mizuna-gdrive-type-icon {
+  font-size: 18px;
+  color: var(--primary, #2b8cbe);
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-file-thumb {
+  position: relative;
+  width: calc(100% - 12px);
+  margin: 0 6px 6px;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.1);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mizuna-gdrive-file-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mizuna-gdrive-file-thumb img.is-sensitive {
+  filter: blur(12px) scale(1.06);
+}
+
+.mizuna-gdrive-file-card.is-list {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+}
+
+.mizuna-gdrive-file-card.is-list .mizuna-gdrive-file-thumb {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-list-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mizuna-gdrive-menu-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-popover {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 40;
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--surface-container-low, var(--surface, #fff));
+  color: var(--text_color, #1a1a1a);
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.22));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mizuna-gdrive-popover button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mizuna-gdrive-popover button:hover {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.mizuna-gdrive-popover button.is-danger {
+  color: #e53935;
+}
+
+.mizuna-gdrive-popover button i {
+  font-size: 18px;
+}
+
+.mizuna-gdrive-fab-wrap {
+  position: fixed;
+  right: 20px;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.mizuna-gdrive-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 20px 0 16px;
+  border: 1px solid color-mix(in srgb, var(--primary, #2b8cbe) 22%, transparent);
+  border-radius: 16px;
+  background: var(--primary-container, #c7e7ff);
+  color: var(--on-primary-container, var(--text_color, #181c20));
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mizuna-gdrive-fab:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
+}
+
+.mizuna-gdrive-fab i {
+  font-size: 22px;
+}
+
+.mizuna-gdrive-new-menu {
+  min-width: 230px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--surface-container-low, var(--surface, #fff));
+  color: var(--text_color, #1a1a1a);
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.22));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mizuna-gdrive-new-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mizuna-gdrive-new-menu button:hover:not(:disabled) {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.mizuna-gdrive-new-menu button i {
+  font-size: 20px;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-drive-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #e53935 12%, transparent);
+  border: 1px solid color-mix(in srgb, #e53935 40%, transparent);
+  font-size: 0.85rem;
+}
+
+.mizuna-drive-loading,
+.mizuna-drive-empty-state,
+.mizuna-drive-empty-folder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 16px;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.mizuna-drive-empty-state i,
+.mizuna-drive-empty-folder i {
+  font-size: 44px;
+  opacity: 0.55;
+}
+
+.mizuna-drive-file-icon-box i {
+  font-size: 36px;
+  opacity: 0.6;
+}
+
+.mizuna-drive-nsfw-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: rgba(211, 47, 47, 0.9);
+  color: #fff;
+}
+
+.mizuna-drive-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.mizuna-drive-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.mizuna-drive-modal {
+  width: 100%;
+  max-width: 440px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 18px;
+  background: var(--surface-container-low, var(--surface, #fff));
+  color: var(--text_color, #1a1a1a);
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.25));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+
+.mizuna-drive-modal h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.mizuna-drive-modal-preview {
+  width: 100%;
+  max-height: 220px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mizuna-drive-modal-preview img {
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+}
+
+.mizuna-drive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+}
+
+.mizuna-drive-field span {
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.mizuna-drive-field input,
+.mizuna-drive-field textarea,
+.mizuna-drive-field select {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.3));
+  background: transparent;
+  color: inherit;
+  font-size: 0.88rem;
+  font-family: inherit;
+}
+
+.mizuna-drive-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.mizuna-drive-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.mizuna-btn-error-text {
+  background: transparent;
+  color: #e53935;
+  border: none;
+}
+
+.mizuna-gdrive-modal-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  opacity: 0.8;
+}
+
+.mizuna-gdrive-modal-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================
+   上に戻るボタン (ScrollToTopButton)
+   ========================================== */
+
+.mizuna-scroll-top-btn {
+  position: fixed;
+  right: 20px;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  z-index: 88;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.28));
+  background: var(--surface-container-high, rgba(255, 255, 255, 0.92));
+  color: var(--text_color, #181c20);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, bottom 0.2s ease;
+}
+
+.mizuna-scroll-top-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary, #2b8cbe), 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+
+.mizuna-scroll-top-btn.is-above-fab {
+  bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+}
+
+.mizuna-scroll-top-btn.is-no-dock {
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.mizuna-scroll-top-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.mizuna-scroll-top-btn i {
+  font-size: 20px;
+}

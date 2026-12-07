@@ -1,9 +1,11 @@
-import { createEffect, createSignal, onSettled, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js';
 import { useApp, type ViewType } from '../store/appStore';
+import { isBlueskyAccount, isMastodonAccount } from '../db/database';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { HoldHoverTip } from './HoldHoverTip';
 
-const DOCK_VIEWS: ViewType[] = ['accounts', 'note', 'history'];
+const BASE_DOCK_VIEWS: ViewType[] = ['accounts', 'note', 'history'];
+const MISSKEY_DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history'];
 
 function FooterNavContent() {
   const { accounts, currentUser, settings, currentView, setCurrentView, t } = useApp();
@@ -12,6 +14,13 @@ function FooterNavContent() {
   let avatarBtnRef: HTMLButtonElement | undefined;
   let noteBtnRef: HTMLButtonElement | undefined;
   let historyBtnRef: HTMLButtonElement | undefined;
+  let driveBtnRef: HTMLButtonElement | undefined;
+
+  const isMisskeyUser = createMemo(() => {
+    const user = currentUser();
+    return Boolean(user && !isBlueskyAccount(user) && !isMastodonAccount(user));
+  });
+  const dockViews = createMemo(() => (isMisskeyUser() ? MISSKEY_DOCK_VIEWS : BASE_DOCK_VIEWS));
 
   const [isDragging, setIsDragging] = createSignal(false);
   const [isSwiping, setIsSwiping] = createSignal(false);
@@ -44,18 +53,19 @@ function FooterNavContent() {
   });
 
   const getTabBoundaries = () => {
+    const viewCount = dockViews().length;
     if (!dockRef || !avatarBtnRef || !historyBtnRef) {
       const step = 64;
-      return { minX: 0, maxX: step * 2, step };
+      return { minX: 0, maxX: step * (viewCount - 1), step };
     }
     const dockRect = dockRef.getBoundingClientRect();
     const minX = avatarBtnRef.getBoundingClientRect().left - dockRect.left;
     const maxX = historyBtnRef.getBoundingClientRect().left - dockRect.left;
     if (maxX <= minX + 20) {
       const step = 64;
-      return { minX: 0, maxX: step * 2, step };
+      return { minX: 0, maxX: step * (viewCount - 1), step };
     }
-    const step = (maxX - minX) / 2;
+    const step = (maxX - minX) / Math.max(1, viewCount - 1);
     return { minX, maxX, step };
   };
 
@@ -164,7 +174,8 @@ function FooterNavContent() {
       // 速度を常識的な範囲（±2.5 px/ms）にクランプ
       vx = Math.max(-2.5, Math.min(2.5, vx));
 
-      const currentIndex = DOCK_VIEWS.indexOf(currentView());
+      const views = dockViews();
+      const currentIndex = views.indexOf(currentView());
       const { step } = getTabBoundaries();
       const stepDistance = step;
 
@@ -186,7 +197,7 @@ function FooterNavContent() {
         stepChange = -1;
       }
 
-      const targetIndex = Math.max(0, Math.min(DOCK_VIEWS.length - 1, currentIndex + stepChange));
+      const targetIndex = Math.max(0, Math.min(views.length - 1, currentIndex + stepChange));
 
       if (Math.abs(dragDeltaX) > 6) {
         hasSwiped = true;
@@ -198,7 +209,7 @@ function FooterNavContent() {
       }
 
       if (targetIndex !== currentIndex && targetIndex >= 0) {
-        setCurrentView(DOCK_VIEWS[targetIndex]);
+        setCurrentView(views[targetIndex]);
       }
 
       // スワイプによるページ遷移後、前のボタンにフォーカスや擬似ホバーが残らないよう解除
@@ -270,6 +281,8 @@ function FooterNavContent() {
       targetEl = noteBtnRef;
     } else if (view === 'history') {
       targetEl = historyBtnRef;
+    } else if (view === 'drive') {
+      targetEl = driveBtnRef;
     }
 
     if (!targetEl || !dockRef) {
@@ -321,6 +334,7 @@ function FooterNavContent() {
       if (avatarBtnRef) ro.observe(avatarBtnRef);
       if (noteBtnRef) ro.observe(noteBtnRef);
       if (historyBtnRef) ro.observe(historyBtnRef);
+      if (driveBtnRef) ro.observe(driveBtnRef);
     }
 
     const handleResize = () => updatePill(false);
@@ -349,9 +363,9 @@ function FooterNavContent() {
   );
 
   createEffect(
-    () => settings().ui_mode,
+    () => [settings().ui_mode, isMisskeyUser()] as const,
     () => {
-      // 表示サイズ切り替え時にもピルサイズと位置を即座に追従
+      // 表示サイズやアカウント種別切り替え時にもピルサイズと位置を即座に追従
       requestAnimationFrame(() => {
         updatePill(false);
       });
@@ -425,6 +439,23 @@ function FooterNavContent() {
 
         {/* 右側：Material 3 Expressive ナビゲーションアイテム（アイコン＋下部テキスト） */}
         <div class="mizuna-dock-nav" role="navigation">
+          <Show when={isMisskeyUser()}>
+            <HoldHoverTip label="ドライブ" sublabel="Misskey ドライブ管理" placement="top">
+              <button
+                ref={driveBtnRef}
+                type="button"
+                id="drive_icon"
+                class={`mizuna-m3e-item ${currentView() === 'drive' ? 'is-active' : ''}`}
+                onClick={() => handleNavClick('drive')}
+              >
+                <span class="mizuna-m3e-indicator">
+                  <i>cloud</i>
+                </span>
+                <span class="mizuna-m3e-label">ドライブ</span>
+              </button>
+            </HoldHoverTip>
+          </Show>
+
           <HoldHoverTip label={t('dock.note')} sublabel={t('dock.note_sub')} placement="top">
             <button
               ref={noteBtnRef}
@@ -459,7 +490,7 @@ function FooterNavContent() {
   );
 }
 
-const MENU_BAR_VIEWS: ViewType[] = ['note', 'accounts', 'history', 'settings'];
+const MENU_BAR_VIEWS: ViewType[] = ['note', 'accounts', 'history', 'settings', 'drive'];
 
 export function FooterNav() {
   const { accounts, currentView } = useApp();

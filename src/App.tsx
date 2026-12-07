@@ -6,9 +6,11 @@ import { AnnouncementsView } from './components/AnnouncementsView';
 import { DebugMenu } from './components/DebugMenu';
 import { DialogHost } from './components/DialogHost';
 import { FooterNav } from './components/FooterNav';
+import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { Header } from './components/Header';
 import { NoteView } from './components/NoteView';
 import { HistoryView } from './components/HistoryView';
+import { DriveView } from './components/DriveView';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView';
 import { SettingsView } from './components/SettingsView';
 import { ShortcutsView } from './components/ShortcutsView';
@@ -18,7 +20,7 @@ import { initAnalytics, trackPageView } from './utils/analytics';
 
 import { EASING, safeAnimate } from './utils/animation';
 
-const DOCK_VIEWS: ViewType[] = ['accounts', 'note', 'history'];
+const DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history'];
 
 const renderDevDebugMenu = () => (import.meta.env.DEV ? <DebugMenu /> : null);
 
@@ -195,11 +197,15 @@ function MainContent() {
             <Match when={currentView() === 'privacy'}>
               <PrivacyPolicyView />
             </Match>
+            <Match when={currentView() === 'drive'}>
+              <DriveView />
+            </Match>
           </Switch>
         </Show>
       </main>
 
       <FooterNav />
+      <ScrollToTopButton />
       <SnackbarHost />
       <DialogHost />
       {renderDevDebugMenu()}
