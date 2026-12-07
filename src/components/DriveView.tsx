@@ -678,11 +678,7 @@ export function DriveView() {
     const name = newFolderName().trim();
     if (isCreatingFolder()) return;
     if (!name) {
-      openDialog({
-        title: 'フォルダ名未入力',
-        contentText: 'フォルダ名を入力してください。',
-        buttons: [{ label: 'OK', variant: 'fill' }],
-      });
+      showToast('フォルダ名を入力してください', 'warning');
       return;
     }
     if (!acc) return;
@@ -1001,11 +997,7 @@ export function DriveView() {
     const name = inlineFolderName().trim();
     if (isCreatingInlineFolder()) return;
     if (!name) {
-      openDialog({
-        title: 'フォルダ名未入力',
-        contentText: 'フォルダ名を入力してください。',
-        buttons: [{ label: 'OK', variant: 'fill' }],
-      });
+      showToast('フォルダ名を入力してください', 'warning');
       return;
     }
     if (!acc) return;

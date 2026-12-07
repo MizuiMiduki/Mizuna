@@ -201,11 +201,7 @@ export function NoteView() {
     const name = newUploadFolderName().trim();
     if (isSubmittingUploadFolder()) return;
     if (!name) {
-      openDialog({
-        title: 'フォルダ名未入力',
-        contentText: 'フォルダ名を入力してください。',
-        buttons: [{ label: 'OK', variant: 'fill' }],
-      });
+      showToast('フォルダ名を入力してください', 'warning');
       return;
     }
     if (!acc) return;
