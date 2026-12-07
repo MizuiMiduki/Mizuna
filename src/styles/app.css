@@ -10177,13 +10177,11 @@ body.dark .mizuna-mfm-toolbar-divider {
   right: 20px;
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   z-index: 90;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
 }
 
 .mizuna-gdrive-fab {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -10197,21 +10195,20 @@ body.dark .mizuna-mfm-toolbar-divider {
   font-weight: 600;
   cursor: pointer;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+  transition: box-shadow 0.15s ease;
 }
 
-.mizuna-gdrive-fab:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
-}
-
-.mizuna-gdrive-fab:active:not(:disabled) {
-  transform: translateY(0);
+@media (hover: hover) {
+  .mizuna-gdrive-fab:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
+  }
 }
 
 .mizuna-gdrive-fab i {
   font-size: 22px;
-  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .mizuna-gdrive-fab i.is-rotated {
@@ -10219,27 +10216,28 @@ body.dark .mizuna-mfm-toolbar-divider {
 }
 
 .mizuna-gdrive-new-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 1;
   min-width: 230px;
   padding: 8px;
   border-radius: 16px;
-  overflow: hidden;
   background: var(--surface-container-low, var(--surface, #fff));
   color: var(--text_color, #1a1a1a);
   border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.22));
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   display: flex;
   flex-direction: column;
   gap: 4px;
   opacity: 0;
-  transform: translate3d(0, 10px, 0);
-  backface-visibility: hidden;
-  will-change: transform, opacity;
+  transform: translate3d(0, 8px, 0);
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 0.16s cubic-bezier(0.2, 0, 0, 1),
-    transform 0.22s cubic-bezier(0.2, 0, 0, 1),
-    visibility 0s linear 0.22s;
+    opacity 0.14s cubic-bezier(0.2, 0, 0, 1),
+    transform 0.16s cubic-bezier(0.2, 0, 0, 1),
+    visibility 0s linear 0.16s;
 }
 
 .mizuna-gdrive-new-menu.is-open {
@@ -10248,8 +10246,8 @@ body.dark .mizuna-mfm-toolbar-divider {
   visibility: visible;
   pointer-events: auto;
   transition:
-    opacity 0.2s cubic-bezier(0.05, 0.7, 0.1, 1),
-    transform 0.24s cubic-bezier(0.05, 0.7, 0.1, 1),
+    opacity 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
     visibility 0s linear 0s;
 }
 
