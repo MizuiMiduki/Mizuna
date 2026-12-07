@@ -249,6 +249,57 @@ export function DriveView() {
     }
   );
 
+  createEffect(
+    () => Boolean(pendingEditFile()),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setPendingEditFile(null));
+    }
+  );
+
+  createEffect(
+    () => Boolean(editingFile()),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => {
+        setIsDetailVideoPlaying(false);
+        setEditingFile(null);
+      });
+    }
+  );
+
+  createEffect(
+    () => Boolean(editingFolder()),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setEditingFolder(null));
+    }
+  );
+
+  createEffect(
+    () => isCreateFolderOpen(),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setIsCreateFolderOpen(false));
+    }
+  );
+
+  createEffect(
+    () => isBulkMoving(),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setIsBulkMoving(false));
+    }
+  );
+
+  createEffect(
+    () => isNewMenuOpen(),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setIsNewMenuOpen(false));
+    }
+  );
+
   let fileInputRef: HTMLInputElement | undefined;
   let editUploadInputRef: HTMLInputElement | undefined;
   let containerRef: HTMLDivElement | undefined;
