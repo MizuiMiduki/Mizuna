@@ -1454,55 +1454,63 @@ export function DriveView() {
             </Show>
 
             <div class="mizuna-gdrive-fab-wrap" onClick={(e) => e.stopPropagation()}>
-              <Show when={isNewMenuOpen()}>
-                <div class="mizuna-gdrive-new-menu" role="menu" aria-label="新規作成メニュー">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsNewMenuOpen(false);
-                      setNewFolderName('');
-                      setIsCreateFolderOpen(true);
-                    }}
-                  >
-                    <i>create_new_folder</i>
-                    <span>新しいフォルダ</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isUploading()}
-                    onClick={() => {
-                      setIsNewMenuOpen(false);
-                      fileInputRef?.click();
-                    }}
-                  >
-                    <i>upload_file</i>
-                    <span>ファイルをアップロード</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isUploading()}
-                    onClick={() => {
-                      setIsNewMenuOpen(false);
-                      editUploadInputRef?.click();
-                    }}
-                  >
-                    <i>tune</i>
-                    <span>画像を加工してアップロード</span>
-                  </button>
-                </div>
-              </Show>
+              <div
+                class={`mizuna-gdrive-new-menu ${isNewMenuOpen() ? 'is-open' : ''}`}
+                role="menu"
+                aria-label="新規作成メニュー"
+                aria-hidden={isNewMenuOpen() ? 'false' : 'true'}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabindex={isNewMenuOpen() ? 0 : -1}
+                  onClick={() => {
+                    setIsNewMenuOpen(false);
+                    setNewFolderName('');
+                    setIsCreateFolderOpen(true);
+                  }}
+                >
+                  <i>create_new_folder</i>
+                  <span>新しいフォルダ</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabindex={isNewMenuOpen() ? 0 : -1}
+                  disabled={isUploading()}
+                  onClick={() => {
+                    setIsNewMenuOpen(false);
+                    fileInputRef?.click();
+                  }}
+                >
+                  <i>upload_file</i>
+                  <span>ファイルをアップロード</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabindex={isNewMenuOpen() ? 0 : -1}
+                  disabled={isUploading()}
+                  onClick={() => {
+                    setIsNewMenuOpen(false);
+                    editUploadInputRef?.click();
+                  }}
+                >
+                  <i>tune</i>
+                  <span>画像を加工してアップロード</span>
+                </button>
+              </div>
 
               <button
                 type="button"
-                class="mizuna-gdrive-fab"
+                class={`mizuna-gdrive-fab ${isNewMenuOpen() ? 'is-open' : ''}`}
                 aria-expanded={isNewMenuOpen() ? 'true' : 'false'}
                 onClick={() => setIsNewMenuOpen((v) => !v)}
                 disabled={isUploading()}
               >
-                <i>{isUploading() ? 'hourglass_top' : 'add'}</i>
+                <i class={isNewMenuOpen() && !isUploading() ? 'is-rotated' : ''}>
+                  {isUploading() ? 'hourglass_top' : 'add'}
+                </i>
                 <span>{isUploading() ? '処理中...' : '新規'}</span>
               </button>
             </div>

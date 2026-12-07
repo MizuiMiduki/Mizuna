@@ -10205,8 +10205,17 @@ body.dark .mizuna-mfm-toolbar-divider {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
 }
 
+.mizuna-gdrive-fab:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
 .mizuna-gdrive-fab i {
   font-size: 22px;
+  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.mizuna-gdrive-fab i.is-rotated {
+  transform: rotate(45deg);
 }
 
 .mizuna-gdrive-new-menu {
@@ -10220,6 +10229,26 @@ body.dark .mizuna-mfm-toolbar-divider {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  opacity: 0;
+  transform: translateY(10px) scale(0.92);
+  transform-origin: bottom right;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.16s cubic-bezier(0.2, 0, 0, 1),
+    transform 0.22s cubic-bezier(0.2, 0, 0, 1),
+    visibility 0s linear 0.22s;
+}
+
+.mizuna-gdrive-new-menu.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 0.2s cubic-bezier(0.05, 0.7, 0.1, 1),
+    transform 0.26s cubic-bezier(0.05, 0.7, 0.1, 1),
+    visibility 0s linear 0s;
 }
 
 .mizuna-gdrive-new-menu button {
