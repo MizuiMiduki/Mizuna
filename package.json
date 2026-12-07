@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "check": "pnpm type-check && pnpm test && pnpm build",
     "indexnow": "node scripts/indexnow.cjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "ui:audit": "node scripts/ui-audit.mjs"
   },
   "dependencies": {
     "@solidjs/web": "^2.0.0",
