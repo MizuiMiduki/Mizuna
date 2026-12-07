@@ -19,6 +19,7 @@ import { countBlueskyGraphemes, createBlueskyPost } from '../services/blueskyApi
 import { createMastodonStatus } from '../services/mastodonApi';
 import { getEffectivePlatformCapabilities } from '../utils/platformCapabilities';
 import {
+  createDriveFolder,
   createMisskeyNote,
   fetchDriveFolders,
   fetchServerHashtagList,
@@ -157,6 +158,9 @@ export function NoteView() {
   const [previewModalImageId, setPreviewModalImageId] = createSignal<string | null>(null);
   const [uploadFolderId, setUploadFolderId] = createSignal<string | null>(null);
   const [driveFoldersForUpload, setDriveFoldersForUpload] = createSignal<MisskeyDriveFolder[]>([]);
+  const [isCreatingUploadFolder, setIsCreatingUploadFolder] = createSignal(false);
+  const [newUploadFolderName, setNewUploadFolderName] = createSignal('');
+  const [isSubmittingUploadFolder, setIsSubmittingUploadFolder] = createSignal(false);
   let loadedUploadFoldersAccountId: number | null = null;
   const [playingLightboxVideoId, setPlayingLightboxVideoId] = createSignal<string | null>(null);
   createEffect(
@@ -175,6 +179,34 @@ export function NoteView() {
       }
     }
   );
+
+  const handleCreateUploadFolder = async (targetItemId?: string) => {
+    const acc = currentUser();
+    const name = newUploadFolderName().trim();
+    if (!acc || !name || isSubmittingUploadFolder()) return;
+    setIsSubmittingUploadFolder(true);
+    try {
+      const created = await createDriveFolder(acc, name, null);
+      setDriveFoldersForUpload((prev) => [created, ...prev]);
+      if (targetItemId) {
+        setAttachedImageUploadFolder(targetItemId, created.id);
+      } else {
+        setUploadFolderId(created.id);
+        for (const item of attachedImages()) {
+          if (!item.driveFileId) {
+            setAttachedImageUploadFolder(item.id, created.id);
+          }
+        }
+      }
+      setNewUploadFolderName('');
+      setIsCreatingUploadFolder(false);
+      showToast(`フォルダ「${created.name}」を作成しました`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'フォルダの作成に失敗しました', 'error');
+    } finally {
+      setIsSubmittingUploadFolder(false);
+    }
+  };
 
   const previewModalImage = createMemo(() => {
     const id = previewModalImageId();
@@ -2846,28 +2878,81 @@ export function NoteView() {
                   attachedImages().some((item) => !item.driveFileId)
                 }
               >
-                <label class="mizuna-media-folder-picker">
-                  <i>folder</i>
-                  <select
-                    class="mizuna-media-folder-select"
-                    aria-label="アップロード先フォルダ"
-                    value={uploadFolderId() ?? ''}
-                    onChange={(e) => {
-                      const nextId = e.currentTarget.value ? e.currentTarget.value : null;
-                      setUploadFolderId(nextId);
-                      for (const item of attachedImages()) {
-                        if (!item.driveFileId) {
-                          setAttachedImageUploadFolder(item.id, nextId);
+                <div class="mizuna-media-folder-controls">
+                  <label class="mizuna-media-folder-picker">
+                    <i>folder</i>
+                    <select
+                      class="mizuna-media-folder-select"
+                      aria-label="アップロード先フォルダ"
+                      value={uploadFolderId() ?? ''}
+                      onChange={(e) => {
+                        const nextId = e.currentTarget.value ? e.currentTarget.value : null;
+                        setUploadFolderId(nextId);
+                        for (const item of attachedImages()) {
+                          if (!item.driveFileId) {
+                            setAttachedImageUploadFolder(item.id, nextId);
+                          }
                         }
-                      }
-                    }}
+                      }}
+                    >
+                      <option value="">一括: 最上位</option>
+                      <For each={driveFoldersForUpload()}>
+                        {(folder) => <option value={folder.id}>一括: {folder.name}</option>}
+                      </For>
+                    </select>
+                  </label>
+                  <Show
+                    when={isCreatingUploadFolder()}
+                    fallback={
+                      <button
+                        type="button"
+                        class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                        aria-label="アップロード先フォルダを新規作成"
+                        onClick={() => {
+                          setNewUploadFolderName('');
+                          setIsCreatingUploadFolder(true);
+                        }}
+                      >
+                        <i>create_new_folder</i>
+                        <span>新規フォルダ</span>
+                      </button>
+                    }
                   >
-                    <option value="">一括: 最上位</option>
-                    <For each={driveFoldersForUpload()}>
-                      {(folder) => <option value={folder.id}>一括: {folder.name}</option>}
-                    </For>
-                  </select>
-                </label>
+                    <div class="mizuna-drive-inline-folder-row is-compact">
+                      <input
+                        type="text"
+                        placeholder="フォルダ名..."
+                        aria-label="新しいアップロード先フォルダ名"
+                        value={newUploadFolderName()}
+                        onInput={(e) => setNewUploadFolderName(e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleCreateUploadFolder();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
+                        disabled={isSubmittingUploadFolder() || !newUploadFolderName().trim()}
+                        onClick={() => void handleCreateUploadFolder()}
+                      >
+                        {isSubmittingUploadFolder() ? '作成中...' : '作成'}
+                      </button>
+                      <button
+                        type="button"
+                        class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                        onClick={() => {
+                          setIsCreatingUploadFolder(false);
+                          setNewUploadFolderName('');
+                        }}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </Show>
+                </div>
               </Show>
             </div>
           </div>

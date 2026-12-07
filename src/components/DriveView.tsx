@@ -180,6 +180,11 @@ export function DriveView() {
   const [isCreateFolderOpen, setIsCreateFolderOpen] = createSignal(false);
   const [newFolderName, setNewFolderName] = createSignal('');
   const [isCreatingFolder, setIsCreatingFolder] = createSignal(false);
+  const [inlineFolderTarget, setInlineFolderTarget] = createSignal<
+    'editFolder' | 'bulkMove' | 'editFile' | null
+  >(null);
+  const [inlineFolderName, setInlineFolderName] = createSignal('');
+  const [isCreatingInlineFolder, setIsCreatingInlineFolder] = createSignal(false);
 
   const [allKnownFolders, setAllKnownFolders] = createSignal<MisskeyDriveFolder[]>([]);
   const [pendingEditFile, setPendingEditFile] = createSignal<File | null>(null);
@@ -687,9 +692,15 @@ export function DriveView() {
     }
   };
 
+  const resetInlineFolderCreator = () => {
+    setInlineFolderTarget(null);
+    setInlineFolderName('');
+  };
+
   const openEditFolderModal = async (folder: MisskeyDriveFolder, e?: MouseEvent) => {
     e?.stopPropagation();
     setOpenMenuKey(null);
+    resetInlineFolderCreator();
     setEditingFolder(folder);
     setEditFolderName(folder.name);
     setEditFolderParentId(folder.parentId ?? null);
@@ -767,6 +778,7 @@ export function DriveView() {
     }
     setOpenMenuKey(null);
     setIsDetailVideoPlaying(false);
+    resetInlineFolderCreator();
     setEditingFile(file);
     setEditFileName(file.name);
     setEditFileComment(file.comment ?? '');
@@ -879,6 +891,7 @@ export function DriveView() {
   };
 
   const openBulkMoveModal = () => {
+    resetInlineFolderCreator();
     setBulkMoveTargetId(currentFolderId());
     setIsBulkMoving(true);
     const acc = activeMisskeyAccount();
@@ -969,6 +982,88 @@ export function DriveView() {
       </div>
     );
   };
+
+  const handleCreateInlineFolder = async (
+    parentId: string | null,
+    onSelect: (folderId: string) => void
+  ) => {
+    const acc = activeMisskeyAccount();
+    const name = inlineFolderName().trim();
+    if (!acc || !name || isCreatingInlineFolder()) return;
+
+    setIsCreatingInlineFolder(true);
+    try {
+      const created = await createDriveFolder(acc, name, parentId);
+      mergeKnownFolders([created]);
+      if ((created.parentId ?? null) === currentFolderId()) {
+        setFolders((prev) => [created, ...prev]);
+      }
+      onSelect(created.id);
+      resetInlineFolderCreator();
+      showToast(`フォルダ「${created.name}」を作成しました`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'フォルダの作成に失敗しました', 'error');
+    } finally {
+      setIsCreatingInlineFolder(false);
+    }
+  };
+
+  const renderInlineFolderCreator = (
+    target: 'editFolder' | 'bulkMove' | 'editFile',
+    parentId: string | null,
+    onSelect: (folderId: string) => void
+  ) => (
+    <Show
+      when={inlineFolderTarget() === target}
+      fallback={
+        <button
+          type="button"
+          class="mizuna-drive-inline-folder-trigger"
+          onClick={() => {
+            setInlineFolderTarget(target);
+            setInlineFolderName('');
+          }}
+        >
+          ＋ 新しいフォルダを作成
+        </button>
+      }
+    >
+      <div class="mizuna-drive-inline-folder-row">
+        <input
+          type="text"
+          placeholder="新しいフォルダ名"
+          value={inlineFolderName()}
+          onInput={(e) => setInlineFolderName(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void handleCreateInlineFolder(parentId, onSelect);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              resetInlineFolderCreator();
+            }
+          }}
+          autofocus
+        />
+        <button
+          type="button"
+          class="mizuna-btn mizuna-btn-primary"
+          disabled={!inlineFolderName().trim() || isCreatingInlineFolder()}
+          onClick={() => void handleCreateInlineFolder(parentId, onSelect)}
+        >
+          {isCreatingInlineFolder() ? '作成中...' : '作成'}
+        </button>
+        <button
+          type="button"
+          class="mizuna-btn mizuna-btn-outline"
+          disabled={isCreatingInlineFolder()}
+          onClick={resetInlineFolderCreator}
+        >
+          取消
+        </button>
+      </div>
+    </Show>
+  );
 
   return (
     <div
@@ -1692,7 +1787,7 @@ export function DriveView() {
                   onInput={(e) => setEditFolderName(e.currentTarget.value)}
                 />
               </label>
-              <label class="mizuna-drive-field">
+              <div class="mizuna-drive-field">
                 <span>移動先フォルダ</span>
                 <select
                   value={editFolderParentId() ?? ''}
@@ -1705,7 +1800,10 @@ export function DriveView() {
                     {(candidate) => <option value={candidate.id}>{candidate.name}</option>}
                   </For>
                 </select>
-              </label>
+                {renderInlineFolderCreator('editFolder', editFolderParentId(), (id) =>
+                  setEditFolderParentId(id)
+                )}
+              </div>
               <div class="mizuna-drive-modal-actions">
                 <button
                   type="button"
@@ -1736,7 +1834,7 @@ export function DriveView() {
             onSubmit={handleBulkMoveSubmit}
           >
             <h3>{totalSelectedCount()} 件の移動先を選択</h3>
-            <label class="mizuna-drive-field">
+            <div class="mizuna-drive-field">
               <span>移動先フォルダ</span>
               <select
                 value={bulkMoveTargetId() ?? ''}
@@ -1751,11 +1849,14 @@ export function DriveView() {
                   {(candidate) => <option value={candidate.id}>{candidate.name}</option>}
                 </For>
               </select>
-            </label>
+              {renderInlineFolderCreator('bulkMove', bulkMoveTargetId(), (id) =>
+                setBulkMoveTargetId(id)
+              )}
+            </div>
             <div class="mizuna-drive-modal-actions">
               <button
                 type="button"
-                class="mizuna-btn mizuna-btn-text"
+                class="mizuna-btn mizuna-btn-outline"
                 onClick={() => setIsBulkMoving(false)}
               >
                 キャンセル
@@ -1883,7 +1984,7 @@ export function DriveView() {
                   onInput={(e) => setEditFileComment(e.currentTarget.value)}
                 />
               </label>
-              <label class="mizuna-drive-field">
+              <div class="mizuna-drive-field">
                 <span>移動先フォルダ</span>
                 <select
                   value={editFileFolderId() ?? ''}
@@ -1896,7 +1997,10 @@ export function DriveView() {
                     {(candidate) => <option value={candidate.id}>{candidate.name}</option>}
                   </For>
                 </select>
-              </label>
+                {renderInlineFolderCreator('editFile', editFileFolderId(), (id) =>
+                  setEditFileFolderId(id)
+                )}
+              </div>
               <label class="mizuna-drive-checkbox">
                 <input
                   type="checkbox"

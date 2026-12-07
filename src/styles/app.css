@@ -10817,3 +10817,38 @@ body.dark .mizuna-mfm-toolbar-divider {
   color: var(--on-surface);
   background: var(--surface-container);
 }
+
+.mizuna-drive-inline-folder-trigger {
+  align-self: flex-start;
+  margin-top: 4px !important;
+}
+
+.mizuna-drive-inline-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.mizuna-drive-inline-folder-row input {
+  flex: 1 1 130px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 75%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
+  color: var(--on-surface);
+  font-size: 0.82rem;
+}
+
+.mizuna-drive-inline-folder-row.is-compact {
+  margin-top: 0;
+}
+
+.mizuna-media-folder-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
