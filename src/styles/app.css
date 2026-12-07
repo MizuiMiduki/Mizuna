@@ -10697,69 +10697,27 @@ body.dark .mizuna-mfm-toolbar-divider {
   max-height: 90vw;
 }
 
-.mizuna-media-item-folder {
-  position: absolute;
-  left: 6px;
-  bottom: 6px;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  max-width: calc(100% - 12px);
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.65);
-  color: #ffffff;
-  font-size: 0.68rem;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
-
-.mizuna-media-item-folder.has-folder {
-  background: color-mix(in srgb, var(--primary) 88%, #000000);
-}
-
-.mizuna-media-item-folder > i {
-  font-size: 13px !important;
-  flex-shrink: 0;
-}
-
-.mizuna-media-item-folder > select {
-  border: none;
-  background: transparent;
-  color: #ffffff;
-  font-size: 0.68rem;
-  font-weight: 600;
-  outline: none;
-  cursor: pointer;
-  max-width: 82px;
-  text-overflow: ellipsis;
-}
-
-.mizuna-media-item-folder > select option {
-  color: #111111;
-  background: #ffffff;
-}
-
 .mizuna-lightbox-folder-picker {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 5px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-highest) 90%, transparent);
+  color: var(--on-surface);
   font-size: 0.78rem;
 }
 
 .mizuna-lightbox-folder-picker > i {
   font-size: 16px;
+  color: var(--primary);
 }
 
 .mizuna-lightbox-folder-picker > select {
   border: none;
   background: transparent;
-  color: #ffffff;
+  color: var(--on-surface);
   font-size: 0.78rem;
   font-weight: 600;
   outline: none;
@@ -10768,6 +10726,6 @@ body.dark .mizuna-mfm-toolbar-divider {
 }
 
 .mizuna-lightbox-folder-picker > select option {
-  color: #111111;
-  background: #ffffff;
+  color: var(--on-surface);
+  background: var(--surface-container);
 }

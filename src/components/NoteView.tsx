@@ -2768,30 +2768,6 @@ export function NoteView() {
                         <i>play_arrow</i>
                       </span>
                     </Show>
-                    <Show when={platformCaps().supportsDrive && !item.driveFileId}>
-                      <label
-                        class={`mizuna-media-item-folder ${item.uploadFolderId ? 'has-folder' : ''}`}
-                        onClick={(e) => e.stopPropagation()}
-                        title="保存先フォルダ"
-                      >
-                        <i>folder</i>
-                        <select
-                          aria-label={`${item.name} の保存先フォルダ`}
-                          value={item.uploadFolderId ?? uploadFolderId() ?? ''}
-                          onChange={(e) =>
-                            setAttachedImageUploadFolder(
-                              item.id,
-                              e.currentTarget.value ? e.currentTarget.value : null
-                            )
-                          }
-                        >
-                          <option value="">最上位</option>
-                          <For each={driveFoldersForUpload()}>
-                            {(folder) => <option value={folder.id}>{folder.name}</option>}
-                          </For>
-                        </select>
-                      </label>
-                    </Show>
                     <div class="mizuna-media-zoom-hint">
                       <i>zoom_in</i>
                     </div>
