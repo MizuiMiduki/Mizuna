@@ -199,7 +199,16 @@ export function NoteView() {
   const handleCreateUploadFolder = async (targetItemId?: string) => {
     const acc = currentUser();
     const name = newUploadFolderName().trim();
-    if (!acc || !name || isSubmittingUploadFolder()) return;
+    if (isSubmittingUploadFolder()) return;
+    if (!name) {
+      openDialog({
+        title: 'フォルダ名未入力',
+        contentText: 'フォルダ名を入力してください。',
+        buttons: [{ label: 'OK', variant: 'fill' }],
+      });
+      return;
+    }
+    if (!acc) return;
     setIsSubmittingUploadFolder(true);
     try {
       const created = await createDriveFolder(acc, name, null);
@@ -3701,7 +3710,7 @@ export function NoteView() {
                           <button
                             type="button"
                             class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
-                            disabled={isSubmittingUploadFolder() || !newUploadFolderName().trim()}
+                            disabled={isSubmittingUploadFolder()}
                             onClick={() => void handleCreateUploadFolder(img.id)}
                           >
                             {isSubmittingUploadFolder() ? '作成中...' : '作成'}
@@ -3862,7 +3871,7 @@ export function NoteView() {
                     <button
                       type="button"
                       class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
-                      disabled={isSubmittingUploadFolder() || !newUploadFolderName().trim()}
+                      disabled={isSubmittingUploadFolder()}
                       onClick={() => void handleCreateUploadFolder()}
                     >
                       {isSubmittingUploadFolder() ? '作成中...' : '作成'}

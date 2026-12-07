@@ -676,7 +676,16 @@ export function DriveView() {
     e.preventDefault();
     const acc = activeMisskeyAccount();
     const name = newFolderName().trim();
-    if (!acc || !name || isCreatingFolder()) return;
+    if (isCreatingFolder()) return;
+    if (!name) {
+      openDialog({
+        title: 'フォルダ名未入力',
+        contentText: 'フォルダ名を入力してください。',
+        buttons: [{ label: 'OK', variant: 'fill' }],
+      });
+      return;
+    }
+    if (!acc) return;
 
     setIsCreatingFolder(true);
     try {
@@ -990,7 +999,16 @@ export function DriveView() {
   ) => {
     const acc = activeMisskeyAccount();
     const name = inlineFolderName().trim();
-    if (!acc || !name || isCreatingInlineFolder()) return;
+    if (isCreatingInlineFolder()) return;
+    if (!name) {
+      openDialog({
+        title: 'フォルダ名未入力',
+        contentText: 'フォルダ名を入力してください。',
+        buttons: [{ label: 'OK', variant: 'fill' }],
+      });
+      return;
+    }
+    if (!acc) return;
 
     setIsCreatingInlineFolder(true);
     try {
@@ -1050,7 +1068,7 @@ export function DriveView() {
         <button
           type="button"
           class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
-          disabled={!inlineFolderName().trim() || isCreatingInlineFolder()}
+          disabled={isCreatingInlineFolder()}
           onClick={() => void handleCreateInlineFolder(parentId, onSelect)}
         >
           {isCreatingInlineFolder() ? '作成中...' : '作成'}
@@ -1744,7 +1762,6 @@ export function DriveView() {
               <span>フォルダ名</span>
               <input
                 type="text"
-                required
                 placeholder="無題のフォルダ"
                 value={newFolderName()}
                 onInput={(e) => setNewFolderName(e.currentTarget.value)}
@@ -1753,7 +1770,7 @@ export function DriveView() {
             <ModalActions
               onCancel={() => setIsCreateFolderOpen(false)}
               confirmLabel={isCreatingFolder() ? '作成中...' : '作成'}
-              confirmDisabled={isCreatingFolder() || !newFolderName().trim()}
+              confirmDisabled={isCreatingFolder()}
               onConfirm={(e) => void handleCreateFolderSubmit(e)}
             />
           </form>
