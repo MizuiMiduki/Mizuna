@@ -2134,6 +2134,19 @@ body {
   color: var(--on-error) !important;
 }
 
+.mizuna-btn-danger-outline {
+  border: 1px solid color-mix(in srgb, var(--error, #e53935) 45%, transparent) !important;
+  background: color-mix(in srgb, var(--error, #e53935) 8%, transparent) !important;
+  color: var(--error, #e53935) !important;
+}
+
+@media (hover: hover) {
+  .mizuna-btn-danger-outline:hover {
+    border-color: var(--error, #e53935) !important;
+    background: color-mix(in srgb, var(--error, #e53935) 14%, transparent) !important;
+  }
+}
+
 .mizuna-btn-ghost,
 .mizuna-btn-text {
   border: none !important;

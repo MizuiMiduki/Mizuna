@@ -1895,7 +1895,7 @@ export function DriveView() {
               <div class="mizuna-drive-modal-actions">
                 <button
                   type="button"
-                  class="mizuna-btn mizuna-btn-error-text"
+                  class="mizuna-btn mizuna-btn-danger-outline mizuna-btn-sm"
                   onClick={() => handleDeleteFile(file())}
                 >
                   削除
@@ -1914,7 +1914,7 @@ export function DriveView() {
                 <div style={{ flex: 1 }} />
                 <button
                   type="button"
-                  class="mizuna-btn mizuna-btn-text"
+                  class="mizuna-btn mizuna-btn-outline"
                   onClick={() => setEditingFile(null)}
                 >
                   キャンセル
