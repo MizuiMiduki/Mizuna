@@ -256,6 +256,27 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
     }
   );
 
+  createEffect(
+    () => props.isOpen && step() === 'drive',
+    (inDrive) => {
+      if (!inDrive) return;
+      return pushModalBackHandler(() => setStep('choose'));
+    }
+  );
+
+  createEffect(
+    () => props.isOpen && step() === 'drive' && breadcrumbs().length > 1,
+    (inSubfolder) => {
+      if (!inSubfolder) return;
+      return pushModalBackHandler(() => {
+        const trail = breadcrumbs();
+        if (trail.length > 1) {
+          handleBreadcrumbClick(trail.length - 2);
+        }
+      });
+    }
+  );
+
   const handleSelectFromDevice = () => {
     props.onOpenLocalFilePicker();
     setTimeout(() => {

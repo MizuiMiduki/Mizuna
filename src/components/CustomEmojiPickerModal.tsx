@@ -102,10 +102,6 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
         }
 
         const cleanupBack = pushModalBackHandler(() => {
-          if (detailEmoji()) {
-            setDetailEmoji(null);
-            return;
-          }
           props.onClose();
         });
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -126,6 +122,14 @@ export function CustomEmojiPickerModal(props: CustomEmojiPickerModalProps) {
           window.removeEventListener('keydown', handleKeyDown);
         };
       }
+    }
+  );
+
+  createEffect(
+    () => props.isOpen && Boolean(detailEmoji()),
+    (hasDetail) => {
+      if (!hasDetail) return;
+      return pushModalBackHandler(() => setDetailEmoji(null));
     }
   );
 

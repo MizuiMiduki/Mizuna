@@ -300,6 +300,19 @@ export function DriveView() {
     }
   );
 
+  createEffect(
+    () => breadcrumbs().length > 1,
+    (inSubfolder) => {
+      if (!inSubfolder) return;
+      return pushModalBackHandler(() => {
+        const trail = breadcrumbs();
+        if (trail.length > 1) {
+          handleBreadcrumbClick(trail.length - 2);
+        }
+      });
+    }
+  );
+
   let fileInputRef: HTMLInputElement | undefined;
   let editUploadInputRef: HTMLInputElement | undefined;
   let containerRef: HTMLDivElement | undefined;
