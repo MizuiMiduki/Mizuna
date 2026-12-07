@@ -5,7 +5,7 @@ import { getDisplayAvatarUrl } from '../utils/image';
 import { HoldHoverTip } from './HoldHoverTip';
 
 const BASE_DOCK_VIEWS: ViewType[] = ['accounts', 'note', 'history'];
-const MISSKEY_DOCK_VIEWS: ViewType[] = ['accounts', 'note', 'history', 'drive'];
+const MISSKEY_DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history'];
 
 function FooterNavContent() {
   const { accounts, currentUser, settings, currentView, setCurrentView, t } = useApp();
@@ -53,15 +53,14 @@ function FooterNavContent() {
   });
 
   const getTabBoundaries = () => {
-    const lastBtn = isMisskeyUser() && driveBtnRef ? driveBtnRef : historyBtnRef;
     const viewCount = dockViews().length;
-    if (!dockRef || !avatarBtnRef || !lastBtn) {
+    if (!dockRef || !avatarBtnRef || !historyBtnRef) {
       const step = 64;
       return { minX: 0, maxX: step * (viewCount - 1), step };
     }
     const dockRect = dockRef.getBoundingClientRect();
     const minX = avatarBtnRef.getBoundingClientRect().left - dockRect.left;
-    const maxX = lastBtn.getBoundingClientRect().left - dockRect.left;
+    const maxX = historyBtnRef.getBoundingClientRect().left - dockRect.left;
     if (maxX <= minX + 20) {
       const step = 64;
       return { minX: 0, maxX: step * (viewCount - 1), step };
@@ -440,6 +439,23 @@ function FooterNavContent() {
 
         {/* 右側：Material 3 Expressive ナビゲーションアイテム（アイコン＋下部テキスト） */}
         <div class="mizuna-dock-nav" role="navigation">
+          <Show when={isMisskeyUser()}>
+            <HoldHoverTip label="ドライブ" sublabel="Misskey ドライブ管理" placement="top">
+              <button
+                ref={driveBtnRef}
+                type="button"
+                id="drive_icon"
+                class={`mizuna-m3e-item ${currentView() === 'drive' ? 'is-active' : ''}`}
+                onClick={() => handleNavClick('drive')}
+              >
+                <span class="mizuna-m3e-indicator">
+                  <i>cloud</i>
+                </span>
+                <span class="mizuna-m3e-label">ドライブ</span>
+              </button>
+            </HoldHoverTip>
+          </Show>
+
           <HoldHoverTip label={t('dock.note')} sublabel={t('dock.note_sub')} placement="top">
             <button
               ref={noteBtnRef}
@@ -468,23 +484,6 @@ function FooterNavContent() {
               <span class="mizuna-m3e-label">{t('dock.history')}</span>
             </button>
           </HoldHoverTip>
-
-          <Show when={isMisskeyUser()}>
-            <HoldHoverTip label="ドライブ" sublabel="Misskey ドライブ管理" placement="top">
-              <button
-                ref={driveBtnRef}
-                type="button"
-                id="drive_icon"
-                class={`mizuna-m3e-item ${currentView() === 'drive' ? 'is-active' : ''}`}
-                onClick={() => handleNavClick('drive')}
-              >
-                <span class="mizuna-m3e-indicator">
-                  <i>cloud</i>
-                </span>
-                <span class="mizuna-m3e-label">ドライブ</span>
-              </button>
-            </HoldHoverTip>
-          </Show>
         </div>
       </div>
     </div>

@@ -19,7 +19,7 @@ import { initAnalytics, trackPageView } from './utils/analytics';
 
 import { EASING, safeAnimate } from './utils/animation';
 
-const DOCK_VIEWS: ViewType[] = ['accounts', 'note', 'history', 'drive'];
+const DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history'];
 
 const renderDevDebugMenu = () => (import.meta.env.DEV ? <DebugMenu /> : null);
 
