@@ -186,17 +186,16 @@ function FooterNavContent() {
       const projectedDelta = dragDeltaX + momentum;
 
       const swipeThreshold = 22; // 1画面遷移に必要な最小移動量 (px)
-      const multiStepThreshold = stepDistance * 1.35; // 2画面遷移（アカウントから設定等）に必要な閾値 (px)
+      const absProjected = Math.abs(projectedDelta);
+      const sign = projectedDelta >= 0 ? 1 : -1;
 
       let stepChange = 0;
-      if (projectedDelta >= multiStepThreshold) {
-        stepChange = 2;
-      } else if (projectedDelta >= swipeThreshold) {
-        stepChange = 1;
-      } else if (projectedDelta <= -multiStepThreshold) {
-        stepChange = -2;
-      } else if (projectedDelta <= -swipeThreshold) {
-        stepChange = -1;
+      if (absProjected >= stepDistance * 2.35) {
+        stepChange = sign * Math.min(views.length - 1, Math.round(absProjected / stepDistance));
+      } else if (absProjected >= stepDistance * 1.35) {
+        stepChange = sign * 2;
+      } else if (absProjected >= swipeThreshold) {
+        stepChange = sign * 1;
       }
 
       if (currentIndex === 0 && dragDeltaX <= 0) {
