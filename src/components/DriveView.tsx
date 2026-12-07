@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import { useApp } from '../store/appStore';
+import { animateViewEnter } from '../utils/animation';
 import { isBlueskyAccount, isMastodonAccount, type AccountRecord } from '../db/database';
 import {
   createDriveFolder,
@@ -90,6 +91,23 @@ function getDriveFileTypeParam(category: FileCategory): string | undefined {
   if (category === 'video') return 'video/*';
   if (category === 'audio') return 'audio/*';
   return undefined;
+}
+
+interface DriveRootCacheEntry {
+  driveInfo: MisskeyDriveInfo | null;
+  folders: MisskeyDriveFolder[];
+  files: MisskeyFile[];
+  hasMoreFiles: boolean;
+}
+
+const driveRootCache = new Map<string, DriveRootCacheEntry>();
+
+function getDriveCacheKey(account: AccountRecord): string {
+  return `${account.address}:${account.username}`;
+}
+
+export function clearDriveViewCache(): void {
+  driveRootCache.clear();
 }
 
 export function DriveView() {
@@ -233,6 +251,7 @@ export function DriveView() {
 
   let fileInputRef: HTMLInputElement | undefined;
   let editUploadInputRef: HTMLInputElement | undefined;
+  let containerRef: HTMLDivElement | undefined;
 
   const currentFolderId = createMemo(() => {
     const trail = breadcrumbs();
@@ -346,14 +365,20 @@ export function DriveView() {
   const loadFolderContents = async (
     account: AccountRecord,
     folderId: string | null,
-    options?: { refreshInfo?: boolean; category?: FileCategory }
+    options?: { refreshInfo?: boolean; category?: FileCategory; silent?: boolean }
   ) => {
-    setIsLoading(true);
+    const isSilent = Boolean(options?.silent);
+    if (!isSilent) {
+      setIsLoading(true);
+      setHasMoreFiles(false);
+    }
     setErrorMessage(null);
-    setHasMoreFiles(false);
-    clearSelection();
-    setOpenMenuKey(null);
-    const typeParam = getDriveFileTypeParam(options?.category ?? categoryFilter());
+    if (!isSilent) {
+      clearSelection();
+      setOpenMenuKey(null);
+    }
+    const activeCategory = options?.category ?? categoryFilter();
+    const typeParam = getDriveFileTypeParam(activeCategory);
     try {
       const [folderList, fileList, info] = await Promise.all([
         fetchDriveFolders(account, { folderId, limit: 50 }),
@@ -365,12 +390,22 @@ export function DriveView() {
         options?.refreshInfo !== false ? fetchDriveInfo(account) : Promise.resolve(driveInfo()),
       ]);
       const hasMore = fileList.length > DRIVE_FILES_PAGE_SIZE;
+      const pageFiles = hasMore ? fileList.slice(0, DRIVE_FILES_PAGE_SIZE) : fileList;
       setFolders(folderList);
       mergeKnownFolders(folderList);
-      setFiles(hasMore ? fileList.slice(0, DRIVE_FILES_PAGE_SIZE) : fileList);
+      setFiles(pageFiles);
       setHasMoreFiles(hasMore);
       if (info) setDriveInfo(info);
+      if (folderId === null && activeCategory === 'all') {
+        driveRootCache.set(getDriveCacheKey(account), {
+          driveInfo: info ?? null,
+          folders: folderList,
+          files: pageFiles,
+          hasMoreFiles: hasMore,
+        });
+      }
     } catch (err) {
+      if (isSilent) return;
       const isPerm =
         err instanceof MisskeyApiError && (err.status === 401 || err.status === 403);
       const msg = isPerm
@@ -381,7 +416,9 @@ export function DriveView() {
       setErrorMessage(msg);
       showToast(msg, 'error');
     } finally {
-      setIsLoading(false);
+      if (!isSilent) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -394,7 +431,18 @@ export function DriveView() {
       setSearchQuery('');
       clearSelection();
       if (acc) {
-        void loadFolderContents(acc, null, { refreshInfo: true });
+        const cached = driveRootCache.get(getDriveCacheKey(acc));
+        if (cached) {
+          setDriveInfo(cached.driveInfo);
+          setFolders(cached.folders);
+          mergeKnownFolders(cached.folders);
+          setFiles(cached.files);
+          setHasMoreFiles(cached.hasMoreFiles);
+          setIsLoading(false);
+          void loadFolderContents(acc, null, { refreshInfo: true, silent: true });
+        } else {
+          void loadFolderContents(acc, null, { refreshInfo: true });
+        }
       } else {
         setDriveInfo(null);
         setFolders([]);
@@ -856,6 +904,12 @@ export function DriveView() {
 
   return (
     <div
+      ref={(el) => {
+        if (!containerRef) {
+          containerRef = el;
+          animateViewEnter(el);
+        }
+      }}
       class={`mizuna-gdrive-page ${isDragOver() ? 'is-drag-over' : ''}`}
       onClick={() => {
         if (openMenuKey()) setOpenMenuKey(null);

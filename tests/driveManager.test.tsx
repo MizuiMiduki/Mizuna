@@ -12,7 +12,7 @@ import {
   uploadDriveFile,
   uploadImagesToDrive,
 } from '../src/services/misskeyApi';
-import { DriveView } from '../src/components/DriveView';
+import { clearDriveViewCache, DriveView } from '../src/components/DriveView';
 import { DriveImagePickerModal } from '../src/components/DriveImagePickerModal';
 import { matchesDateFilter, sortDriveFiles } from '../src/utils/driveFilter';
 import { getEffectivePlatformCapabilities } from '../src/utils/platformCapabilities';
@@ -33,6 +33,7 @@ const misskeyAccount: AccountRecord = {
 
 describe('Misskey Drive Management APIs', () => {
   beforeEach(() => {
+    clearDriveViewCache();
     vi.restoreAllMocks();
   });
 
