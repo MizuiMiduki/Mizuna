@@ -10206,7 +10206,7 @@ body.dark .mizuna-mfm-toolbar-divider {
 }
 
 .mizuna-gdrive-fab:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: translateY(0);
 }
 
 .mizuna-gdrive-fab i {
@@ -10222,6 +10222,7 @@ body.dark .mizuna-mfm-toolbar-divider {
   min-width: 230px;
   padding: 8px;
   border-radius: 16px;
+  overflow: hidden;
   background: var(--surface-container-low, var(--surface, #fff));
   color: var(--text_color, #1a1a1a);
   border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.22));
@@ -10230,8 +10231,9 @@ body.dark .mizuna-mfm-toolbar-divider {
   flex-direction: column;
   gap: 4px;
   opacity: 0;
-  transform: translateY(10px) scale(0.92);
-  transform-origin: bottom right;
+  transform: translate3d(0, 10px, 0);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
   visibility: hidden;
   pointer-events: none;
   transition:
@@ -10242,12 +10244,12 @@ body.dark .mizuna-mfm-toolbar-divider {
 
 .mizuna-gdrive-new-menu.is-open {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translate3d(0, 0, 0);
   visibility: visible;
   pointer-events: auto;
   transition:
     opacity 0.2s cubic-bezier(0.05, 0.7, 0.1, 1),
-    transform 0.26s cubic-bezier(0.05, 0.7, 0.1, 1),
+    transform 0.24s cubic-bezier(0.05, 0.7, 0.1, 1),
     visibility 0s linear 0s;
 }
 
