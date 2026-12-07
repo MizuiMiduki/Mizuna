@@ -2,35 +2,40 @@ import { createEffect, createSignal, onSettled, Show } from 'solid-js';
 import { useApp, type ViewType } from '../store/appStore';
 import { prefersReducedMotion } from '../utils/animation';
 
-const SCROLLABLE_VIEWS: readonly ViewType[] = ['drive', 'history', 'note'];
+const DOCK_VISIBLE_VIEWS: readonly ViewType[] = ['note', 'accounts', 'history', 'settings', 'drive'];
 const SHOW_THRESHOLD_PX = 240;
 
 export function ScrollToTopButton() {
-  const { currentView } = useApp();
+  const { accounts, currentView } = useApp();
   const [isVisible, setIsVisible] = createSignal(false);
 
-  const updateVisibility = (view: ViewType = currentView()) => {
+  const updateVisibility = () => {
     if (typeof window === 'undefined') return;
     const scrollY = window.scrollY ?? document.documentElement?.scrollTop ?? 0;
-    setIsVisible(SCROLLABLE_VIEWS.includes(view) && scrollY > SHOW_THRESHOLD_PX);
+    setIsVisible(scrollY > SHOW_THRESHOLD_PX);
   };
-
-  const handleScroll = () => updateVisibility();
 
   onSettled(() => {
     updateVisibility();
-    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('scroll', updateVisibility, { passive: true });
     return () => {
-      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('scroll', updateVisibility);
     };
   });
 
   createEffect(
     () => currentView(),
-    (view) => {
-      updateVisibility(view);
+    () => {
+      updateVisibility();
     }
   );
+
+  const positionClass = () => {
+    const view = currentView();
+    if (view === 'drive') return 'is-above-fab';
+    if (accounts().length > 0 && DOCK_VISIBLE_VIEWS.includes(view)) return '';
+    return 'is-no-dock';
+  };
 
   const handleScrollToTop = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     e.currentTarget.blur();
@@ -44,7 +49,7 @@ export function ScrollToTopButton() {
     <Show when={isVisible()}>
       <button
         type="button"
-        class={`mizuna-scroll-top-btn ${currentView() === 'drive' ? 'is-above-fab' : ''}`}
+        class={`mizuna-scroll-top-btn ${positionClass()}`}
         onClick={handleScrollToTop}
         aria-label="一番上に戻る"
         title="一番上に戻る"

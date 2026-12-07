@@ -10277,6 +10277,10 @@ body.dark .mizuna-mfm-toolbar-divider {
   bottom: calc(160px + env(safe-area-inset-bottom, 0px));
 }
 
+.mizuna-scroll-top-btn.is-no-dock {
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
 .mizuna-scroll-top-btn:hover {
   transform: translateY(-2px);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
