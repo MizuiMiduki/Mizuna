@@ -147,6 +147,8 @@ export function NoteView() {
     setPendingOpenDraftsModal,
     replyTargetNote,
     cancelReply,
+    failedPostAccountIds,
+    setFailedPostAccountIds,
     showToast,
     openDialog,
     closeDialog,
@@ -195,6 +197,13 @@ export function NoteView() {
       }
     }
   );
+
+  const failedPostAccounts = createMemo(() => {
+    const ids = failedPostAccountIds();
+    if (ids.length === 0) return [];
+    const accMap = new Map(accounts().map((acc) => [acc.id, acc]));
+    return ids.map((id) => accMap.get(id)).filter((acc): acc is AccountRecord => Boolean(acc));
+  });
 
   const handleCreateUploadFolder = async (targetItemId?: string) => {
     const acc = currentUser();
@@ -1530,6 +1539,7 @@ export function NoteView() {
         }
 
         showToast(t('note.sent'), 'success');
+        setFailedPostAccountIds([]);
         clearNoteForm(false);
         setUploadFolderId(null);
         setMultiAccountIds([]);
@@ -1650,6 +1660,7 @@ export function NoteView() {
 
         if (failedIds.length === 0) {
           showToast(t('note.multi_sent', { count: successCount }), 'success');
+          setFailedPostAccountIds([]);
           clearNoteForm(false);
           setMultiAccountIds([]);
           cancelReply();
@@ -1658,6 +1669,7 @@ export function NoteView() {
             fileInputRef.value = '';
           }
         } else if (successCount > 0) {
+          setFailedPostAccountIds(failedIds);
           showToast(
             t('note.multi_partial_sent', {
               success: successCount,
@@ -1667,11 +1679,18 @@ export function NoteView() {
           );
           setMultiAccountIds(failedIds);
         } else {
+          setFailedPostAccountIds(failedIds);
           showToast(t('note.send_failed'), 'error');
         }
       }
     } catch (err) {
       console.error('Send note error:', err);
+      const targetIds = targets
+        .map((acc) => acc.id)
+        .filter((id): id is number => id !== undefined);
+      if (targetIds.length > 0) {
+        setFailedPostAccountIds(targetIds);
+      }
       showToast(t('note.send_failed'), 'error');
     } finally {
       setIsSending(false);
@@ -2291,6 +2310,43 @@ export function NoteView() {
             </Show>
           </div>
         </div>
+
+        {/* セッション内の投稿失敗アカウント表示（次回送信成功でリセット） */}
+        <Show when={failedPostAccounts().length > 0}>
+          <div class="mizuna-failed-accounts-bar" role="region" aria-label="送信に失敗したアカウント">
+            <For each={failedPostAccounts()}>
+              {(failedAcc) => (
+                <button
+                  type="button"
+                  class="mizuna-btn mizuna-btn-danger-outline mizuna-btn-sm mizuna-failed-account-btn"
+                  title={`${failedAcc.name || failedAcc.username} (@${failedAcc.username}) に切り替えて再試行`}
+                  onClick={() => {
+                    const needsSwitch =
+                      isMultiAccountMode() || currentUser()?.id !== failedAcc.id;
+                    if (isMultiAccountMode()) {
+                      setMultiAccountIds([]);
+                    }
+                    if (failedAcc.id !== undefined && currentUser()?.id !== failedAcc.id) {
+                      switchAccount(failedAcc.id);
+                    }
+                    if (needsSwitch) {
+                      showToast(
+                        `${failedAcc.name || failedAcc.username} (@${failedAcc.username}) に切り替えました`,
+                        'info'
+                      );
+                    }
+                    noteInputRef?.focus();
+                  }}
+                >
+                  <i>error_outline</i>
+                  <span>
+                    送信失敗: {failedAcc.name || failedAcc.username} (@{failedAcc.username})
+                  </span>
+                </button>
+              )}
+            </For>
+          </div>
+        </Show>
 
         {/* 返信先カード (リプライ時のみ表示) */}
         <Show when={replyTargetNote()} keyed>

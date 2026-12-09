@@ -1169,6 +1169,24 @@
   margin-top: 6px;
 }
 
+.mizuna-failed-accounts-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px 2px;
+}
+
+.mizuna-failed-account-btn {
+  max-width: 100%;
+}
+
+.mizuna-failed-account-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* コンポーザー下部ツールバー */
 .mizuna-composer-footer {
   display: flex;

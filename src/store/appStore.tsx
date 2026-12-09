@@ -285,6 +285,10 @@ interface AppContextValue {
   startReply: (note: MisskeyNote) => void;
   cancelReply: () => void;
 
+  // セッション内投稿失敗アカウント追跡
+  failedPostAccountIds: Accessor<number[]>;
+  setFailedPostAccountIds: Setter<number[]>;
+
   // 多言語対応 (i18n)
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
 }
@@ -375,6 +379,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [toasts, setToasts] = createSignal<ToastItem[]>([]);
   const [dialogConfig, setDialogConfig] = createSignal<DialogConfig | null>(null);
   const [isSyncingAccounts, setIsSyncingAccounts] = createSignal(false);
+  const [failedPostAccountIds, setFailedPostAccountIds] = createSignal<number[]>([]);
 
   const showToast = (message: string, type: ToastType = 'info', title?: string) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -2848,6 +2853,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     setReplyTargetNote,
     startReply,
     cancelReply,
+    failedPostAccountIds,
+    setFailedPostAccountIds,
     t,
   };
 
