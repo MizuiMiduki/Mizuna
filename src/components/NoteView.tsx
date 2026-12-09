@@ -3631,33 +3631,51 @@ export function NoteView() {
                             <span class="mizuna-lightbox-raw-size">
                               {(((img.originalSize ?? 0) / 1024)).toFixed(1)} KB
                             </span>
-                            <Show when={!img.file.type.startsWith('video/')}>
-                              <Show
-                                when={img.compressedSize}
+                            <Show
+                              when={img.compressedSize}
                               keyed
                               fallback={
                                 <div class="mizuna-lightbox-compressing-wrap">
                                   <span class="mizuna-lightbox-compressing">
                                     <span class="mizuna-lightbox-compressing-spinner" />
-                                    WebP圧縮中...
+                                    {img.file.type.startsWith('video/')
+                                      ? '動画圧縮中...'
+                                      : 'WebP圧縮中...'}
                                   </span>
-                                  <div class="mizuna-lightbox-mini-bar" role="progressbar" aria-label="WebP圧縮中">
+                                  <div
+                                    class="mizuna-lightbox-mini-bar"
+                                    role="progressbar"
+                                    aria-label={
+                                      img.file.type.startsWith('video/')
+                                        ? '動画圧縮中'
+                                        : 'WebP圧縮中'
+                                    }
+                                  >
                                     <div class="mizuna-lightbox-mini-bar-fill" />
                                   </div>
                                 </div>
                               }
                             >
                               {(compSize) => {
+                                const isVideoFile = img.file.type.startsWith('video/');
                                 const originalSize = img.originalSize ?? 1;
                                 const savedPercent = Math.max(
                                   0,
                                   Math.round(((originalSize - compSize) / originalSize) * 100)
                                 );
+                                if (isVideoFile && compSize >= originalSize) {
+                                  return null;
+                                }
+                                const formatLabel = isVideoFile
+                                  ? img.compressedFile?.type.includes('mp4')
+                                    ? 'MP4'
+                                    : 'WebM'
+                                  : 'WebP';
                                 return (
                                   <>
                                     <i class="mizuna-lightbox-meta-arrow">arrow_forward</i>
                                     <span class="mizuna-lightbox-webp-size">
-                                      {(compSize / 1024).toFixed(1)} KB (WebP)
+                                      {(compSize / 1024).toFixed(1)} KB ({formatLabel})
                                     </span>
                                     <span class="mizuna-lightbox-badge">
                                       {savedPercent}% 削減
@@ -3665,7 +3683,6 @@ export function NoteView() {
                                   </>
                                 );
                               }}
-                              </Show>
                             </Show>
                           </Show>
                         </div>

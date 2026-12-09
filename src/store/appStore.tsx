@@ -1,4 +1,5 @@
 import { compressAndConvertToWebP, createThumbnailUrl } from '../utils/image';
+import { compressVideo } from '../utils/video';
 import { clearAppCacheAndReload, parsePwaShortcutParam } from '../utils/cacheClear';
 import { editImageOptimized, type ImageEditState, type SignaturePosition } from '../utils/imageEditor';
 import {
@@ -1522,13 +1523,26 @@ export function AppProvider(props: { children: JSX.Element }) {
           return {
             ...img,
             thumbUrl: videoThumb,
-            compressedSize: file.size,
           };
         })
       );
       if (!alive && videoThumb) {
         URL.revokeObjectURL(videoThumb);
+        return;
       }
+
+      const compressedVideo = await compressVideo(file);
+      setAttachedImages((prev) =>
+        prev.map((img) =>
+          img.id === id
+            ? {
+                ...img,
+                compressedFile: compressedVideo,
+                compressedSize: compressedVideo.size,
+              }
+            : img
+        )
+      );
       return;
     }
 
