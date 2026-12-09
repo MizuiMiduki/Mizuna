@@ -92,6 +92,7 @@ export const TOOLS_MSG_EDIT_IMAGE = 'mizuna:edit-image';
 export const TOOLS_MSG_REQUEST_RESULT = 'mizuna:request-result';
 export const TOOLS_MSG_IMAGE_RESULT = 'mizuna:image-result';
 export const TOOLS_MSG_VIDEO_RESULT = 'mizuna:video-result';
+export const TOOLS_MSG_EXPORT_PROGRESS = 'mizuna:export-progress';
 export const TOOLS_MSG_EXPORT_ERROR = 'mizuna:export-error';
 export const TOOLS_MSG_REQUEST_HANDOFF = 'mizuna:request-handoff';
 export const TOOLS_MSG_HANDOFF_RESULT = 'mizuna:handoff-result';
@@ -129,6 +130,7 @@ export interface ToolsBridgeSessionOptions {
   onResult: (editedFile: File) => void;
   onHandoffResult?: (handoffFile: File) => void;
   onHandoffError?: () => void;
+  onExportProgress?: (progress: number, stage?: string) => void;
   onExportError?: (message: string) => void;
   onCancel?: () => void;
   onReady?: (sourceWindow: Window | null, tools?: BlossomsToolPreset[]) => void;
@@ -307,6 +309,18 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
 
     if (msgType === TOOLS_MSG_HANDOFF_ERROR) {
       options.onHandoffError?.();
+      return;
+    }
+
+    if (msgType === TOOLS_MSG_EXPORT_PROGRESS) {
+      const rawProgress = (data as { progress?: unknown }).progress;
+      if (typeof rawProgress === 'number' && Number.isFinite(rawProgress)) {
+        const clamped = Math.max(0, Math.min(100, Math.round(rawProgress)));
+        const rawStage = (data as { stage?: unknown }).stage;
+        const stage =
+          typeof rawStage === 'string' && rawStage.trim().length > 0 ? rawStage.trim() : undefined;
+        options.onExportProgress?.(clamped, stage);
+      }
       return;
     }
 

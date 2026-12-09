@@ -36,6 +36,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const [selectedToolsPath, setSelectedToolsPath] = createSignal(initialTabPath);
   const [isToolsReady, setIsToolsReady] = createSignal(false);
   const [isApplying, setIsApplying] = createSignal(false);
+  const [exportProgress, setExportProgress] = createSignal<number | null>(null);
   const [workingFile, setWorkingFile] = createSignal<File>(props.file);
   const [hasHandedOff, setHasHandedOff] = createSignal(false);
   const [pendingTargetPath, setPendingTargetPath] = createSignal<string | null>(null);
@@ -56,6 +57,15 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
       window.clearTimeout(applyTimeoutId);
       applyTimeoutId = undefined;
     }
+  };
+
+  const scheduleApplyTimeout = (timeoutMs: number) => {
+    clearApplyTimeout();
+    applyTimeoutId = window.setTimeout(() => {
+      setIsApplying(false);
+      setExportProgress(null);
+      showToast('書き出しがタイムアウトしました。もう一度お試しください。', 'warning');
+    }, timeoutMs);
   };
 
   const clearHandoffTimeout = () => {
@@ -142,6 +152,7 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         onResult: (editedFile) => {
           clearApplyTimeout();
           setIsApplying(false);
+          setExportProgress(null);
           props.onSave(editedFile, {
             appliedExifFrame: isWrapperPath(selectedToolsPath()),
           });
@@ -158,15 +169,22 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
             commitTabSwitch(nextPath);
           }
         },
+        onExportProgress: (progress) => {
+          if (!isApplying()) return;
+          setExportProgress(progress);
+          scheduleApplyTimeout(APPLY_PROGRESS_HEARTBEAT_MS);
+        },
         onExportError: (message) => {
           clearApplyTimeout();
           setIsApplying(false);
+          setExportProgress(null);
           showToast(message, 'warning');
         },
         onCancel: () => {
           clearApplyTimeout();
           clearHandoffTimeout();
           setIsApplying(false);
+          setExportProgress(null);
           setPendingTargetPath(null);
           props.onClose();
         },
@@ -212,7 +230,8 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
   };
 
   const APPLY_TIMEOUT_IMAGE_MS = 30_000;
-  const APPLY_TIMEOUT_VIDEO_MS = 10 * 60 * 1000;
+  const APPLY_TIMEOUT_VIDEO_MS = 60_000;
+  const APPLY_PROGRESS_HEARTBEAT_MS = 20_000;
 
   const handleApply = () => {
     if (!isCurrentToolReady() || isApplying()) return;
@@ -222,14 +241,11 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
       return;
     }
     setIsApplying(true);
-    clearApplyTimeout();
+    setExportProgress(null);
     const timeoutMs = workingFile().type.startsWith('video/')
       ? APPLY_TIMEOUT_VIDEO_MS
       : APPLY_TIMEOUT_IMAGE_MS;
-    applyTimeoutId = window.setTimeout(() => {
-      setIsApplying(false);
-      showToast('書き出しがタイムアウトしました。もう一度お試しください。', 'warning');
-    }, timeoutMs);
+    scheduleApplyTimeout(timeoutMs);
   };
 
   return (
@@ -258,7 +274,13 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
               disabled={!isCurrentToolReady() || isApplying()}
             >
               <i>{isApplying() ? 'hourglass_top' : 'check'}</i>
-              <span>{isApplying() ? '処理中...' : '適用'}</span>
+              <span>
+                {isApplying()
+                  ? exportProgress() !== null
+                    ? `書き出し中 ${exportProgress()}%`
+                    : '処理中...'
+                  : '適用'}
+              </span>
             </button>
           </div>
         </div>

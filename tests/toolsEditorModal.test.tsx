@@ -207,11 +207,32 @@ describe('ToolsEditorModal multi-image switching', () => {
       const processingBtn = screen.getByRole('button', { name: /処理中/ }) as HTMLButtonElement;
       expect(processingBtn.disabled).toBe(true);
 
-      // 8秒を超えても動画書き出し中はボタンが押せる状態に戻らない
-      vi.advanceTimersByTime(60_000);
+      // 進捗通知が来ている間はハートビートでタイマーが延長され、ボタンに割合が表示される
+      vi.advanceTimersByTime(15_000);
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: 'mizuna:export-progress', progress: 35 },
+        })
+      );
       await Promise.resolve();
-      expect(screen.getByRole('button', { name: /処理中/ })).toBeTruthy();
-      expect((screen.getByRole('button', { name: /処理中/ }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByRole('button', { name: /書き出し中 35%/ })).toBeTruthy();
+
+      vi.advanceTimersByTime(15_000);
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: 'mizuna:export-progress', progress: 80 },
+        })
+      );
+      await Promise.resolve();
+      const progressBtn = screen.getByRole('button', { name: /書き出し中 80%/ }) as HTMLButtonElement;
+      expect(progressBtn.disabled).toBe(true);
+
+      // さらに15秒（合計45秒、最後の進捗から15秒）経っても無効のまま
+      vi.advanceTimersByTime(15_000);
+      await Promise.resolve();
+      expect((screen.getByRole('button', { name: /書き出し中 80%/ }) as HTMLButtonElement).disabled).toBe(true);
 
       window.dispatchEvent(
         new MessageEvent('message', {

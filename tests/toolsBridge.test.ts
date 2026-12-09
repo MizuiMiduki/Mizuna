@@ -6,6 +6,7 @@ import {
   TOOLS_MSG_CANCEL,
   TOOLS_MSG_EDIT_IMAGE,
   TOOLS_MSG_EXPORT_ERROR,
+  TOOLS_MSG_EXPORT_PROGRESS,
   TOOLS_MSG_HANDOFF_RESULT,
   TOOLS_MSG_IMAGE_RESULT,
   TOOLS_MSG_READY,
@@ -301,6 +302,34 @@ describe('toolsBridge', () => {
 
       expect(onResult).toHaveBeenCalledTimes(1);
       expect((onResult.mock.calls[0][0] as File).name).toBe('clip-edited.webm');
+      cleanup();
+    });
+
+    it('delivers clamped mizuna:export-progress events', () => {
+      const videoFile = new File(['v'], 'clip.mp4', { type: 'video/mp4' });
+      const onExportProgress = vi.fn();
+      const cleanup = createToolsEditSession({
+        file: videoFile,
+        getTargetWindow: () => null,
+        onResult: vi.fn(),
+        onExportProgress,
+      });
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: TOOLS_MSG_EXPORT_PROGRESS, progress: 42.6, stage: 'encoding' },
+        })
+      );
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: TOOLS_MSG_EXPORT_PROGRESS, progress: 150 },
+        })
+      );
+
+      expect(onExportProgress).toHaveBeenNthCalledWith(1, 43, 'encoding');
+      expect(onExportProgress).toHaveBeenNthCalledWith(2, 100, undefined);
       cleanup();
     });
   });
