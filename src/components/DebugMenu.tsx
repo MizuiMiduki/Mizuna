@@ -30,6 +30,8 @@ export function DebugMenu() {
     updateSettings,
     showToast,
     openDialog,
+    failedPostAccountIds,
+    setFailedPostAccountIds,
   } = useApp();
 
   const [isOpen, setIsOpen] = createSignal(false);
@@ -302,6 +304,47 @@ export function DebugMenu() {
                 <button type="button" class="mizuna-debug-btn" onClick={simulateWebShareTarget}>
                   <i>share</i>
                   <span>WebShare受信テスト</span>
+                </button>
+              </div>
+
+              <div class="mizuna-debug-row top-gap">
+                <button
+                  type="button"
+                  class="mizuna-debug-btn"
+                  onClick={() => {
+                    const cur = currentUser();
+                    const allIds = accounts()
+                      .map((acc) => acc.id)
+                      .filter((id): id is number => id !== undefined);
+                    const targetIds =
+                      allIds.length > 0
+                        ? cur?.id !== undefined
+                          ? [cur.id]
+                          : [allIds[0]]
+                        : [];
+                    if (targetIds.length === 0) {
+                      showToast('先にダミーアカウントを追加してください', 'warning', 'Debug');
+                      return;
+                    }
+                    setFailedPostAccountIds(targetIds);
+                    forceSetCurrentView('note');
+                    showToast('投稿失敗状態を再現しました', 'error', 'Debug');
+                  }}
+                >
+                  <i>error_outline</i>
+                  <span>送信失敗テスト</span>
+                </button>
+                <button
+                  type="button"
+                  class="mizuna-debug-btn"
+                  disabled={failedPostAccountIds().length === 0}
+                  onClick={() => {
+                    setFailedPostAccountIds([]);
+                    showToast('送信失敗状態をリセットしました', 'info', 'Debug');
+                  }}
+                >
+                  <i>restart_alt</i>
+                  <span>失敗リセット</span>
                 </button>
               </div>
 
