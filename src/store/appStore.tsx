@@ -2657,6 +2657,17 @@ export function AppProvider(props: { children: JSX.Element }) {
                 throw new Error('Invalid JSON format');
               }
 
+              const sanitizeTrimmedString = (v: unknown): string | undefined =>
+                typeof v === 'string' && v.trim() ? v.trim() : undefined;
+              const sanitizeHttpUrl = (v: unknown): string | undefined => {
+                const s = sanitizeTrimmedString(v);
+                return s && /^https?:\/\//i.test(s) ? s : undefined;
+              };
+              const sanitizeJwk = (v: unknown): JsonWebKey | undefined =>
+                v && typeof v === 'object' && !Array.isArray(v) && typeof (v as JsonWebKey).kty === 'string'
+                  ? (v as JsonWebKey)
+                  : undefined;
+
               const sanitized: AccountRecord[] = parsed
                 .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
                 .map((item) => {
@@ -2677,19 +2688,17 @@ export function AppProvider(props: { children: JSX.Element }) {
                       : 'misskey';
                   return {
                     platform: normalizedPlatform,
+                    authMethod: item.authMethod === 'oauth' ? 'oauth' : undefined,
                     token: String(item.token ?? '').trim(),
-                    refreshToken:
-                      typeof item.refreshToken === 'string' && item.refreshToken.trim()
-                        ? item.refreshToken.trim()
-                        : undefined,
-                    did:
-                      typeof item.did === 'string' && item.did.trim()
-                        ? item.did.trim()
-                        : undefined,
-                    mastodonAccountId:
-                      typeof item.mastodonAccountId === 'string' && item.mastodonAccountId.trim()
-                        ? item.mastodonAccountId.trim()
-                        : undefined,
+                    refreshToken: sanitizeTrimmedString(item.refreshToken),
+                    did: sanitizeTrimmedString(item.did),
+                    dpopPublicJwk: sanitizeJwk(item.dpopPublicJwk),
+                    dpopPrivateJwk: sanitizeJwk(item.dpopPrivateJwk),
+                    oauthTokenEndpoint: sanitizeHttpUrl(item.oauthTokenEndpoint),
+                    oauthIssuer: sanitizeHttpUrl(item.oauthIssuer),
+                    oauthClientId: sanitizeHttpUrl(item.oauthClientId),
+                    dpopNonce: sanitizeTrimmedString(item.dpopNonce),
+                    mastodonAccountId: sanitizeTrimmedString(item.mastodonAccountId),
                     mastodonMaxChars:
                       typeof item.mastodonMaxChars === 'number' && Number.isFinite(item.mastodonMaxChars)
                         ? item.mastodonMaxChars
@@ -2721,9 +2730,16 @@ export function AppProvider(props: { children: JSX.Element }) {
                   // 同一アカウントが存在する場合はトークンや最新情報を上書き
                   await db.account.update(existing.id, {
                     platform: recordPlatform,
+                    authMethod: record.authMethod,
                     token: record.token,
                     refreshToken: record.refreshToken,
                     did: record.did,
+                    dpopPublicJwk: record.dpopPublicJwk,
+                    dpopPrivateJwk: record.dpopPrivateJwk,
+                    oauthTokenEndpoint: record.oauthTokenEndpoint,
+                    oauthIssuer: record.oauthIssuer,
+                    oauthClientId: record.oauthClientId,
+                    dpopNonce: record.dpopNonce,
                     mastodonAccountId: record.mastodonAccountId,
                     mastodonMaxChars: record.mastodonMaxChars,
                     mastodonMaxMedia: record.mastodonMaxMedia,
