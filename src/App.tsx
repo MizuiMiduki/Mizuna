@@ -1,5 +1,4 @@
 import { createEffect, Match, onSettled, Show, Switch } from 'solid-js';
-import { clientOnly } from '@solidjs/web';
 import { DialogHost } from './components/DialogHost';
 import { FooterNav } from './components/FooterNav';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
@@ -8,49 +7,26 @@ import { NoteView } from './components/NoteView';
 import { SnackbarHost } from './components/SnackbarHost';
 import { AppProvider, useApp, type ViewType } from './store/appStore';
 import { initAnalytics, trackPageView } from './utils/analytics';
+import { lazyView } from './utils/lazyView';
 
 import { EASING, safeAnimate } from './utils/animation';
 
-const AboutView = clientOnly(() => import('./components/AboutView'), {
-  lazy: true,
-  export: 'AboutView',
-});
-const AccountView = clientOnly(() => import('./components/AccountView'), {
-  lazy: true,
-  export: 'AccountView',
-});
-const AddAccountView = clientOnly(() => import('./components/AddAccountView'), {
-  lazy: true,
-  export: 'AddAccountView',
-});
-const AnnouncementsView = clientOnly(() => import('./components/AnnouncementsView'), {
-  lazy: true,
-  export: 'AnnouncementsView',
-});
-const DebugMenu = clientOnly(() => import('./components/DebugMenu'), {
-  lazy: true,
-  export: 'DebugMenu',
-});
-const HistoryView = clientOnly(() => import('./components/HistoryView'), {
-  lazy: true,
-  export: 'HistoryView',
-});
-const DriveView = clientOnly(() => import('./components/DriveView'), {
-  lazy: true,
-  export: 'DriveView',
-});
-const PrivacyPolicyView = clientOnly(() => import('./components/PrivacyPolicyView'), {
-  lazy: true,
-  export: 'PrivacyPolicyView',
-});
-const SettingsView = clientOnly(() => import('./components/SettingsView'), {
-  lazy: true,
-  export: 'SettingsView',
-});
-const ShortcutsView = clientOnly(() => import('./components/ShortcutsView'), {
-  lazy: true,
-  export: 'ShortcutsView',
-});
+const AboutView = lazyView(() => import('./components/AboutView'), 'AboutView');
+const AccountView = lazyView(() => import('./components/AccountView'), 'AccountView');
+const AddAccountView = lazyView(() => import('./components/AddAccountView'), 'AddAccountView');
+const AnnouncementsView = lazyView(
+  () => import('./components/AnnouncementsView'),
+  'AnnouncementsView'
+);
+const DebugMenu = lazyView(() => import('./components/DebugMenu'), 'DebugMenu');
+const HistoryView = lazyView(() => import('./components/HistoryView'), 'HistoryView');
+const DriveView = lazyView(() => import('./components/DriveView'), 'DriveView');
+const PrivacyPolicyView = lazyView(
+  () => import('./components/PrivacyPolicyView'),
+  'PrivacyPolicyView'
+);
+const SettingsView = lazyView(() => import('./components/SettingsView'), 'SettingsView');
+const ShortcutsView = lazyView(() => import('./components/ShortcutsView'), 'ShortcutsView');
 
 const DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history'];
 

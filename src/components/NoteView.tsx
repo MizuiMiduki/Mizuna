@@ -1,4 +1,4 @@
-import { clientOnly, Portal } from '@solidjs/web';
+import { Portal } from '@solidjs/web';
 import {
   createEffect,
   createMemo,
@@ -71,23 +71,18 @@ import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ModalActions } from './ModalActions';
 import { buildToolsEditorPresets } from '../utils/toolsBridge';
+import { lazyView } from '../utils/lazyView';
 
-const ToolsEditorModal = clientOnly(() => import('./ToolsEditorModal'), {
-  lazy: true,
-  export: 'ToolsEditorModal',
-});
-const DraftsModal = clientOnly(() => import('./DraftsModal'), {
-  lazy: true,
-  export: 'DraftsModal',
-});
-const DriveImagePickerModal = clientOnly(() => import('./DriveImagePickerModal'), {
-  lazy: true,
-  export: 'DriveImagePickerModal',
-});
-const CustomEmojiPickerModal = clientOnly(() => import('./CustomEmojiPickerModal'), {
-  lazy: true,
-  export: 'CustomEmojiPickerModal',
-});
+const ToolsEditorModal = lazyView(() => import('./ToolsEditorModal'), 'ToolsEditorModal');
+const DraftsModal = lazyView(() => import('./DraftsModal'), 'DraftsModal');
+const DriveImagePickerModal = lazyView(
+  () => import('./DriveImagePickerModal'),
+  'DriveImagePickerModal'
+);
+const CustomEmojiPickerModal = lazyView(
+  () => import('./CustomEmojiPickerModal'),
+  'CustomEmojiPickerModal'
+);
 
 export function NoteView() {
   const {
