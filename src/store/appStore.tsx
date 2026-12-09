@@ -1821,13 +1821,14 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     revokeAttachedUrls(target);
 
+    const isVideo = updatedFile.type.startsWith('video/');
     const newDataUrl = URL.createObjectURL(updatedFile);
     const updatedItem: AttachedImageItem = {
       ...target,
       name: updatedFile.name,
       file: updatedFile,
       dataUrl: newDataUrl,
-      thumbUrl: newDataUrl,
+      thumbUrl: isVideo ? undefined : newDataUrl,
       originalSize: updatedFile.size,
       compressedFile: undefined,
       compressedSize: undefined,

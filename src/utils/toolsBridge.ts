@@ -1,5 +1,10 @@
 export const BLOSSOMS_TOOLS_ORIGIN = 'https://tools.blossomsarchive.com';
 export const BLOSSOMS_TOOLS_URL = `${BLOSSOMS_TOOLS_ORIGIN}/?from=mizuna`;
+export const DEFAULT_VIDEO_TOOL_PATH = '/video-editor';
+/** tools.blossomsarchive.com 側の動画編集対応デプロイ後に true へ切り替える */
+export const ENABLE_TOOLS_VIDEO_EDIT = false;
+
+export type ToolsMediaType = 'image' | 'video';
 
 export interface BlossomsToolPreset {
   id: string;
@@ -7,19 +12,21 @@ export interface BlossomsToolPreset {
   path: string;
   icon: string;
   role?: 'editor' | 'wrapper';
+  mediaTypes?: ToolsMediaType[];
 }
 
 export const BLOSSOMS_TOOLS_PRESETS: readonly BlossomsToolPreset[] = [
-  { id: 'image-editor', label: '画像編集', path: '/image-editor', icon: 'tune' },
+  { id: 'image-editor', label: '画像編集', path: '/image-editor', icon: 'tune', mediaTypes: ['image'] },
   {
     id: 'exif-frame',
     label: 'EXIFフレーム',
     path: '/exif-frame',
     icon: 'photo_frame',
     role: 'wrapper',
+    mediaTypes: ['image'],
   },
-  { id: 'photo-composite', label: '立ち絵合成', path: '/photo-composite', icon: 'layers' },
-  { id: 'mosaic-art', label: 'モザイクアート', path: '/mosaic-art', icon: 'grid_on' },
+  { id: 'photo-composite', label: '立ち絵合成', path: '/photo-composite', icon: 'layers', mediaTypes: ['image'] },
+  { id: 'mosaic-art', label: 'モザイクアート', path: '/mosaic-art', icon: 'grid_on', mediaTypes: ['image'] },
 ];
 
 export function normalizeToolsPresetList(raw: unknown): BlossomsToolPreset[] | null {
@@ -35,9 +42,42 @@ export function normalizeToolsPresetList(raw: unknown): BlossomsToolPreset[] | n
     if (!id || !label || !rawPath) continue;
     const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
     const role = obj.role === 'wrapper' || obj.role === 'editor' ? obj.role : undefined;
-    list.push({ id, label, path, icon, ...(role ? { role } : {}) });
+    const mediaTypes = Array.isArray(obj.mediaTypes)
+      ? obj.mediaTypes.filter((m): m is ToolsMediaType => m === 'image' || m === 'video')
+      : undefined;
+    list.push({
+      id,
+      label,
+      path,
+      icon,
+      ...(role ? { role } : {}),
+      ...(mediaTypes && mediaTypes.length > 0 ? { mediaTypes } : {}),
+    });
   }
   return list.length > 0 ? list : null;
+}
+
+export function filterToolsPresetsForFile(
+  file: Pick<File, 'type'>,
+  presets: readonly BlossomsToolPreset[]
+): BlossomsToolPreset[] {
+  const mediaKind: ToolsMediaType = file.type.startsWith('video/') ? 'video' : 'image';
+  const filtered = presets.filter(
+    (preset) => !preset.mediaTypes || preset.mediaTypes.includes(mediaKind)
+  );
+  return filtered.length > 0 ? filtered : [...presets];
+}
+
+export function resolveInitialToolsPath(
+  file: Pick<File, 'type'>,
+  presets: readonly BlossomsToolPreset[] = BLOSSOMS_TOOLS_PRESETS
+): string {
+  if (file.type.startsWith('video/')) {
+    const videoPreset = presets.find((p) => p.mediaTypes?.includes('video'));
+    return videoPreset?.path ?? DEFAULT_VIDEO_TOOL_PATH;
+  }
+  const imagePreset = presets.find((p) => !p.mediaTypes || p.mediaTypes.includes('image'));
+  return imagePreset?.path ?? presets[0]?.path ?? '/image-editor';
 }
 
 export function buildBlossomsToolsUrl(path: string = BLOSSOMS_TOOLS_PRESETS[0].path): string {

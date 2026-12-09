@@ -70,7 +70,7 @@ import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmoj
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ModalActions } from './ModalActions';
-import { buildToolsEditorPresets } from '../utils/toolsBridge';
+import { buildToolsEditorPresets, ENABLE_TOOLS_VIDEO_EDIT } from '../utils/toolsBridge';
 import { lazyView } from '../utils/lazyView';
 
 const ToolsEditorModal = lazyView(() => import('./ToolsEditorModal'), 'ToolsEditorModal');
@@ -2901,7 +2901,7 @@ export function NoteView() {
                       <i>zoom_in</i>
                     </div>
 
-                    <Show when={!item.file.type.startsWith('video/')}>
+                    <Show when={!item.file.type.startsWith('video/') || ENABLE_TOOLS_VIDEO_EDIT}>
                       <button
                         type="button"
                         class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}

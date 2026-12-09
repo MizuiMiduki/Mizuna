@@ -5,9 +5,11 @@ import {
   BLOSSOMS_TOOLS_PRESETS,
   buildBlossomsToolsUrl,
   createToolsEditSession,
+  filterToolsPresetsForFile,
   navigateToolsWindow,
   requestHandoffFromToolsWindow,
   requestResultFromToolsWindow,
+  resolveInitialToolsPath,
   sendImageToToolsWindow,
   type BlossomsToolPreset,
   type ToolsEditorPresets,
@@ -26,9 +28,11 @@ export interface ToolsEditorModalProps {
 
 export function ToolsEditorModal(props: ToolsEditorModalProps) {
   const { showToast } = useApp();
-  const initialTabPath = props.initialPath ?? BLOSSOMS_TOOLS_PRESETS[0].path;
+  const initialTabPath = props.initialPath ?? resolveInitialToolsPath(props.file, BLOSSOMS_TOOLS_PRESETS);
 
-  const [toolPresets, setToolPresets] = createSignal<BlossomsToolPreset[]>([...BLOSSOMS_TOOLS_PRESETS]);
+  const [toolPresets, setToolPresets] = createSignal<BlossomsToolPreset[]>(
+    filterToolsPresetsForFile(props.file, BLOSSOMS_TOOLS_PRESETS)
+  );
   const [selectedToolsPath, setSelectedToolsPath] = createSignal(initialTabPath);
   const [isToolsReady, setIsToolsReady] = createSignal(false);
   const [isApplying, setIsApplying] = createSignal(false);
@@ -121,9 +125,17 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
         exifSourceFile: exifSrc ?? file,
         presets: () => resolvedPresets(selectedToolsPath()),
         getTargetWindow,
-        onReady: (_sourceWin, dynamicTools) => {
+        onReady: (sourceWin, dynamicTools) => {
           if (dynamicTools && dynamicTools.length > 0) {
-            setToolPresets(dynamicTools);
+            const scoped = filterToolsPresetsForFile(props.file, dynamicTools);
+            setToolPresets(scoped);
+            if (!scoped.some((p) => p.path === selectedToolsPath())) {
+              const fallbackPath = resolveInitialToolsPath(props.file, scoped);
+              setSelectedToolsPath(fallbackPath);
+              if (sourceWin) {
+                navigateToolsWindow(sourceWin, fallbackPath);
+              }
+            }
           }
           setIsToolsReady(true);
         },

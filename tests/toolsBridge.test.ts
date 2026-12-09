@@ -12,8 +12,11 @@ import {
   buildBlossomsToolsUrl,
   createToolsEditSession,
   extractEditedFileFromToolsMessage,
+  filterToolsPresetsForFile,
+  normalizeToolsPresetList,
   requestHandoffFromToolsWindow,
   requestResultFromToolsWindow,
+  resolveInitialToolsPath,
 } from '../src/utils/toolsBridge';
 
 describe('toolsBridge', () => {
@@ -233,6 +236,23 @@ describe('toolsBridge', () => {
       );
 
       cleanup();
+    });
+
+    it('normalizes mediaTypes and resolves initial path / filtered presets for video files', () => {
+      const normalized = normalizeToolsPresetList([
+        { id: 'img', label: '画像編集', path: '/image-editor', icon: 'tune', mediaTypes: ['image'] },
+        { id: 'vid', label: '動画編集', path: '/video-editor', icon: 'movie', mediaTypes: ['video'] },
+      ]);
+      expect(normalized).toHaveLength(2);
+      expect(normalized![1].mediaTypes).toEqual(['video']);
+
+      const videoFile = new File(['v'], 'clip.mp4', { type: 'video/mp4' });
+      const imageFile = new File(['i'], 'photo.png', { type: 'image/png' });
+
+      expect(filterToolsPresetsForFile(videoFile, normalized!).map((p) => p.id)).toEqual(['vid']);
+      expect(filterToolsPresetsForFile(imageFile, normalized!).map((p) => p.id)).toEqual(['img']);
+      expect(resolveInitialToolsPath(videoFile, normalized!)).toBe('/video-editor');
+      expect(resolveInitialToolsPath(imageFile, normalized!)).toBe('/image-editor');
     });
   });
 });

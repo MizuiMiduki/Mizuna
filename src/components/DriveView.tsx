@@ -20,7 +20,7 @@ import {
 } from '../services/misskeyApi';
 import { ToolsEditorModal } from './ToolsEditorModal';
 import { ModalActions } from './ModalActions';
-import { buildToolsEditorPresets } from '../utils/toolsBridge';
+import { buildToolsEditorPresets, ENABLE_TOOLS_VIDEO_EDIT } from '../utils/toolsBridge';
 import {
   matchesDateFilter,
   sortDriveFiles,
@@ -1997,7 +1997,12 @@ export function DriveView() {
                     >
                       削除
                     </button>
-                    <Show when={file().type?.startsWith('image/')}>
+                    <Show
+                      when={
+                        file().type?.startsWith('image/') ||
+                        (ENABLE_TOOLS_VIDEO_EDIT && file().type?.startsWith('video/'))
+                      }
+                    >
                       <button
                         type="button"
                         class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
