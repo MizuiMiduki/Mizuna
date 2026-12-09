@@ -1531,10 +1531,10 @@ export function AppProvider(props: { children: JSX.Element }) {
         return;
       }
 
-      const videoQuality = settings().video_compression_quality ?? 75;
+      const videoRate = Math.min(90, Math.max(0, settings().video_compression_rate ?? 25));
       const compressedVideo = await compressVideo(
         file,
-        resolveVideoCompressionOptions(videoQuality)
+        resolveVideoCompressionOptions(100 - videoRate)
       );
       setAttachedImages((prev) =>
         prev.map((img) =>
@@ -1576,10 +1576,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     }
 
     try {
-      const imageQuality = Math.min(
-        1,
-        Math.max(0.1, (settings().image_compression_quality ?? 75) / 100)
-      );
+      const imageRate = Math.min(90, Math.max(0, settings().image_compression_rate ?? 25));
+      const imageQuality = Math.min(1, Math.max(0.1, (100 - imageRate) / 100));
       const compressed = await compressAndConvertToWebP(file, imageQuality);
       setAttachedImages((prev) =>
         prev.map((img) =>
@@ -2512,8 +2510,8 @@ export function AppProvider(props: { children: JSX.Element }) {
       signature_position: current.signature_position ?? 'none',
       is_enable_custom_emoji: current.is_enable_custom_emoji ?? false,
       is_enable_hashtag: current.is_enable_hashtag ?? false,
-      image_compression_quality: current.image_compression_quality ?? 75,
-      video_compression_quality: current.video_compression_quality ?? 75,
+      image_compression_rate: current.image_compression_rate ?? 25,
+      video_compression_rate: current.video_compression_rate ?? 25,
     };
     const fileName = generateSettingBackupFileName();
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
@@ -2602,21 +2600,21 @@ export function AppProvider(props: { children: JSX.Element }) {
                 changes.watermark_pattern = parsed.watermark_pattern;
               }
               if (
-                typeof parsed.image_compression_quality === 'number' &&
-                Number.isFinite(parsed.image_compression_quality)
+                typeof parsed.image_compression_rate === 'number' &&
+                Number.isFinite(parsed.image_compression_rate)
               ) {
-                changes.image_compression_quality = Math.min(
-                  100,
-                  Math.max(10, Math.round(parsed.image_compression_quality))
+                changes.image_compression_rate = Math.min(
+                  90,
+                  Math.max(0, Math.round(parsed.image_compression_rate))
                 );
               }
               if (
-                typeof parsed.video_compression_quality === 'number' &&
-                Number.isFinite(parsed.video_compression_quality)
+                typeof parsed.video_compression_rate === 'number' &&
+                Number.isFinite(parsed.video_compression_rate)
               ) {
-                changes.video_compression_quality = Math.min(
-                  100,
-                  Math.max(10, Math.round(parsed.video_compression_quality))
+                changes.video_compression_rate = Math.min(
+                  90,
+                  Math.max(0, Math.round(parsed.video_compression_rate))
                 );
               }
               if (typeof parsed.watermark_opacity === 'number') {
