@@ -1453,26 +1453,14 @@ export function AppProvider(props: { children: JSX.Element }) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        clearTimeout(seekFallbackTimer);
         video.removeAttribute('src');
         video.load();
         resolve(result);
       };
-      const timer = setTimeout(() => finish(undefined), 3000);
-      video.muted = true;
-      video.playsInline = true;
-      video.preload = 'metadata';
-      video.onloadeddata = () => {
-        try {
-          if (video.duration && Number.isFinite(video.duration) && video.duration > 0.2) {
-            video.currentTime = Math.min(0.1, video.duration / 2);
-            return;
-          }
-          captureFrame();
-        } catch {
-          finish(undefined);
-        }
-      };
+      let seekFallbackTimer: ReturnType<typeof setTimeout> | undefined;
       const captureFrame = () => {
+        clearTimeout(seekFallbackTimer);
         try {
           const w = video.videoWidth;
           const h = video.videoHeight;
@@ -1502,9 +1490,32 @@ export function AppProvider(props: { children: JSX.Element }) {
           finish(undefined);
         }
       };
+      const timer = setTimeout(() => {
+        if (video.readyState >= 2 && video.videoWidth > 0) {
+          captureFrame();
+        } else {
+          finish(undefined);
+        }
+      }, 6000);
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      video.onloadeddata = () => {
+        try {
+          if (video.duration && Number.isFinite(video.duration) && video.duration > 0.2) {
+            video.currentTime = Math.min(0.1, video.duration / 2);
+            seekFallbackTimer = setTimeout(() => captureFrame(), 1200);
+            return;
+          }
+          captureFrame();
+        } catch {
+          captureFrame();
+        }
+      };
       video.onseeked = captureFrame;
       video.onerror = () => finish(undefined);
       video.src = objectUrl;
+      video.load();
     });
   };
 
