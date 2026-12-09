@@ -1839,6 +1839,7 @@ body.dark .mizuna-custom-css-warnings {
   background: transparent;
   cursor: pointer;
   accent-color: var(--primary);
+  touch-action: pan-y;
 }
 
 .mizuna-detent-slider::-webkit-slider-thumb {

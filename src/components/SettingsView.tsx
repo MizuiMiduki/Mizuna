@@ -185,6 +185,15 @@ export function SettingsView() {
     const defaultRatio = (opts.defaultValue - min) / (max - min);
     const tickLeft = `calc(${defaultRatio * 100}% + ${(0.5 - defaultRatio) * 18}px)`;
     const isDefault = () => opts.value() === opts.defaultValue;
+
+    let touchGesture: {
+      active: boolean;
+      cancelled: boolean;
+      startX: number;
+      startY: number;
+      initialValue: number;
+    } | null = null;
+
     return (
       <div class="mizuna-setting-col" style={opts.marginTop ? { 'margin-top': opts.marginTop } : undefined}>
         <div class="mizuna-setting-info">
@@ -209,15 +218,55 @@ export function SettingsView() {
               step={1}
               value={opts.value()}
               aria-label={opts.title}
-              onInput={(e) =>
+              onPointerDown={(e) => {
+                if (e.pointerType === 'mouse') {
+                  touchGesture = null;
+                  return;
+                }
+                touchGesture = {
+                  active: false,
+                  cancelled: false,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  initialValue: opts.value(),
+                };
+              }}
+              onPointerMove={(e) => {
+                if (!touchGesture || touchGesture.active || touchGesture.cancelled) return;
+                const dx = Math.abs(e.clientX - touchGesture.startX);
+                const dy = Math.abs(e.clientY - touchGesture.startY);
+                if (dy >= 8 && dx <= dy * 1.5) {
+                  touchGesture.cancelled = true;
+                  e.currentTarget.value = String(touchGesture.initialValue);
+                } else if (dx >= 10 && dx > dy * 1.5) {
+                  touchGesture.active = true;
+                }
+              }}
+              onPointerUp={(e) => {
+                if (touchGesture && !touchGesture.active) {
+                  e.currentTarget.value = String(touchGesture.initialValue);
+                }
+                touchGesture = null;
+              }}
+              onPointerCancel={(e) => {
+                if (touchGesture) {
+                  e.currentTarget.value = String(touchGesture.initialValue);
+                  touchGesture = null;
+                }
+              }}
+              onInput={(e) => {
+                if (touchGesture && !touchGesture.active) {
+                  e.currentTarget.value = String(touchGesture.initialValue);
+                  return;
+                }
                 handleDetentSliderInput(
                   Number(e.currentTarget.value),
                   opts.value(),
                   opts.defaultValue,
                   e.currentTarget,
                   opts.onChange
-                )
-              }
+                );
+              }}
               class="mizuna-slider mizuna-detent-slider"
             />
           </div>
