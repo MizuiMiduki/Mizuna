@@ -66,17 +66,10 @@ export function lazyView<M extends Record<string, any>, K extends keyof M & stri
             >
               <button
                 type="button"
-                class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
                 onClick={() => startLoad()}
               >
                 再試行
-              </button>
-              <button
-                type="button"
-                class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
-                onClick={() => window.location.reload()}
-              >
-                ページを再読み込み
               </button>
             </div>
           </div>
