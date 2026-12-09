@@ -157,6 +157,7 @@ export function NoteView() {
   } = useApp();
 
   const [isDraftsModalOpen, setIsDraftsModalOpen] = createSignal(false);
+  const [isFailedAccountsModalOpen, setIsFailedAccountsModalOpen] = createSignal(false);
   createEffect(
     () => pendingOpenDraftsModal(),
     (shouldOpen) => {
@@ -783,6 +784,18 @@ export function NoteView() {
       if (open) {
         const unregister = pushModalBackHandler(() => {
           setIsUploadFolderModalOpen(false);
+        });
+        return unregister;
+      }
+    }
+  );
+
+  createEffect(
+    () => isFailedAccountsModalOpen(),
+    (open) => {
+      if (open) {
+        const unregister = pushModalBackHandler(() => {
+          setIsFailedAccountsModalOpen(false);
         });
         return unregister;
       }
@@ -2311,43 +2324,6 @@ export function NoteView() {
           </div>
         </div>
 
-        {/* セッション内の投稿失敗アカウント表示（次回送信成功でリセット） */}
-        <Show when={failedPostAccounts().length > 0}>
-          <div class="mizuna-failed-accounts-bar" role="region" aria-label="送信に失敗したアカウント">
-            <For each={failedPostAccounts()}>
-              {(failedAcc) => (
-                <button
-                  type="button"
-                  class="mizuna-btn mizuna-btn-danger-outline mizuna-btn-sm mizuna-failed-account-btn"
-                  title={`${failedAcc.name || failedAcc.username} (@${failedAcc.username}) に切り替えて再試行`}
-                  onClick={() => {
-                    const needsSwitch =
-                      isMultiAccountMode() || currentUser()?.id !== failedAcc.id;
-                    if (isMultiAccountMode()) {
-                      setMultiAccountIds([]);
-                    }
-                    if (failedAcc.id !== undefined && currentUser()?.id !== failedAcc.id) {
-                      switchAccount(failedAcc.id);
-                    }
-                    if (needsSwitch) {
-                      showToast(
-                        `${failedAcc.name || failedAcc.username} (@${failedAcc.username}) に切り替えました`,
-                        'info'
-                      );
-                    }
-                    noteInputRef?.focus();
-                  }}
-                >
-                  <i>error_outline</i>
-                  <span>
-                    送信失敗: {failedAcc.name || failedAcc.username} (@{failedAcc.username})
-                  </span>
-                </button>
-              )}
-            </For>
-          </div>
-        </Show>
-
         {/* 返信先カード (リプライ時のみ表示) */}
         <Show when={replyTargetNote()} keyed>
           {(target) => (
@@ -3205,6 +3181,26 @@ export function NoteView() {
               </span>
             </div>
 
+            <Show when={failedPostAccounts().length > 0}>
+              <HoldHoverTip
+                label="送信失敗アカウント"
+                sublabel="タップして失敗したアカウント一覧を確認"
+                placement="top"
+              >
+                <button
+                  type="button"
+                  id="failed_accounts_button"
+                  class="mizuna-composer-failed-btn"
+                  onClick={() => setIsFailedAccountsModalOpen(true)}
+                  aria-label="送信に失敗したアカウント一覧を表示"
+                  title="送信に失敗したアカウント一覧を表示"
+                >
+                  <i>error_outline</i>
+                  <span class="mizuna-chip-count">{failedPostAccounts().length}</span>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
             <HoldHoverTip label={t('draft.title')} sublabel={t('draft.tip_save_and_restore')} placement="top">
               <button
                 type="button"
@@ -3947,6 +3943,91 @@ export function NoteView() {
                 confirmLabel="適用"
               />
             </form>
+          </div>
+        </Portal>
+      </Show>
+
+      {/* 送信失敗アカウント一覧モーダル */}
+      <Show when={isFailedAccountsModalOpen()}>
+        <Portal>
+          <div
+            class="mizuna-drive-modal-backdrop"
+            onClick={() => setIsFailedAccountsModalOpen(false)}
+          >
+            <div
+              class="mizuna-drive-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="送信に失敗したアカウント"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3>送信に失敗したアカウント</h3>
+              <p class="mizuna-failed-modal-desc">
+                今回の起動中に投稿へ失敗したアカウントです。次回送信に成功するとリセットされます。
+              </p>
+              <div class="mizuna-failed-modal-list">
+                <For each={failedPostAccounts()}>
+                  {(failedAcc) => {
+                    const platform = () => getAccountPlatform(failedAcc);
+                    return (
+                      <button
+                        type="button"
+                        class="mizuna-failed-modal-item"
+                        onClick={() => {
+                          const needsSwitch =
+                            isMultiAccountMode() || currentUser()?.id !== failedAcc.id;
+                          if (isMultiAccountMode()) {
+                            setMultiAccountIds([]);
+                          }
+                          if (failedAcc.id !== undefined && currentUser()?.id !== failedAcc.id) {
+                            switchAccount(failedAcc.id);
+                          }
+                          setIsFailedAccountsModalOpen(false);
+                          if (needsSwitch) {
+                            showToast(
+                              `${failedAcc.name || failedAcc.username} (@${failedAcc.username}) に切り替えました`,
+                              'info'
+                            );
+                          }
+                          noteInputRef?.focus();
+                        }}
+                      >
+                        <img
+                          src={getDisplayAvatarUrl(failedAcc.avatarurl, settings().is_visible_icon)}
+                          alt=""
+                          class="mizuna-failed-modal-avatar"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = '/icon.png';
+                          }}
+                        />
+                        <div class="mizuna-failed-modal-info">
+                          <span class="mizuna-failed-modal-name">
+                            {failedAcc.name || failedAcc.username}
+                          </span>
+                          <span class="mizuna-failed-modal-handle">
+                            <PlatformIcon platform={platform()} size={12} />
+                            <span>
+                              @{failedAcc.username}@{failedAcc.address}
+                            </span>
+                          </span>
+                        </div>
+                        <i class="mizuna-failed-modal-arrow">swap_horiz</i>
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
+              <div class="mizuna-drive-modal-actions">
+                <button
+                  type="button"
+                  class="mizuna-btn mizuna-btn-outline"
+                  onClick={() => setIsFailedAccountsModalOpen(false)}
+                >
+                  閉じる
+                </button>
+              </div>
+            </div>
           </div>
         </Portal>
       </Show>

@@ -1169,22 +1169,125 @@
   margin-top: 6px;
 }
 
-.mizuna-failed-accounts-bar {
-  display: flex;
-  flex-wrap: wrap;
+.mizuna-composer-failed-btn {
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 14px 2px;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--error, #dc2626) 55%, transparent);
+  background: color-mix(in srgb, var(--error, #dc2626) 14%, transparent);
+  color: var(--error, #dc2626);
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
-.mizuna-failed-account-btn {
-  max-width: 100%;
+.mizuna-composer-failed-btn:hover {
+  background: color-mix(in srgb, var(--error, #dc2626) 22%, transparent);
 }
 
-.mizuna-failed-account-btn span {
+.mizuna-composer-failed-btn i {
+  font-size: 20px;
+}
+
+.mizuna-composer-failed-btn .mizuna-chip-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--error, #dc2626);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.mizuna-failed-modal-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--on-surface-variant);
+  line-height: 1.5;
+}
+
+.mizuna-failed-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+
+.mizuna-failed-modal-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 65%, transparent);
+  color: var(--on-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-failed-modal-item:hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.mizuna-failed-modal-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mizuna-failed-modal-info {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mizuna-failed-modal-name {
+  font-size: 0.88rem;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mizuna-failed-modal-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  color: var(--on-surface-variant);
+  overflow: hidden;
+}
+
+.mizuna-failed-modal-handle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-failed-modal-arrow {
+  font-size: 18px;
+  color: var(--on-surface-variant);
+  flex-shrink: 0;
 }
 
 /* コンポーザー下部ツールバー */
