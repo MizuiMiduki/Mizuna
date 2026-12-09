@@ -1558,7 +1558,9 @@ export function NoteView() {
           fileInputRef.value = '';
         }
       } else {
-        setSendingStatus(t('note.submitting'));
+        let completedTargets = 0;
+        const totalTargets = targets.length;
+        setSendingStatus(`${t('note.submitting')} (0/${totalTargets})`);
         const includesBluesky = targets.some((acc) => isBlueskyAccount(acc));
         const misskeyNoteText = includesBluesky
           ? prependHttpsToSchemelessUrls(rawNote)
@@ -1570,6 +1572,7 @@ export function NoteView() {
           : null;
         const results = await Promise.allSettled(
           targets.map(async (targetAcc) => {
+            try {
             if (isBlueskyAccount(targetAcc)) {
               const accFallbackFiles: MisskeyFile[] = images.map((item) => ({
                 id: item.driveFileId || item.id,
@@ -1653,6 +1656,10 @@ export function NoteView() {
             recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
             recordUsedCustomEmojis(targetAcc.address, misskeyNoteText, misskeyCwText);
             return targetAcc;
+            } finally {
+              completedTargets++;
+              setSendingStatus(`${t('note.submitting')} (${completedTargets}/${totalTargets})`);
+            }
           })
         );
 
