@@ -141,43 +141,51 @@ export function SettingsView() {
 
   // 3-2. メディア圧縮設定
   const DEFAULT_COMPRESSION_QUALITY = 75;
+  const DEFAULT_WATERMARK_OPACITY = 22;
   const showImageCompression = () =>
     matches('メディア圧縮', '画像圧縮', '画質', 'WebP', '圧縮率', 'image', 'quality');
   const showVideoCompression = () =>
     matches('メディア圧縮', '動画圧縮', '画質', 'MP4', 'WebM', '圧縮率', 'video', 'quality');
   const showGroupMediaCompression = () => showImageCompression() || showVideoCompression();
 
-  const handleDetentQualityInput = (
+  const handleDetentSliderInput = (
     rawValue: number,
     prevValue: number,
+    defaultValue: number,
     inputEl: HTMLInputElement,
     onUpdate: (val: number) => void
   ) => {
-    const snapped =
-      Math.abs(rawValue - DEFAULT_COMPRESSION_QUALITY) <= 3
-        ? DEFAULT_COMPRESSION_QUALITY
-        : rawValue;
-    if (snapped === DEFAULT_COMPRESSION_QUALITY) {
-      inputEl.value = String(DEFAULT_COMPRESSION_QUALITY);
-      if (prevValue !== DEFAULT_COMPRESSION_QUALITY && typeof navigator !== 'undefined') {
+    const snapped = Math.abs(rawValue - defaultValue) <= 3 ? defaultValue : rawValue;
+    if (snapped === defaultValue) {
+      inputEl.value = String(defaultValue);
+      if (prevValue !== defaultValue && typeof navigator !== 'undefined') {
         navigator.vibrate?.(8);
       }
     }
     onUpdate(snapped);
   };
 
-  const renderCompressionSlider = (opts: {
+  const renderDetentSlider = (opts: {
     id: string;
     icon: string;
     title: string;
     desc: string;
+    min?: number;
+    max?: number;
+    defaultValue: number;
+    leftLabel?: string;
+    centerLabel?: string;
+    rightLabel?: string;
+    marginTop?: string;
     value: () => number;
     onChange: (val: number) => void;
   }) => {
-    const defaultPercent = ((DEFAULT_COMPRESSION_QUALITY - 10) / (100 - 10)) * 100;
-    const isDefault = () => opts.value() === DEFAULT_COMPRESSION_QUALITY;
+    const min = opts.min ?? 10;
+    const max = opts.max ?? 100;
+    const defaultPercent = ((opts.defaultValue - min) / (max - min)) * 100;
+    const isDefault = () => opts.value() === opts.defaultValue;
     return (
-      <div class="mizuna-setting-col">
+      <div class="mizuna-setting-col" style={opts.marginTop ? { 'margin-top': opts.marginTop } : undefined}>
         <div class="mizuna-setting-info">
           <div class="mizuna-setting-title">
             <i aria-hidden="true">{opts.icon}</i>
@@ -195,15 +203,16 @@ export function SettingsView() {
             <input
               id={opts.id}
               type="range"
-              min={10}
-              max={100}
+              min={min}
+              max={max}
               step={1}
               value={opts.value()}
               aria-label={opts.title}
               onInput={(e) =>
-                handleDetentQualityInput(
+                handleDetentSliderInput(
                   Number(e.currentTarget.value),
                   opts.value(),
+                  opts.defaultValue,
                   e.currentTarget,
                   opts.onChange
                 )
@@ -214,16 +223,18 @@ export function SettingsView() {
           <button
             type="button"
             class={`mizuna-detent-value-btn ${isDefault() ? 'is-default' : ''}`}
-            title="クリックで標準値 (75%) に戻す"
-            onClick={() => opts.onChange(DEFAULT_COMPRESSION_QUALITY)}
+            title={`クリックで標準値 (${opts.defaultValue}%) に戻す`}
+            onClick={() => opts.onChange(opts.defaultValue)}
           >
             {opts.value()}%
           </button>
         </div>
         <div class="mizuna-detent-scale-labels">
-          <span>軽量（高圧縮）</span>
-          <span class={isDefault() ? 'is-default-label' : ''}>標準 75%</span>
-          <span>高画質（低圧縮）</span>
+          <span>{opts.leftLabel ?? `${min}%`}</span>
+          <span class={isDefault() ? 'is-default-label' : ''}>
+            {opts.centerLabel ?? `標準 ${opts.defaultValue}%`}
+          </span>
+          <span>{opts.rightLabel ?? `${max}%`}</span>
         </div>
       </div>
     );
@@ -832,26 +843,21 @@ export function SettingsView() {
 
                 {/* 画像透かし不透明度 */}
                 <Show when={showWatermarkOpacity()}>
-                  <div class="mizuna-setting-col" style={{ "margin-top": "12px" }}>
-                    <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title"><i aria-hidden="true">opacity</i><span>{t('settings.watermark_opacity')}</span></div>
-                      <div class="mizuna-setting-desc">{t('settings.watermark_opacity_desc')}</div>
-                    </div>
-                    <div class="mizuna-adjust-slider-row" style={{ "padding": "4px 0", "display": "flex", "align-items": "center", "gap": "10px" }}>
-                      <input
-                        type="range"
-                        min="1"
-                        max="100"
-                        value={settings().watermark_opacity ?? 22}
-                        onInput={(e) => updateSettings({ watermark_opacity: Number(e.currentTarget.value) })}
-                        class="mizuna-slider"
-                        style={{ "flex": "1" }}
-                      />
-                      <span class="mizuna-adjust-value" style={{ "min-width": "44px", "text-align": "right", "font-weight": "700" }}>
-                        {settings().watermark_opacity ?? 22}%
-                      </span>
-                    </div>
-                  </div>
+                  {renderDetentSlider({
+                    id: 'watermark_opacity_slider',
+                    icon: 'opacity',
+                    title: t('settings.watermark_opacity'),
+                    desc: t('settings.watermark_opacity_desc'),
+                    min: 1,
+                    max: 100,
+                    defaultValue: DEFAULT_WATERMARK_OPACITY,
+                    leftLabel: '薄い (1%)',
+                    centerLabel: `標準 ${DEFAULT_WATERMARK_OPACITY}%`,
+                    rightLabel: '濃い (100%)',
+                    marginTop: '12px',
+                    value: () => settings().watermark_opacity ?? DEFAULT_WATERMARK_OPACITY,
+                    onChange: (val) => updateSettings({ watermark_opacity: val }),
+                  })}
                 </Show>
                 </div>
               </Show>
@@ -866,11 +872,15 @@ export function SettingsView() {
               <Show when={isGroupExpanded('compression')}>
                 <div class="mizuna-setting-card">
                   <Show when={showImageCompression()}>
-                    {renderCompressionSlider({
+                    {renderDetentSlider({
                       id: 'image_compression_quality_slider',
                       icon: 'image',
                       title: '画像圧縮（画質）',
                       desc: '画像をWebPへ変換する際の画質を指定します（低いほど容量が軽くなります）',
+                      defaultValue: DEFAULT_COMPRESSION_QUALITY,
+                      leftLabel: '軽量（高圧縮）',
+                      centerLabel: `標準 ${DEFAULT_COMPRESSION_QUALITY}%`,
+                      rightLabel: '高画質（低圧縮）',
                       value: () => settings().image_compression_quality ?? DEFAULT_COMPRESSION_QUALITY,
                       onChange: (val) => updateSettings({ image_compression_quality: val }),
                     })}
@@ -879,11 +889,15 @@ export function SettingsView() {
                     <div class="mizuna-setting-divider" />
                   </Show>
                   <Show when={showVideoCompression()}>
-                    {renderCompressionSlider({
+                    {renderDetentSlider({
                       id: 'video_compression_quality_slider',
                       icon: 'movie',
                       title: '動画圧縮（画質）',
                       desc: '動画をアップロード前に再圧縮する際の画質を指定します（低いほど容量が軽くなります）',
+                      defaultValue: DEFAULT_COMPRESSION_QUALITY,
+                      leftLabel: '軽量（高圧縮）',
+                      centerLabel: `標準 ${DEFAULT_COMPRESSION_QUALITY}%`,
+                      rightLabel: '高画質（低圧縮）',
                       value: () => settings().video_compression_quality ?? DEFAULT_COMPRESSION_QUALITY,
                       onChange: (val) => updateSettings({ video_compression_quality: val }),
                     })}
