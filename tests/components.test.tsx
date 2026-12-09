@@ -105,7 +105,7 @@ describe('UI Components', () => {
       // @ts-ignore
       const path = await import('node:path');
       // @ts-ignore
-      const cssPath = path.resolve(process.cwd(), 'src/styles/app.css');
+      const cssPath = path.resolve(process.cwd(), 'src/styles/base.css');
       const cssContent = fs.readFileSync(cssPath, 'utf-8');
 
       expect(cssContent).toMatch(/overscroll-behavior-y:\s*none/);
@@ -354,6 +354,35 @@ describe('UI Components', () => {
       expect(currentAppView()).toBe('note');
 
       // note から左へ大きくスワイプ (dx: -200) -> 左端（accounts）でバウンドして accounts に着地
+      fireEvent(dock, new PointerEvent('pointerdown', { bubbles: true, clientX: 250, clientY: 100, button: 0 }));
+      fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 50, clientY: 100 }));
+      fireEvent(dock, new PointerEvent('pointerup', { bubbles: true, clientX: 50, clientY: 100 }));
+      flush();
+
+      expect(currentAppView()).toBe('accounts');
+
+      // 左端（accounts）で外側に引っ張ったあと、離す直前に内側へ少し戻っても隣のドライブへ誤遷移しないこと
+      vi.useFakeTimers();
+      fireEvent(dock, new PointerEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 100, button: 0 }));
+      vi.advanceTimersByTime(30);
+      fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 150, clientY: 100 }));
+      vi.advanceTimersByTime(20);
+      fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 190, clientY: 100 }));
+      fireEvent(dock, new PointerEvent('pointerup', { bubbles: true, clientX: 190, clientY: 100 }));
+      flush();
+      vi.useRealTimers();
+
+      expect(currentAppView()).toBe('accounts');
+
+      // 左端（accounts）から右端（history）まで思いっきり引っ張ったら、右端から2番目ではなく右端（history）に着地すること
+      fireEvent(dock, new PointerEvent('pointerdown', { bubbles: true, clientX: 50, clientY: 100, button: 0 }));
+      fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 250, clientY: 100 }));
+      fireEvent(dock, new PointerEvent('pointerup', { bubbles: true, clientX: 250, clientY: 100 }));
+      flush();
+
+      expect(currentAppView()).toBe('history');
+
+      // 右端（history）から左端（accounts）まで思いっきり引っ張ったら、左端から2番目ではなく左端（accounts）に着地すること
       fireEvent(dock, new PointerEvent('pointerdown', { bubbles: true, clientX: 250, clientY: 100, button: 0 }));
       fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 50, clientY: 100 }));
       fireEvent(dock, new PointerEvent('pointerup', { bubbles: true, clientX: 50, clientY: 100 }));

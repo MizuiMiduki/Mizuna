@@ -1,0 +1,1293 @@
+/* =========================================
+   ローカル画像加工モーダル (ImageEditorModal)
+   ========================================= */
+.mizuna-image-editor-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--on-surface);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* トップバー */
+.mizuna-editor-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--outline-variant);
+  background: var(--surface-container-low);
+  flex-shrink: 0;
+}
+
+.mizuna-editor-title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  letter-spacing: -0.01em;
+}
+
+.mizuna-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mizuna-editor-topbar .mizuna-btn {
+  height: 36px !important;
+  padding: 0 14px !important;
+  font-size: 0.82rem !important;
+}
+
+/* BlossomsArchive Tools 連携オーバーレイ */
+.mizuna-tools-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10020;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.mizuna-tools-preset-bar {
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  gap: 6px;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+  overflow-x: auto;
+  background: var(--surface-container-low);
+  border-top: 1px solid var(--outline-variant);
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+.mizuna-tools-preset-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.mizuna-tools-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 72px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mizuna-tools-preset-btn.is-active {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border-color: transparent;
+}
+
+.mizuna-tools-preset-btn i {
+  font-size: 20px;
+}
+
+.mizuna-tools-frame-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.mizuna-tools-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  flex: 1;
+  background: var(--surface);
+}
+
+.mizuna-tools-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  color: var(--on-surface-variant);
+  background: var(--surface);
+  pointer-events: none;
+}
+
+/* =========================================
+   透かし（ウォーターマーク）関連スタイル
+   ========================================= */
+
+/* 1. 設定画面内の透かし入力 */
+.mizuna-watermark-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.mizuna-watermark-input {
+  flex: 1;
+  height: var(--mizuna-input-h);
+  padding: 0 14px;
+  border-radius: var(--mizuna-radius-md, 12px);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
+  background: var(--surface);
+  color: var(--on-surface);
+  font-size: 0.86rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  box-sizing: border-box;
+}
+
+.mizuna-watermark-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.mizuna-watermark-clear-btn {
+  height: var(--mizuna-btn-h) !important;
+  min-width: 90px;
+  padding: var(--mizuna-btn-pad) !important;
+  font-size: var(--mizuna-btn-font) !important;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+   MFM (Misskey Flavored Markdown) & Note Preview Styles (v3.14.0)
+   ========================================================================== */
+
+/* エフェクトキーフレーム (Misskey 本家準拠) */
+
+/* ==========================================================================
+   MFM (Misskey Flavored Markdown) Official Keyframes & Styles
+   Misskey公式 (misskey-dev/misskey) 完全準拠
+   ========================================================================== */
+
+@keyframes global-tada {
+  from {
+    transform: scale3d(1, 1, 1);
+  }
+  10%,
+  20% {
+    transform: scale3d(0.91, 0.91, 0.91) rotate3d(0, 0, 1, -2deg);
+  }
+  30%,
+  70% {
+    transform: scale3d(1.09, 1.09, 1.09) rotate3d(0, 0, 1, 2deg);
+  }
+  50%,
+  90% {
+    transform: scale3d(1.09, 1.09, 1.09) rotate3d(0, 0, 1, -2deg);
+  }
+  to {
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes mfm-rubberBand {
+  from { transform: scale3d(1, 1, 1); }
+  30% { transform: scale3d(1.25, 0.75, 1); }
+  40% { transform: scale3d(0.75, 1.25, 1); }
+  50% { transform: scale3d(1.15, 0.85, 1); }
+  65% { transform: scale3d(0.95, 1.05, 1); }
+  75% { transform: scale3d(1.05, 0.95, 1); }
+  to { transform: scale3d(1, 1, 1); }
+}
+
+@keyframes mfm-twitch {
+  0% { transform: translate(7px, -2px); }
+  5% { transform: translate(-3px, 1px); }
+  10% { transform: translate(-7px, -1px); }
+  15% { transform: translate(0px, -1px); }
+  20% { transform: translate(-8px, 6px); }
+  25% { transform: translate(-4px, -3px); }
+  30% { transform: translate(-4px, -6px); }
+  35% { transform: translate(-8px, -8px); }
+  40% { transform: translate(4px, 6px); }
+  45% { transform: translate(-3px, 1px); }
+  50% { transform: translate(2px, -10px); }
+  55% { transform: translate(-7px, 0px); }
+  60% { transform: translate(-2px, 4px); }
+  65% { transform: translate(3px, -8px); }
+  70% { transform: translate(6px, 7px); }
+  75% { transform: translate(-7px, -2px); }
+  80% { transform: translate(-7px, -8px); }
+  85% { transform: translate(9px, 3px); }
+  90% { transform: translate(-3px, -2px); }
+  95% { transform: translate(-10px, 2px); }
+  100% { transform: translate(-2px, -6px); }
+}
+
+@keyframes mfm-shake {
+  0% { transform: translate(-3px, -1px) rotate(-8deg); }
+  5% { transform: translate(0px, -1px) rotate(-10deg); }
+  10% { transform: translate(1px, -3px) rotate(0deg); }
+  15% { transform: translate(1px, 1px) rotate(11deg); }
+  20% { transform: translate(-2px, 1px) rotate(1deg); }
+  25% { transform: translate(-1px, -2px) rotate(-2deg); }
+  30% { transform: translate(-1px, 2px) rotate(-3deg); }
+  35% { transform: translate(2px, 1px) rotate(6deg); }
+  40% { transform: translate(-2px, -3px) rotate(-9deg); }
+  45% { transform: translate(0px, -1px) rotate(-12deg); }
+  50% { transform: translate(1px, 2px) rotate(10deg); }
+  55% { transform: translate(0px, -3px) rotate(8deg); }
+  60% { transform: translate(1px, -1px) rotate(8deg); }
+  65% { transform: translate(0px, -1px) rotate(-7deg); }
+  70% { transform: translate(-1px, -3px) rotate(6deg); }
+  75% { transform: translate(0px, -2px) rotate(4deg); }
+  80% { transform: translate(-2px, -1px) rotate(3deg); }
+  85% { transform: translate(1px, -3px) rotate(-10deg); }
+  90% { transform: translate(1px, 0px) rotate(3deg); }
+  95% { transform: translate(-2px, 0px) rotate(-3deg); }
+  100% { transform: translate(2px, 1px) rotate(2deg); }
+}
+
+@keyframes mfm-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes mfm-spinX {
+  0% { transform: perspective(128px) rotateX(0deg); }
+  100% { transform: perspective(128px) rotateX(360deg); }
+}
+
+@keyframes mfm-spinY {
+  0% { transform: perspective(128px) rotateY(0deg); }
+  100% { transform: perspective(128px) rotateY(360deg); }
+}
+
+@keyframes mfm-jump {
+  0% { transform: translateY(0); }
+  25% { transform: translateY(-16px); }
+  50% { transform: translateY(0); }
+  75% { transform: translateY(-8px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes mfm-bounce {
+  0% { transform: translateY(0) scale(1, 1); }
+  25% { transform: translateY(-16px) scale(1, 1); }
+  50% { transform: translateY(0) scale(1, 1); }
+  75% { transform: translateY(0) scale(1.5, 0.75); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes mfm-rainbow {
+  0% {
+    filter: hue-rotate(0deg) contrast(150%) saturate(150%);
+    color: #ff2a2a;
+  }
+  17% {
+    filter: hue-rotate(60deg) contrast(150%) saturate(150%);
+    color: #ff9900;
+  }
+  33% {
+    filter: hue-rotate(120deg) contrast(150%) saturate(150%);
+    color: #d4dd00;
+  }
+  50% {
+    filter: hue-rotate(180deg) contrast(150%) saturate(150%);
+    color: #00dd77;
+  }
+  67% {
+    filter: hue-rotate(240deg) contrast(150%) saturate(150%);
+    color: #0088ff;
+  }
+  83% {
+    filter: hue-rotate(300deg) contrast(150%) saturate(150%);
+    color: #aa22ff;
+  }
+  100% {
+    filter: hue-rotate(360deg) contrast(150%) saturate(150%);
+    color: #ff2a2a;
+  }
+}
+
+/* MFM クラス定義 */
+._mfm_blur_ {
+  filter: blur(6px);
+  transition: filter 0.3s;
+  cursor: pointer;
+}
+
+._mfm_blur_:hover,
+._mfm_blur_:focus,
+._mfm_blur_:active {
+  filter: blur(0px);
+}
+
+.mfm-x2 {
+  --mfm-zoom-size: 200%;
+  font-size: var(--mfm-zoom-size);
+}
+
+.mfm-x3 {
+  --mfm-zoom-size: 400%;
+  font-size: var(--mfm-zoom-size);
+}
+
+.mfm-x4 {
+  --mfm-zoom-size: 600%;
+  font-size: var(--mfm-zoom-size);
+}
+
+/* 後方互換クラス（HTML直書き用フォールバック） */
+.mfm-shake {
+  display: inline-block;
+  transform-origin: center center;
+  animation: mfm-shake 0.5s ease infinite;
+}
+
+.mfm-bounce {
+  display: inline-block;
+  transform-origin: center bottom;
+  animation: mfm-bounce 0.75s linear infinite;
+}
+
+.mfm-jump {
+  display: inline-block;
+  transform-origin: bottom center;
+  animation: mfm-jump 0.75s linear infinite;
+}
+
+.mfm-jelly {
+  display: inline-block;
+  transform-origin: center center;
+  animation: mfm-rubberBand 1s linear infinite both;
+}
+
+.mfm-twitch {
+  display: inline-block;
+  transform-origin: center center;
+  animation: mfm-twitch 0.5s ease infinite;
+}
+
+.mfm-spin {
+  display: inline-block;
+  transform-origin: center center;
+  animation: mfm-spin 1.5s linear infinite;
+}
+
+.mfm-rainbow {
+  display: inline-block;
+  animation: mfm-rainbow 1s linear infinite;
+}
+
+.mfm-tada {
+  display: inline-block;
+  font-size: 150%;
+  transform-origin: center center;
+  animation: global-tada 1s linear infinite both;
+}
+
+.mfm-blur {
+  display: inline-block;
+  filter: blur(6px);
+  transition: filter 0.3s ease;
+  cursor: pointer;
+  user-select: none;
+  background: rgba(0, 0, 0, 0.05);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.mfm-blur:hover,
+.mfm-blur:focus,
+.mfm-blur:active {
+  filter: blur(0);
+  background: transparent;
+  user-select: auto;
+}
+
+.mfm-flip {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
+.mfm-flip-v {
+  display: inline-block;
+  transform: scaleY(-1);
+}
+
+.mfm-fg,
+.mfm-bg {
+  display: inline;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.mfm-code-block {
+  background: rgba(0, 0, 0, 0.08);
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  line-height: 1.45;
+  overflow-x: auto;
+  margin: 8px 0;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.mfm-inline-code {
+  background: rgba(0, 0, 0, 0.08);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.mfm-custom-emoji {
+  height: 1.3em;
+  width: auto;
+  vertical-align: -0.25em;
+  display: inline-block;
+  object-fit: contain;
+  margin: 0 0.12em;
+}
+
+.mfm-unicode-emoji {
+  font-family: "Twemoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
+.mfm-quote {
+  margin: 6px 0;
+  padding: 4px 0 4px 12px;
+  border-left: 3px solid var(--primary, #2b8cbe);
+  opacity: 0.88;
+  font-style: normal;
+}
+
+.mfm-link {
+  color: var(--primary, #2b8cbe);
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+.mfm-mention,
+.mfm-hashtag {
+  color: var(--primary, #2b8cbe);
+  font-weight: 500;
+}
+
+ruby {
+  ruby-align: center;
+}
+
+ruby > rt {
+  font-size: 0.65em;
+  opacity: 0.85;
+}
+
+/* MFM ツールバー (入力補助) */
+.mizuna-composer-subbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  min-height: 40px;
+  background: rgba(0, 0, 0, 0.02);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.mizuna-mfm-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mizuna-mfm-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.mizuna-mfm-toolbar-divider {
+  width: 1px;
+  height: 22px;
+  background: rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+
+body.dark .mizuna-mfm-toolbar-divider {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.mizuna-mfm-preview-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  border-radius: var(--mizuna-radius-pill, 9999px);
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: var(--surface, #ffffff);
+  color: var(--text_color, #181c20);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.18s ease;
+}
+
+/* タップ・クリック可能領域を拡大して押しやすくする */
+.mizuna-mfm-preview-btn::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  left: -6px;
+  right: -6px;
+}
+
+.mizuna-mfm-preview-btn i {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.mizuna-mfm-preview-btn:hover {
+  border-color: var(--primary, #2b8cbe);
+  color: var(--primary, #2b8cbe);
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 8%, var(--surface, #ffffff));
+}
+
+.mizuna-mfm-preview-btn:active {
+  transform: scale(0.92);
+}
+
+.mizuna-mfm-preview-btn.is-active {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 15%, var(--surface, #ffffff));
+  border-color: var(--primary, #2b8cbe);
+  color: var(--primary, #2b8cbe);
+  font-weight: 700;
+}
+
+.mizuna-mfm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 8px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  border-radius: var(--mizuna-radius-pill, 9999px);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: var(--surface, #ffffff);
+  color: var(--text_color, #181c20);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.18s ease;
+}
+
+.mizuna-mfm-chip:hover {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 10%, #ffffff);
+  border-color: var(--primary, #2b8cbe);
+  color: var(--primary, #2b8cbe);
+  transform: translateY(-1px);
+}
+
+.mizuna-mfm-chip:active {
+  transform: scale(0.96);
+}
+
+.mizuna-mfm-chip i {
+  font-size: 14.5px;
+}
+
+/* 編集 / プレビュー 切り替えタブ (セグメントコントロール) */
+.mizuna-composer-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.05);
+  padding: 3px;
+  border-radius: var(--mizuna-radius-pill, 9999px);
+  gap: 2px;
+}
+
+.mizuna-composer-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--mizuna-radius-pill, 9999px);
+  border: none;
+  background: transparent;
+  color: var(--text_color, #181c20);
+  opacity: 0.7;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.18s ease;
+}
+
+.mizuna-composer-tab.is-active {
+  background: var(--surface, #ffffff);
+  color: var(--primary, #2b8cbe);
+  opacity: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.mizuna-composer-tab i {
+  font-size: 15px;
+}
+
+/* リアルタイムMFMプレビュー枠 */
+.mizuna-preview-area {
+  margin: 10px 16px 14px;
+  padding: 12px 14px;
+  border-radius: var(--mizuna-radius-md, 12px);
+  background: rgba(0, 0, 0, 0.025);
+  border: 1.5px dashed rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root[data-theme='dark'] .mizuna-preview-area,
+.dark .mizuna-preview-area {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.mizuna-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+:root[data-theme='dark'] .mizuna-preview-header,
+.dark .mizuna-preview-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.mizuna-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-preview-badge i {
+  font-size: 15px;
+}
+
+.mizuna-preview-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text_secondary, #666);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.mizuna-preview-close-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.mizuna-preview-close-btn i {
+  font-size: 16px;
+}
+
+.mizuna-preview-cw-card {
+  padding: 10px 14px;
+  border-radius: var(--mizuna-radius-md, 12px);
+  background: rgba(0, 0, 0, 0.03);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mizuna-preview-cw-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text_color, #181c20);
+  word-break: break-all;
+}
+
+.mizuna-preview-cw-text i {
+  font-size: 18px;
+  color: #ea580c;
+  flex-shrink: 0;
+}
+
+.mizuna-preview-cw-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--mizuna-radius-pill, 9999px);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: var(--surface, #ffffff);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mizuna-preview-content {
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: var(--text_color, #181c20);
+  word-break: break-word;
+}
+
+.mizuna-preview-empty {
+  font-size: 0.88rem;
+  color: rgba(0, 0, 0, 0.4);
+  font-style: italic;
+}
+
+/* =========================================
+   下書き管理モーダル & 下書きカード (Drafts)
+   ========================================= */
+.mizuna-drafts-modal {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 580px;
+  max-height: calc(88svh - 32px);
+  border-radius: 28px;
+  padding: 20px;
+  background: color-mix(in srgb, var(--surface-container-low) 96%, transparent);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  box-shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+  color: var(--on-surface);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  opacity: 0;
+}
+
+.mizuna-drafts-header-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mizuna-drafts-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mizuna-drafts-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+  margin-bottom: 12px;
+}
+
+.mizuna-drafts-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  background: var(--primary);
+  color: var(--on-primary);
+  border: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.18s ease;
+}
+
+.mizuna-drafts-save-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.mizuna-drafts-save-btn i {
+  font-size: 1.15rem;
+}
+
+.mizuna-drafts-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: transparent;
+  color: var(--error, #ba1a1a);
+  border: 1px solid color-mix(in srgb, var(--error, #ba1a1a) 30%, transparent);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.18s ease;
+}
+
+.mizuna-drafts-clear-btn:hover {
+  background: color-mix(in srgb, var(--error, #ba1a1a) 12%, transparent);
+}
+
+.mizuna-drafts-clear-btn i {
+  font-size: 1rem;
+}
+
+.mizuna-drafts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 60svh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 6px 4px 2px;
+  box-sizing: border-box;
+}
+
+.mizuna-draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface-container);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s ease;
+}
+
+.mizuna-draft-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+}
+
+.mizuna-draft-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mizuna-draft-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mizuna-draft-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+}
+
+.mizuna-draft-account-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mizuna-draft-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-draft-handle {
+  font-size: 0.74rem;
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-draft-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mizuna-draft-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-draft-time i {
+  font-size: 0.85rem;
+}
+
+.mizuna-draft-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.mizuna-draft-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--surface-container-high) 80%, transparent);
+  color: var(--on-surface-variant);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+}
+
+.mizuna-draft-badge i {
+  font-size: 0.85rem;
+}
+
+.mizuna-draft-badge.visibility-public {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.mizuna-draft-badge.visibility-home {
+  background: color-mix(in srgb, #0ea5e9 12%, transparent);
+  color: #0284c7;
+  border-color: color-mix(in srgb, #0ea5e9 30%, transparent);
+}
+
+.mizuna-draft-badge.visibility-followers {
+  background: color-mix(in srgb, #f59e0b 12%, transparent);
+  color: #b45309;
+  border-color: color-mix(in srgb, #f59e0b 30%, transparent);
+}
+
+.mizuna-draft-badge.cw {
+  background: color-mix(in srgb, #ef4444 12%, transparent);
+  color: #dc2626;
+  border-color: color-mix(in srgb, #ef4444 30%, transparent);
+}
+
+.mizuna-draft-badge.image {
+  background: color-mix(in srgb, #10b981 12%, transparent);
+  color: #059669;
+  border-color: color-mix(in srgb, #10b981 30%, transparent);
+}
+
+.mizuna-draft-badge.mizuna {
+  background: color-mix(in srgb, #8b5cf6 12%, transparent);
+  color: #7c3aed;
+  border-color: color-mix(in srgb, #8b5cf6 30%, transparent);
+}
+
+.mizuna-draft-cw-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #ef4444 8%, transparent);
+  border-left: 3px solid #dc2626;
+  font-size: 0.78rem;
+}
+
+.mizuna-draft-cw-label {
+  font-weight: 700;
+  color: #dc2626;
+  flex-shrink: 0;
+}
+
+.mizuna-draft-cw-text {
+  color: var(--on-surface);
+  word-break: break-word;
+}
+
+.mizuna-draft-body {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--on-surface);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 4.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.mizuna-draft-empty-text {
+  color: var(--on-surface-variant);
+  font-style: italic;
+  font-size: 0.82rem;
+}
+
+.mizuna-draft-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+}
+
+.mizuna-draft-action-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: var(--primary);
+  color: var(--on-primary);
+  border: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.18s ease;
+}
+
+.mizuna-draft-action-restore:hover {
+  filter: brightness(1.08);
+}
+
+.mizuna-draft-action-restore i {
+  font-size: 1.05rem;
+}
+
+.mizuna-icon-btn-danger {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--on-surface-variant);
+  border: 1px solid transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.18s ease;
+}
+
+.mizuna-icon-btn-danger:hover {
+  background: color-mix(in srgb, var(--error, #ba1a1a) 14%, transparent);
+  color: var(--error, #ba1a1a);
+  border-color: color-mix(in srgb, var(--error, #ba1a1a) 30%, transparent);
+}
+
+.mizuna-icon-btn-danger i {
+  font-size: 1.1rem;
+}
+
+.mizuna-drafts-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.mizuna-drafts-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--outline-variant) 30%, transparent);
+  color: var(--on-surface-variant);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.mizuna-drafts-empty-icon i {
+  font-size: 1.8rem;
+}
+
+.mizuna-drafts-empty-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  margin: 0 0 6px;
+}
+
+.mizuna-drafts-empty-sub {
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+  margin: 0;
+  max-width: 320px;
+  line-height: 1.45;
+}
+
+/* =========================================
+   返信先カード (NoteView リプライバナー)
+   ========================================= */
+.mizuna-reply-target-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin: 0 0 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+  color: var(--on-surface);
+  box-sizing: border-box;
+}
+
+.mizuna-reply-target-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mizuna-reply-target-icon {
+  font-size: 1.25rem;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mizuna-reply-target-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+}
+
+.mizuna-reply-target-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mizuna-reply-target-user {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-reply-target-handle {
+  font-size: 0.75rem;
+  color: var(--on-surface-variant);
+  font-weight: 500;
+}
+
+.mizuna-reply-target-text {
+  font-size: 0.76rem;
+  color: var(--on-surface-variant);
+  margin: 2px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-reply-cancel-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--on-surface-variant);
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.mizuna-reply-cancel-btn:hover {
+  background: color-mix(in srgb, var(--error, #ba1a1a) 15%, transparent);
+  color: var(--error, #ba1a1a);
+}
+
+.mizuna-reply-cancel-btn i {
+  font-size: 1rem;
+}
+

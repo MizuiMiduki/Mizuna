@@ -1,0 +1,2450 @@
+/* =========================================
+   Misskey ドライブ画像選択モーダル (DriveImagePickerModal)
+   ========================================= */
+.mizuna-drive-picker-portal {
+  z-index: 460;
+}
+
+.mizuna-drive-picker-modal {
+  max-width: 560px;
+  max-height: min(85vh, 680px);
+  display: flex;
+  flex-direction: column;
+}
+
+.mizuna-drive-picker-body {
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mizuna-drive-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mizuna-drive-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mizuna-drive-upload-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface-container-high));
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  color: var(--on-surface);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.18s ease;
+}
+
+.mizuna-drive-upload-card:hover {
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface-container-high));
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  transform: translateY(-1px);
+}
+
+.mizuna-drive-upload-card.is-drive-choice {
+  background: color-mix(in srgb, var(--secondary, var(--primary)) 10%, var(--surface-container-high));
+  border-color: color-mix(in srgb, var(--secondary, var(--primary)) 30%, transparent);
+}
+
+.mizuna-drive-upload-card.is-drive-choice:hover {
+  background: color-mix(in srgb, var(--secondary, var(--primary)) 16%, var(--surface-container-high));
+  border-color: color-mix(in srgb, var(--secondary, var(--primary)) 45%, transparent);
+}
+
+.mizuna-drive-upload-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--primary);
+  color: var(--on-primary, #fff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mizuna-drive-upload-icon.is-drive {
+  background: var(--secondary, var(--primary));
+  color: var(--on-secondary, #fff);
+}
+
+.mizuna-drive-upload-icon i {
+  font-size: 1.4rem;
+}
+
+.mizuna-drive-upload-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mizuna-drive-upload-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+
+.mizuna-drive-upload-sub {
+  font-size: 0.76rem;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-drive-upload-arrow {
+  color: var(--primary);
+  font-size: 1.3rem;
+}
+
+.mizuna-drive-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mizuna-drive-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mizuna-drive-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+
+.mizuna-drive-section-title i {
+  font-size: 1.1rem;
+  color: var(--primary);
+}
+
+.mizuna-drive-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-container-high) 50%, transparent);
+  color: var(--on-surface-variant);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.mizuna-drive-status.is-error {
+  color: var(--error, #ba1a1a);
+}
+
+.mizuna-drive-picker-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 2px;
+}
+
+.mizuna-drive-picker-crumb-btn {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.mizuna-drive-picker-crumb-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.mizuna-drive-picker-crumb-btn.is-current,
+.mizuna-drive-picker-crumb-btn:disabled {
+  color: var(--on-surface);
+  cursor: default;
+}
+
+.mizuna-drive-picker-crumb-sep {
+  font-size: 16px;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-drive-picker-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.mizuna-drive-picker-folder-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
+  color: var(--on-surface);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-drive-picker-folder-btn:hover {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface-container-high));
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.mizuna-drive-picker-folder-btn > i:first-child {
+  font-size: 18px;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mizuna-drive-picker-folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-drive-picker-folder-arrow {
+  font-size: 16px;
+  color: var(--on-surface-variant);
+  flex-shrink: 0;
+}
+
+.mizuna-drive-picker-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mizuna-drive-picker-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mizuna-drive-picker-search-wrap > i {
+  position: absolute;
+  left: 10px;
+  font-size: 18px;
+  color: var(--on-surface-variant);
+  pointer-events: none;
+}
+
+.mizuna-drive-picker-search {
+  width: 100%;
+  padding: 7px 12px 7px 34px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
+  color: var(--on-surface);
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.mizuna-drive-picker-search:focus {
+  border-color: var(--primary);
+}
+
+.mizuna-drive-subfilters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mizuna-drive-subfilter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 65%, transparent);
+  color: var(--on-surface);
+  font-size: 0.78rem;
+}
+
+.mizuna-drive-subfilter-item > i {
+  font-size: 16px;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-drive-subfilter-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  max-width: 160px;
+}
+
+.mizuna-drive-date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-drive-date-input {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 65%, transparent);
+  color: var(--on-surface);
+  font-size: 0.76rem;
+}
+
+.mizuna-drive-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.mizuna-drive-item {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: var(--surface-container-high);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mizuna-drive-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mizuna-drive-item:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 50%, transparent);
+}
+
+.mizuna-drive-item.is-selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.mizuna-drive-item.is-attached {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mizuna-drive-select-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--on-primary, #fff);
+  font-size: 0.74rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.mizuna-drive-attached-badge {
+  position: absolute;
+  inset: auto 4px 4px 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.mizuna-drive-more-wrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+}
+
+.mizuna-drive-more-btn {
+  height: 36px;
+  font-size: 0.8rem;
+}
+
+.mizuna-drive-picker-footer {
+  padding: 12px 18px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+  background: var(--surface-container);
+}
+
+.mizuna-drive-confirm-btn {
+  width: 100%;
+  justify-content: center;
+  height: 44px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+/* =========================================
+   カスタム絵文字選択モーダル (CustomEmojiPickerModal)
+   ========================================= */
+.mizuna-emoji-picker-portal {
+  z-index: 470;
+}
+
+.mizuna-emoji-picker-modal {
+  max-width: 560px;
+  max-height: min(85vh, 650px);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+.mizuna-emoji-picker-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mizuna-emoji-picker-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.mizuna-emoji-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mizuna-emoji-mode-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: var(--surface-container);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  border-radius: 12px;
+  padding: 3px;
+}
+
+.mizuna-emoji-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mizuna-emoji-mode-btn i {
+  font-size: 16px;
+}
+
+.mizuna-emoji-mode-btn:hover {
+  color: var(--on-surface);
+  background: color-mix(in srgb, var(--on-surface) 6%, transparent);
+}
+
+.mizuna-emoji-mode-btn.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.mizuna-emoji-picker-instance-badge {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--on-surface-variant);
+  background: color-mix(in srgb, var(--surface-container-high) 80%, transparent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-emoji-picker-controls {
+  padding: 10px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 35%, transparent);
+}
+
+.mizuna-emoji-picker-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-container-high);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+  border-radius: 999px;
+  padding: 4px 12px;
+  transition: border-color 0.15s ease;
+}
+
+.mizuna-emoji-picker-search-bar:focus-within {
+  border-color: var(--primary);
+}
+
+.mizuna-emoji-picker-search-input {
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 0.88rem;
+  color: var(--on-surface);
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+}
+
+.mizuna-emoji-picker-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mizuna-emoji-category-select-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 160px;
+  background: var(--surface-container-low);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  border-radius: 10px;
+  padding: 4px 10px;
+}
+
+.mizuna-emoji-size-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface-container-low);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  border-radius: 10px;
+  padding: 3px 4px;
+}
+
+.mizuna-emoji-size-icon {
+  font-size: 16px;
+  color: var(--on-surface-variant);
+  margin: 0 4px 0 2px;
+}
+
+.mizuna-emoji-size-btn {
+  border: none;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mizuna-emoji-size-btn:hover {
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+  color: var(--on-surface);
+}
+
+.mizuna-emoji-size-btn.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.mizuna-emoji-inspect-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  background: var(--surface-container-low);
+  color: var(--on-surface-variant);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-emoji-inspect-mode-btn i {
+  font-size: 15px;
+}
+
+.mizuna-emoji-inspect-mode-btn:hover {
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+  color: var(--on-surface);
+}
+
+.mizuna-emoji-inspect-mode-btn.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.mizuna-category-icon {
+  font-size: 1.1rem;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-emoji-category-select {
+  border: none;
+  background: transparent;
+  outline: none;
+  color: var(--on-surface);
+  font-size: 0.82rem;
+  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  cursor: pointer;
+}
+
+.mizuna-emoji-picker-body {
+  flex: 1;
+  min-height: 220px;
+  overflow-y: auto;
+  padding: 12px 16px 16px;
+}
+
+.mizuna-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 6px;
+}
+
+.mizuna-emoji-grid.size-md {
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 8px;
+}
+
+.mizuna-emoji-grid.size-lg {
+  grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+  gap: 10px;
+}
+
+.mizuna-emoji-cell-wrap {
+  aspect-ratio: 1 / 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mizuna-emoji-cell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  padding: 4px;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+
+.mizuna-emoji-cell-wrap:hover .mizuna-emoji-cell,
+.mizuna-emoji-cell-wrap.is-inspected .mizuna-emoji-cell {
+  background: var(--surface-container-high);
+  transform: scale(1.12);
+  z-index: 2;
+}
+
+.mizuna-emoji-cell-wrap.is-pinned .mizuna-emoji-cell {
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.mizuna-emoji-cell:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.mizuna-emoji-cell-img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.mizuna-emoji-grid.size-md .mizuna-emoji-cell-img {
+  width: 46px;
+  height: 46px;
+}
+
+.mizuna-emoji-grid.size-lg .mizuna-emoji-cell-img {
+  width: 64px;
+  height: 64px;
+}
+
+/* 拡大・詳細ボタン */
+.mizuna-emoji-zoom-btn {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  background: color-mix(in srgb, var(--surface-container-highest) 90%, transparent);
+  color: var(--on-surface-variant);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+  z-index: 3;
+}
+
+.mizuna-emoji-zoom-btn i {
+  font-size: 11px;
+}
+
+.mizuna-emoji-cell-wrap:hover .mizuna-emoji-zoom-btn,
+.mizuna-emoji-cell-wrap:focus-within .mizuna-emoji-zoom-btn {
+  opacity: 1;
+}
+
+.mizuna-emoji-zoom-btn:hover {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* ピン留めボタン */
+.mizuna-emoji-pin-btn {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  background: color-mix(in srgb, var(--surface-container-highest) 90%, transparent);
+  color: var(--on-surface-variant);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+  z-index: 3;
+}
+
+.mizuna-emoji-pin-btn i {
+  font-size: 11px;
+}
+
+.mizuna-emoji-cell-wrap:hover .mizuna-emoji-pin-btn,
+.mizuna-emoji-pin-btn.is-active,
+.mizuna-emoji-cell-wrap.is-pinned .mizuna-emoji-pin-btn {
+  opacity: 1;
+}
+
+.mizuna-emoji-pin-btn.is-active,
+.mizuna-emoji-cell-wrap.is-pinned .mizuna-emoji-pin-btn {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+/* セクション分割表示 (固定・最近) */
+.mizuna-emoji-section {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--outline-variant) 40%, transparent);
+}
+
+.mizuna-emoji-section-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--on-surface-variant);
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+
+.mizuna-emoji-section-divider {
+  margin-top: 6px;
+  margin-bottom: 10px;
+}
+
+.mizuna-section-icon {
+  font-size: 14px;
+}
+
+.mizuna-section-icon.is-pinned {
+  color: var(--primary);
+}
+
+.mizuna-section-count {
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.mizuna-emoji-more-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 14px 0 6px;
+}
+
+.mizuna-emoji-more-btn {
+  font-size: 0.8rem;
+  height: 36px;
+  border-radius: 999px;
+  padding: 0 16px;
+}
+
+.mizuna-emoji-state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 16px;
+  gap: 12px;
+  text-align: center;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-emoji-state-box.is-error {
+  color: var(--error);
+}
+
+/* 絵文字インスペクタバー */
+.mizuna-emoji-inspector-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  min-height: 72px;
+  background: var(--surface-container-low);
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+}
+
+.mizuna-emoji-inspector-placeholder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-emoji-inspector-placeholder i {
+  font-size: 18px;
+  opacity: 0.75;
+}
+
+.mizuna-emoji-inspector-thumb {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  background: var(--surface-container);
+  padding: 4px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.mizuna-emoji-inspector-thumb:hover {
+  transform: scale(1.06);
+  border-color: var(--primary);
+}
+
+.mizuna-emoji-inspector-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.mizuna-emoji-inspector-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mizuna-emoji-inspector-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mizuna-emoji-inspector-shortcode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.mizuna-emoji-inspector-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+  background: var(--surface-container-high);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.mizuna-emoji-inspector-badge.is-sensitive {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+}
+
+.mizuna-emoji-inspector-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.74rem;
+  color: var(--on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-emoji-inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* 特大拡大＆詳細オーバーレイ */
+.mizuna-emoji-detail-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: color-mix(in srgb, var(--scrim, #000) 48%, transparent);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .mizuna-emoji-cell,
+  .mizuna-emoji-cell-img {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+.mizuna-emoji-detail-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface-container-high);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.mizuna-emoji-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mizuna-emoji-detail-shortcode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  word-break: break-all;
+}
+
+.mizuna-emoji-detail-preview {
+  width: 156px;
+  height: 156px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  background-color: var(--surface-container-low);
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--on-surface) 5%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--on-surface) 5%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--on-surface) 5%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--on-surface) 5%, transparent) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  padding: 12px;
+}
+
+.mizuna-emoji-detail-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.mizuna-emoji-detail-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface-container-low);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.mizuna-emoji-detail-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.mizuna-emoji-detail-label {
+  color: var(--on-surface-variant);
+  font-weight: 600;
+  min-width: 72px;
+  flex-shrink: 0;
+}
+
+.mizuna-emoji-detail-value {
+  color: var(--on-surface);
+  word-break: break-word;
+}
+
+.mizuna-emoji-detail-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Bluesky プラットフォームバッジ・ログインフォーム */
+.mizuna-platform-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.mizuna-platform-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-platform-tab.is-active {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  color: var(--primary, #2b8cbe);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-platform-tab i {
+  font-size: 17px;
+}
+
+.mizuna-bsky-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mizuna-bsky-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mizuna-bsky-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-bsky-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-platform-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.mizuna-platform-badge.is-bluesky {
+  background: color-mix(in srgb, #1185fe 16%, transparent);
+  color: #1185fe;
+}
+
+.mizuna-platform-badge.is-misskey {
+  background: color-mix(in srgb, #86b300 18%, transparent);
+  color: #6b9100;
+}
+
+.mizuna-platform-badge.is-mastodon {
+  background: color-mix(in srgb, #6364ff 16%, transparent);
+  color: #6364ff;
+}
+
+.mizuna-platform-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.mizuna-platform-icon-badge.is-compact {
+  width: 18px;
+  height: 18px;
+}
+
+.mizuna-platform-icon-badge.is-bluesky {
+  background: color-mix(in srgb, #1185fe 14%, transparent);
+  color: #1185fe;
+}
+
+.mizuna-platform-icon-badge.is-misskey {
+  background: color-mix(in srgb, #86b300 16%, transparent);
+  color: #76a100;
+}
+
+.mizuna-platform-icon-badge.is-mastodon {
+  background: color-mix(in srgb, #6364ff 16%, transparent);
+  color: #6364ff;
+}
+
+.mizuna-platform-svg.is-bluesky {
+  color: #1185fe;
+}
+
+.mizuna-platform-svg.is-misskey {
+  color: #86b300;
+}
+
+.mizuna-platform-svg.is-mastodon {
+  color: #6364ff;
+}
+
+.mizuna-picker-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mizuna-picker-multi-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mizuna-picker-multi-btn i {
+  font-size: 16px;
+}
+
+.mizuna-picker-multi-btn.is-active {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 16%, transparent);
+  color: var(--primary, #2b8cbe);
+  border-color: var(--primary, #2b8cbe);
+}
+
+
+
+
+
+
+
+
+
+/* ==========================================
+   Misskey ドライブ管理 (Google Drive / Files 風 UI)
+   ========================================== */
+
+.mizuna-gdrive-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 10px 14px 128px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+}
+
+.mizuna-gdrive-page.is-drag-over {
+  outline: 2px dashed var(--primary, #2b8cbe);
+  outline-offset: -4px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 6%, transparent);
+}
+
+.mizuna-gdrive-top-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mizuna-gdrive-search-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 8px 0 16px;
+  border-radius: 9999px;
+  background: var(--surface-container-high, rgba(128, 128, 128, 0.12));
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.16));
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.mizuna-gdrive-search-pill:focus-within {
+  background: var(--surface, #fff);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-search-icon {
+  font-size: 20px;
+  opacity: 0.7;
+}
+
+.mizuna-gdrive-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.94rem;
+  outline: none;
+}
+
+.mizuna-gdrive-icon-circle {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.8;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.mizuna-gdrive-icon-circle:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary, #2b8cbe);
+  opacity: 1;
+}
+
+.mizuna-gdrive-icon-circle:hover {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.mizuna-gdrive-icon-circle i {
+  font-size: 20px;
+}
+
+.mizuna-gdrive-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+  font-size: 0.8rem;
+}
+
+.mizuna-gdrive-account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgba(128, 128, 128, 0.1);
+}
+
+.mizuna-gdrive-account-chip i {
+  font-size: 16px;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-account-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  outline: none;
+  cursor: pointer;
+}
+
+.mizuna-gdrive-storage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.85;
+}
+
+.mizuna-gdrive-storage-bar {
+  width: 72px;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(128, 128, 128, 0.22);
+  overflow: hidden;
+}
+
+.mizuna-gdrive-storage-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary, #2b8cbe) 35%, transparent);
+}
+
+.mizuna-gdrive-selection-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.mizuna-gdrive-selection-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.is-danger-text {
+  color: #e53935;
+}
+
+.mizuna-gdrive-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mizuna-gdrive-breadcrumbs {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  gap: 2px;
+  scrollbar-width: none;
+}
+
+.mizuna-gdrive-breadcrumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.mizuna-gdrive-crumb-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mizuna-gdrive-crumb-btn:hover:not(:disabled) {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.mizuna-gdrive-crumb-btn.is-current {
+  font-weight: 700;
+  cursor: default;
+}
+
+.mizuna-gdrive-crumb-arrow {
+  font-size: 18px;
+  opacity: 0.5;
+}
+
+.mizuna-gdrive-view-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-sort-select {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.24));
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+}
+
+.mizuna-gdrive-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.mizuna-gdrive-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.mizuna-gdrive-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.28));
+  background: transparent;
+  color: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-gdrive-chip i {
+  font-size: 16px;
+}
+
+.mizuna-gdrive-chip.is-active {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 16%, transparent);
+  color: var(--primary, #2b8cbe);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.mizuna-gdrive-section-title {
+  margin: 4px 2px 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.mizuna-gdrive-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.mizuna-gdrive-folder-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-container, rgba(128, 128, 128, 0.08));
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-gdrive-folder-item:hover {
+  background: var(--surface-container-high, rgba(128, 128, 128, 0.14));
+}
+
+.mizuna-gdrive-folder-item.is-selected {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-folder-icon {
+  font-size: 22px;
+  color: #5f6368;
+}
+
+.dark .mizuna-gdrive-folder-icon {
+  color: #c4c7c5;
+}
+
+.mizuna-gdrive-folder-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mizuna-gdrive-item-name {
+  font-size: 0.86rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-gdrive-item-sub {
+  font-size: 0.74rem;
+  opacity: 0.65;
+}
+
+.mizuna-gdrive-select-check {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  width: 0;
+  height: 24px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  flex-shrink: 0;
+  transition: width 0.14s ease, opacity 0.14s ease;
+}
+
+.mizuna-gdrive-folder-item:hover .mizuna-gdrive-select-check,
+.mizuna-gdrive-file-card:hover .mizuna-gdrive-select-check,
+.mizuna-gdrive-select-check.is-visible,
+.mizuna-gdrive-select-check.is-checked {
+  width: 24px;
+  opacity: 0.72;
+}
+
+.mizuna-gdrive-select-check:hover,
+.mizuna-gdrive-select-check.is-checked {
+  opacity: 1 !important;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-select-check i {
+  font-size: 19px;
+}
+
+.mizuna-gdrive-file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.mizuna-gdrive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mizuna-gdrive-file-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--surface-container, rgba(128, 128, 128, 0.08));
+  border: 1px solid transparent;
+  overflow: visible;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-gdrive-file-card:hover {
+  background: var(--surface-container-high, rgba(128, 128, 128, 0.14));
+}
+
+.mizuna-gdrive-file-card.is-selected {
+  background: color-mix(in srgb, var(--primary, #2b8cbe) 14%, transparent);
+  border-color: var(--primary, #2b8cbe);
+}
+
+.mizuna-gdrive-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 6px 8px;
+}
+
+.mizuna-gdrive-card-header .mizuna-gdrive-item-name {
+  flex: 1;
+}
+
+.mizuna-gdrive-type-icon {
+  font-size: 18px;
+  color: var(--primary, #2b8cbe);
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-file-thumb {
+  position: relative;
+  width: calc(100% - 12px);
+  margin: 0 6px 6px;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.1);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mizuna-gdrive-file-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mizuna-gdrive-file-thumb img.is-sensitive {
+  filter: blur(12px) scale(1.06);
+}
+
+.mizuna-gdrive-file-card.is-list {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+}
+
+.mizuna-gdrive-file-card.is-list .mizuna-gdrive-file-thumb {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-list-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mizuna-gdrive-menu-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.mizuna-gdrive-popover {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 40;
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--surface-container-low, var(--surface, #fff));
+  color: var(--text_color, #1a1a1a);
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.22));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mizuna-gdrive-popover button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mizuna-gdrive-popover button:hover {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.mizuna-gdrive-popover button.is-danger {
+  color: #e53935;
+}
+
+.mizuna-gdrive-popover button i {
+  font-size: 18px;
+}
+
+.mizuna-gdrive-fab-wrap {
+  position: fixed;
+  right: 20px;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+}
+
+.mizuna-gdrive-fab {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 20px 0 16px;
+  border: none;
+  border-radius: 16px !important;
+  background: var(--primary-container, #c7e7ff);
+  color: var(--on-primary-container, var(--text_color, #181c20));
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16) !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mizuna-gdrive-fab::before,
+.mizuna-gdrive-fab::after {
+  display: none !important;
+}
+
+@media (hover: hover) {
+  .mizuna-gdrive-fab:hover:not(:disabled) {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22) !important;
+  }
+}
+
+.mizuna-gdrive-fab i {
+  font-size: 22px;
+  transition: transform 0.16s ease;
+}
+
+.mizuna-gdrive-fab i.is-rotated {
+  transform: rotate(45deg);
+}
+
+.mizuna-gdrive-new-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 1;
+  min-width: 230px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--surface-container-low, var(--surface, #fff));
+  color: var(--text_color, #1a1a1a);
+  border: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    visibility 0s linear 0.15s;
+}
+
+.mizuna-gdrive-new-menu.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 0.15s ease,
+    visibility 0s linear 0s;
+}
+
+.mizuna-gdrive-new-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mizuna-gdrive-new-menu button:hover:not(:disabled) {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.mizuna-gdrive-new-menu button i {
+  font-size: 20px;
+  color: var(--primary, #2b8cbe);
+}
+
+.mizuna-drive-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #e53935 12%, transparent);
+  border: 1px solid color-mix(in srgb, #e53935 40%, transparent);
+  font-size: 0.85rem;
+}
+
+.mizuna-drive-loading,
+.mizuna-drive-empty-state,
+.mizuna-drive-empty-folder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 16px;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.mizuna-drive-empty-state i,
+.mizuna-drive-empty-folder i {
+  font-size: 44px;
+  opacity: 0.55;
+}
+
+.mizuna-drive-file-icon-box i {
+  font-size: 36px;
+  opacity: 0.6;
+}
+
+.mizuna-drive-nsfw-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: rgba(211, 47, 47, 0.9);
+  color: #fff;
+}
+
+.mizuna-drive-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+html:has(.mizuna-drive-modal-backdrop),
+body:has(.mizuna-drive-modal-backdrop) {
+  overflow: hidden;
+}
+
+.mizuna-drive-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+
+.mizuna-drive-modal {
+  width: 100%;
+  max-width: 440px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-radius: 18px;
+  padding: 18px;
+  background: var(--surface-container-low, var(--surface, #fff));
+  color: var(--text_color, #1a1a1a);
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.25));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+
+.mizuna-drive-modal h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.mizuna-drive-modal-preview {
+  width: 100%;
+  max-height: 220px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mizuna-drive-modal-preview img {
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+}
+
+.mizuna-drive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+}
+
+.mizuna-drive-field span {
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.mizuna-drive-field input,
+.mizuna-drive-field textarea,
+.mizuna-drive-field select {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.3));
+  background: transparent;
+  color: inherit;
+  font-size: 0.88rem;
+  font-family: inherit;
+}
+
+.mizuna-drive-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.mizuna-drive-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.mizuna-drive-modal-actions-split {
+  justify-content: space-between;
+}
+
+.mizuna-drive-modal-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mizuna-drive-modal-actions-group.is-primary {
+  margin-left: auto;
+  flex-wrap: nowrap;
+}
+
+.mizuna-btn-error-text {
+  background: transparent !important;
+  color: var(--error, #e53935) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.mizuna-gdrive-modal-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  opacity: 0.8;
+}
+
+.mizuna-gdrive-modal-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================
+   上に戻るボタン (ScrollToTopButton)
+   ========================================== */
+
+.mizuna-scroll-top-btn {
+  position: fixed;
+  right: 20px;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  z-index: 88;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  border: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.28));
+  background: var(--surface-container-high, rgba(255, 255, 255, 0.92));
+  color: var(--text_color, #181c20);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, bottom 0.2s ease;
+}
+
+.mizuna-scroll-top-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary, #2b8cbe), 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+
+.mizuna-scroll-top-btn.is-above-fab {
+  bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+}
+
+.mizuna-scroll-top-btn.is-no-dock {
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.mizuna-scroll-top-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.mizuna-scroll-top-btn i {
+  font-size: 20px;
+}
+
+/* =========================================================
+   Video Thumbnail & In-App Video Player
+   ========================================================= */
+.mizuna-video-thumb-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.58);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.mizuna-video-thumb-badge i {
+  font-size: 22px;
+  margin-left: 2px;
+}
+
+.mizuna-gdrive-file-card.is-list .mizuna-gdrive-file-thumb .mizuna-video-thumb-badge {
+  width: 24px;
+  height: 24px;
+}
+
+.mizuna-gdrive-file-card.is-list .mizuna-gdrive-file-thumb .mizuna-video-thumb-badge i {
+  font-size: 16px;
+  margin-left: 1px;
+}
+
+.mizuna-note-video-placeholder {
+  width: 100%;
+  height: 100%;
+  min-height: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.16);
+  color: var(--on-surface-variant);
+}
+
+.mizuna-note-video-placeholder i {
+  font-size: 36px;
+}
+
+.mizuna-video-poster-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 160px;
+  max-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mizuna-video-poster-wrap img {
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+}
+
+.mizuna-video-poster-fallback {
+  width: 100%;
+  height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--on-surface-variant);
+}
+
+.mizuna-video-poster-fallback i {
+  font-size: 48px;
+  opacity: 0.6;
+}
+
+.mizuna-video-poster-fallback.is-lightbox {
+  width: min(86vw, 480px);
+  height: min(56vh, 320px);
+  border-radius: 12px;
+  background: rgba(24, 24, 28, 0.9);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.mizuna-video-play-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 52px;
+  height: 52px;
+  min-width: 52px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: rgba(0, 0, 0, 0.65);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.mizuna-video-play-btn:hover {
+  transform: translate(-50%, -50%) scale(1.06);
+  background: rgba(0, 0, 0, 0.82);
+}
+
+.mizuna-video-play-btn i {
+  font-size: 30px;
+  margin-left: 2px;
+}
+
+.mizuna-video-play-btn.is-large {
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+}
+
+.mizuna-video-play-btn.is-large i {
+  font-size: 36px;
+}
+
+.mizuna-drive-modal-video {
+  width: 100%;
+  max-height: 220px;
+  border-radius: 8px;
+  background: #000000;
+  display: block;
+}
+
+.mizuna-lightbox-video-poster {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: pointer;
+}
+
+.mizuna-lightbox-video {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  background: #000000;
+  outline: none;
+  pointer-events: auto;
+}
+
+.mizuna-media-video-placeholder,
+.mizuna-drive-picker-video-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--on-surface-variant);
+}
+
+.mizuna-media-video-placeholder i,
+.mizuna-drive-picker-video-placeholder i {
+  font-size: 32px;
+}
+
+.mizuna-media-folder-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 65%, transparent);
+  color: var(--on-surface);
+  font-size: 0.78rem;
+}
+
+.mizuna-media-folder-picker > i {
+  font-size: 16px;
+  color: var(--primary);
+}
+
+.mizuna-media-folder-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  max-width: 170px;
+}
+
+.mizuna-drive-modal-preview {
+  position: relative;
+}
+
+.mizuna-drive-modal-zoom-btn {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.mizuna-drive-modal-zoom-btn:hover {
+  background: rgba(0, 0, 0, 0.8);
+  transform: scale(1.06);
+}
+
+.mizuna-drive-modal-zoom-btn i {
+  font-size: 19px;
+}
+
+.mizuna-drive-lightbox-img {
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mizuna-drive-lightbox-img.is-rotated-sideways {
+  max-width: min(74vh, 74dvh);
+  max-height: 90vw;
+}
+
+.mizuna-lightbox-folder-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-highest) 90%, transparent);
+  color: var(--on-surface);
+  font-size: 0.78rem;
+}
+
+.mizuna-lightbox-folder-picker > i {
+  font-size: 16px;
+  color: var(--primary);
+}
+
+.mizuna-lightbox-folder-picker > select {
+  border: none;
+  background: transparent;
+  color: var(--on-surface);
+  font-size: 0.78rem;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  max-width: 140px;
+}
+
+.mizuna-lightbox-folder-picker > select option {
+  color: var(--on-surface);
+  background: var(--surface-container);
+}
+
+.mizuna-drive-inline-folder-trigger {
+  align-self: flex-start;
+  margin-top: 6px !important;
+}
+
+.mizuna-drive-inline-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  width: 100%;
+  flex-wrap: nowrap;
+}
+
+.mizuna-drive-inline-folder-row input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: var(--mizuna-radius-pill, 999px);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 75%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
+  color: var(--on-surface);
+  font-size: 0.82rem;
+}
+
+.mizuna-drive-inline-folder-row .mizuna-btn {
+  flex-shrink: 0;
+}
+
+.mizuna-drive-inline-folder-row.is-compact {
+  margin-top: 0;
+}
+
+.mizuna-drive-inline-folder-row.is-lightbox {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.mizuna-lightbox-new-folder-btn {
+  padding: 0 10px !important;
+}
+
+.mizuna-media-folder-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mizuna-media-folder-trigger {
+  max-width: 190px;
+}
+
+.mizuna-media-folder-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

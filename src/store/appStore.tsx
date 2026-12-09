@@ -132,6 +132,8 @@ export interface AttachedImageItem {
   driveFileId?: string;
   /** Misskey向けの画像単位センシティブフラグ */
   isSensitive?: boolean;
+  /** Misskeyドライブへのアップロード先フォルダID（null/undefined は最上位） */
+  uploadFolderId?: string | null;
   /** Bluesky / Mastodon向けの画像代替テキスト (ALT) */
   alt?: string;
   /** ドライブ取得時の初期センシティブ状態（リセット時および更新判定用） */
@@ -216,6 +218,7 @@ interface AppContextValue {
   removeAttachedImage: (id: string) => void;
   setAttachedImageRawFile: (id: string, rawFile: File) => void;
   toggleAttachedImageSensitive: (id: string) => void;
+  setAttachedImageUploadFolder: (id: string, folderId: string | null) => void;
   updateAttachedImageAlt: (id: string, alt: string) => void;
   updateAttachedImage: (
     id: string,
@@ -281,6 +284,10 @@ interface AppContextValue {
   setReplyTargetNote: Setter<MisskeyNote | null>;
   startReply: (note: MisskeyNote) => void;
   cancelReply: () => void;
+
+  // セッション内投稿失敗アカウント追跡
+  failedPostAccountIds: Accessor<number[]>;
+  setFailedPostAccountIds: Setter<number[]>;
 
   // 多言語対応 (i18n)
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
@@ -372,6 +379,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [toasts, setToasts] = createSignal<ToastItem[]>([]);
   const [dialogConfig, setDialogConfig] = createSignal<DialogConfig | null>(null);
   const [isSyncingAccounts, setIsSyncingAccounts] = createSignal(false);
+  const [failedPostAccountIds, setFailedPostAccountIds] = createSignal<number[]>([]);
 
   const showToast = (message: string, type: ToastType = 'info', title?: string) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -1435,11 +1443,95 @@ export function AppProvider(props: { children: JSX.Element }) {
     };
   });
 
+  const createVideoThumbnailUrl = (objectUrl: string): Promise<string | undefined> => {
+    if (typeof document === 'undefined') return Promise.resolve(undefined);
+    return new Promise((resolve) => {
+      const video = document.createElement('video');
+      let settled = false;
+      const finish = (result: string | undefined) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        video.removeAttribute('src');
+        video.load();
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish(undefined), 3000);
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.onloadeddata = () => {
+        try {
+          if (video.duration && Number.isFinite(video.duration) && video.duration > 0.2) {
+            video.currentTime = Math.min(0.1, video.duration / 2);
+            return;
+          }
+          captureFrame();
+        } catch {
+          finish(undefined);
+        }
+      };
+      const captureFrame = () => {
+        try {
+          const w = video.videoWidth;
+          const h = video.videoHeight;
+          if (!w || !h) {
+            finish(undefined);
+            return;
+          }
+          const maxDim = 480;
+          const scale = Math.min(1, maxDim / Math.max(w, h));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(w * scale));
+          canvas.height = Math.max(1, Math.round(h * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            finish(undefined);
+            return;
+          }
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(
+            (blob) => {
+              finish(blob ? URL.createObjectURL(blob) : undefined);
+            },
+            'image/webp',
+            0.8
+          );
+        } catch {
+          finish(undefined);
+        }
+      };
+      video.onseeked = captureFrame;
+      video.onerror = () => finish(undefined);
+      video.src = objectUrl;
+    });
+  };
+
   const processThumbnailAndCompression = async (
     id: string,
     file: File,
     fallbackUrl: string
   ) => {
+    if (file.type.startsWith('video/')) {
+      const videoThumb = await createVideoThumbnailUrl(fallbackUrl);
+      let alive = false;
+      setAttachedImages((prev) =>
+        prev.map((img) => {
+          if (img.id !== id) return img;
+          alive = true;
+          return {
+            ...img,
+            thumbUrl: videoThumb,
+            compressedSize: file.size,
+          };
+        })
+      );
+      if (!alive && videoThumb) {
+        URL.revokeObjectURL(videoThumb);
+      }
+      return;
+    }
+
     const thumbUrl = (await createThumbnailUrl(file)) ?? fallbackUrl;
     let alive = false;
     setAttachedImages((prev) =>
@@ -1481,7 +1573,9 @@ export function AppProvider(props: { children: JSX.Element }) {
 
   // 添付画像の追加（Base64変換ではなくゼロコピーの ObjectURL を使用してCPU・メモリ・バッテリー消費を削減）
   const addAttachedFiles = (fileList: FileList | File[]) => {
-    const incoming = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    const incoming = Array.from(fileList).filter(
+      (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
+    );
     if (incoming.length === 0) return;
 
     const current = attachedImages();
@@ -1516,8 +1610,9 @@ export function AppProvider(props: { children: JSX.Element }) {
         let activeFile = item.file;
         let activeDataUrl = item.dataUrl;
 
-        // 設定で署名または透かし付与が有効化されている場合、自動で合成
-        if ((shouldAutoSignature && signatureText) || (shouldAutoWatermark && watermarkText)) {
+        // 設定で署名または透かし付与が有効化されている場合、画像のみ自動で合成
+        const isVideoFile = activeFile.type.startsWith('video/');
+        if (!isVideoFile && ((shouldAutoSignature && signatureText) || (shouldAutoWatermark && watermarkText))) {
           try {
             const processed = await editImageOptimized(activeFile, {
               signature: shouldAutoSignature && signatureText ? {
@@ -1608,16 +1703,17 @@ export function AppProvider(props: { children: JSX.Element }) {
     }
 
     const newItems: AttachedImageItem[] = uniqueIncoming.map((df) => {
-      const placeholderFile = new File([], df.name || 'drive_image.webp', {
+      const isVideo = Boolean(df.type?.startsWith('video/'));
+      const placeholderFile = new File([], df.name || (isVideo ? 'drive_video.mp4' : 'drive_image.webp'), {
         type: df.type || 'image/webp',
       });
       return {
         id: `drive_${df.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: df.name || 'drive_image.webp',
+        name: df.name || (isVideo ? 'drive_video.mp4' : 'drive_image.webp'),
         file: placeholderFile,
         rawFile: placeholderFile,
         dataUrl: df.url,
-        thumbUrl: df.thumbnailUrl || df.url,
+        thumbUrl: isVideo ? df.thumbnailUrl || undefined : df.thumbnailUrl || df.url,
         originalSize: df.size ?? 0,
         compressedSize: df.size ?? 0,
         driveFileId: df.id,
@@ -1646,6 +1742,12 @@ export function AppProvider(props: { children: JSX.Element }) {
   const toggleAttachedImageSensitive = (id: string) => {
     setAttachedImages((prev) =>
       prev.map((item) => (item.id === id ? { ...item, isSensitive: !item.isSensitive } : item))
+    );
+  };
+
+  const setAttachedImageUploadFolder = (id: string, folderId: string | null) => {
+    setAttachedImages((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, uploadFolderId: folderId } : item))
     );
   };
 
@@ -2700,6 +2802,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     removeAttachedImage,
     setAttachedImageRawFile,
     toggleAttachedImageSensitive,
+    setAttachedImageUploadFolder,
     updateAttachedImageAlt,
     updateAttachedImage,
     revertAttachedImage,
@@ -2750,6 +2853,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     setReplyTargetNote,
     startReply,
     cancelReply,
+    failedPostAccountIds,
+    setFailedPostAccountIds,
     t,
   };
 

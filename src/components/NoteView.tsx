@@ -1,4 +1,4 @@
-import { Portal } from '@solidjs/web';
+import { clientOnly, Portal } from '@solidjs/web';
 import {
   createEffect,
   createMemo,
@@ -19,11 +19,14 @@ import { countBlueskyGraphemes, createBlueskyPost } from '../services/blueskyApi
 import { createMastodonStatus } from '../services/mastodonApi';
 import { getEffectivePlatformCapabilities } from '../utils/platformCapabilities';
 import {
+  createDriveFolder,
   createMisskeyNote,
+  fetchDriveFolders,
   fetchServerHashtagList,
   updateMisskeyDriveFileSensitive,
   uploadImagesToDrive,
   type HashtagItem,
+  type MisskeyDriveFolder,
   type MisskeyFile,
   type MisskeyPollParam,
 } from '../services/misskeyApi';
@@ -66,11 +69,25 @@ import { getRecentHashtags, addRecentHashtag } from '../utils/hashtagStorage';
 import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmojiStorage';
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
-import { ToolsEditorModal } from './ToolsEditorModal';
+import { ModalActions } from './ModalActions';
 import { buildToolsEditorPresets } from '../utils/toolsBridge';
-import { DraftsModal } from './DraftsModal';
-import { DriveImagePickerModal } from './DriveImagePickerModal';
-import { CustomEmojiPickerModal } from './CustomEmojiPickerModal';
+
+const ToolsEditorModal = clientOnly(() => import('./ToolsEditorModal'), {
+  lazy: true,
+  export: 'ToolsEditorModal',
+});
+const DraftsModal = clientOnly(() => import('./DraftsModal'), {
+  lazy: true,
+  export: 'DraftsModal',
+});
+const DriveImagePickerModal = clientOnly(() => import('./DriveImagePickerModal'), {
+  lazy: true,
+  export: 'DriveImagePickerModal',
+});
+const CustomEmojiPickerModal = clientOnly(() => import('./CustomEmojiPickerModal'), {
+  lazy: true,
+  export: 'CustomEmojiPickerModal',
+});
 
 export function NoteView() {
   const {
@@ -116,6 +133,7 @@ export function NoteView() {
     removeAttachedImage,
     setAttachedImageRawFile,
     toggleAttachedImageSensitive,
+    setAttachedImageUploadFolder,
     updateAttachedImageAlt,
     updateAttachedImage,
     revertAttachedImage,
@@ -129,6 +147,8 @@ export function NoteView() {
     setPendingOpenDraftsModal,
     replyTargetNote,
     cancelReply,
+    failedPostAccountIds,
+    setFailedPostAccountIds,
     showToast,
     openDialog,
     closeDialog,
@@ -137,6 +157,8 @@ export function NoteView() {
   } = useApp();
 
   const [isDraftsModalOpen, setIsDraftsModalOpen] = createSignal(false);
+  const [isFailedAccountsModalOpen, setIsFailedAccountsModalOpen] = createSignal(false);
+  const [selectedFailedAccountIds, setSelectedFailedAccountIds] = createSignal<number[]>([]);
   createEffect(
     () => pendingOpenDraftsModal(),
     (shouldOpen) => {
@@ -152,6 +174,73 @@ export function NoteView() {
   const [isSending, setIsSending] = createSignal(false);
   const [sendingStatus, setSendingStatus] = createSignal('');
   const [previewModalImageId, setPreviewModalImageId] = createSignal<string | null>(null);
+  const [uploadFolderId, setUploadFolderId] = createSignal<string | null>(null);
+  const [driveFoldersForUpload, setDriveFoldersForUpload] = createSignal<MisskeyDriveFolder[]>([]);
+  const [isUploadFolderModalOpen, setIsUploadFolderModalOpen] = createSignal(false);
+  const [draftBulkUploadFolderId, setDraftBulkUploadFolderId] = createSignal<string | null>(null);
+  const [isCreatingUploadFolder, setIsCreatingUploadFolder] = createSignal(false);
+  const [newUploadFolderName, setNewUploadFolderName] = createSignal('');
+  const [isSubmittingUploadFolder, setIsSubmittingUploadFolder] = createSignal(false);
+  let loadedUploadFoldersAccountId: number | null = null;
+  const [playingLightboxVideoId, setPlayingLightboxVideoId] = createSignal<string | null>(null);
+  createEffect(
+    () => previewModalImageId(),
+    () => {
+      setPlayingLightboxVideoId(null);
+    }
+  );
+  createEffect(
+    () => currentUser()?.id ?? null,
+    (accId) => {
+      setUploadFolderId(null);
+      if (accId !== loadedUploadFoldersAccountId) {
+        setDriveFoldersForUpload([]);
+        loadedUploadFoldersAccountId = null;
+      }
+    }
+  );
+
+  const failedPostAccounts = createMemo(() => {
+    const ids = failedPostAccountIds();
+    if (ids.length === 0) return [];
+    const accMap = new Map(accounts().map((acc) => [acc.id, acc]));
+    return ids.map((id) => accMap.get(id)).filter((acc): acc is AccountRecord => Boolean(acc));
+  });
+
+  const handleCreateUploadFolder = async (targetItemId?: string) => {
+    const acc = currentUser();
+    const name = newUploadFolderName().trim();
+    if (isSubmittingUploadFolder()) return;
+    if (!name) {
+      showToast('フォルダ名を入力してください', 'warning');
+      return;
+    }
+    if (!acc) return;
+    setIsSubmittingUploadFolder(true);
+    try {
+      const created = await createDriveFolder(acc, name, null);
+      setDriveFoldersForUpload((prev) => [created, ...prev]);
+      if (targetItemId) {
+        setAttachedImageUploadFolder(targetItemId, created.id);
+      } else {
+        setDraftBulkUploadFolderId(created.id);
+        setUploadFolderId(created.id);
+        for (const item of attachedImages()) {
+          if (!item.driveFileId) {
+            setAttachedImageUploadFolder(item.id, created.id);
+          }
+        }
+      }
+      setNewUploadFolderName('');
+      setIsCreatingUploadFolder(false);
+      showToast(`フォルダ「${created.name}」を作成しました`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'フォルダの作成に失敗しました', 'error');
+    } finally {
+      setIsSubmittingUploadFolder(false);
+    }
+  };
+
   const previewModalImage = createMemo(() => {
     const id = previewModalImageId();
     if (!id) return null;
@@ -690,6 +779,30 @@ export function NoteView() {
     }
   );
 
+  createEffect(
+    () => isUploadFolderModalOpen(),
+    (open) => {
+      if (open) {
+        const unregister = pushModalBackHandler(() => {
+          setIsUploadFolderModalOpen(false);
+        });
+        return unregister;
+      }
+    }
+  );
+
+  createEffect(
+    () => isFailedAccountsModalOpen(),
+    (open) => {
+      if (open) {
+        const unregister = pushModalBackHandler(() => {
+          setIsFailedAccountsModalOpen(false);
+        });
+        return unregister;
+      }
+    }
+  );
+
   let viewContainerRef: HTMLDivElement | undefined;
   let composerRef: HTMLElement | undefined;
   let cwSectionRef: HTMLDivElement | undefined;
@@ -701,6 +814,29 @@ export function NoteView() {
 
   const platformCaps = createMemo(() => getEffectivePlatformCapabilities(targetAccounts()));
   const hasBlueskyTarget = createMemo(() => platformCaps().hasBlueskyTarget);
+
+  createEffect(
+    () => ({
+      acc: currentUser(),
+      supportsDrive: platformCaps().supportsDrive,
+      hasLocalFiles: attachedImages().some((item) => !item.driveFileId),
+    }),
+    ({ acc, supportsDrive, hasLocalFiles }) => {
+      if (!acc || !supportsDrive || !hasLocalFiles) return;
+      const accId = acc.id ?? null;
+      if (accId !== null && loadedUploadFoldersAccountId === accId) return;
+      loadedUploadFoldersAccountId = accId;
+      void fetchDriveFolders(acc, { folderId: null, limit: 50 })
+        .then((folders) => {
+          if (currentUser()?.id === acc.id) {
+            setDriveFoldersForUpload(folders);
+          }
+        })
+        .catch(() => {
+          // フォルダ取得失敗時はルートのみ選択可能のままにする
+        });
+    }
+  );
 
   const maxCharCount = createMemo(() => {
     const base = platformCaps().maxChars;
@@ -1228,6 +1364,11 @@ export function NoteView() {
 
     const images = attachedImages();
     if (images.length > 0) {
+      const hasVideo = images.some((item) => item.file.type.startsWith('video/'));
+      if (hasVideo && targets.some((acc) => isBlueskyAccount(acc))) {
+        showToast('Bluesky への動画投稿は現在未対応です', 'warning');
+        return;
+      }
       if (targets.length === 1) {
         if (
           !isBlueskyAccount(targets[0]) &&
@@ -1270,11 +1411,13 @@ export function NoteView() {
       const localFiles: File[] = [];
       const localSensitiveFlags: boolean[] = [];
       const localFileAlts: string[] = [];
+      const localFolderIds: (string | null)[] = [];
       for (const item of images) {
         if (!item.driveFileId) {
           localFiles.push(item.compressedFile ?? item.file);
           localSensitiveFlags.push(Boolean(item.isSensitive));
           localFileAlts.push(item.alt ?? '');
+          localFolderIds.push(item.uploadFolderId ?? uploadFolderId() ?? null);
         }
       }
 
@@ -1289,7 +1432,8 @@ export function NoteView() {
             localFiles,
             targetAcc,
             onStatus,
-            localSensitiveFlags
+            localSensitiveFlags,
+            targetAcc.id === user.id ? localFolderIds : undefined
           );
         }
         const driveSensitiveUpdates = images.filter(
@@ -1409,7 +1553,9 @@ export function NoteView() {
         }
 
         showToast(t('note.sent'), 'success');
+        setFailedPostAccountIds([]);
         clearNoteForm(false);
+        setUploadFolderId(null);
         setMultiAccountIds([]);
         cancelReply();
         setShowPreview(false);
@@ -1516,18 +1662,20 @@ export function NoteView() {
         );
 
         const failedIds: number[] = [];
-        let successCount = 0;
+        const succeededIds: number[] = [];
         results.forEach((res, idx) => {
+          const accId = targets[idx].id;
           if (res.status === 'fulfilled') {
-            successCount++;
+            if (accId !== undefined) succeededIds.push(accId);
           } else {
-            const accId = targets[idx].id;
             if (accId !== undefined) failedIds.push(accId);
           }
         });
+        const successCount = succeededIds.length;
 
         if (failedIds.length === 0) {
           showToast(t('note.multi_sent', { count: successCount }), 'success');
+          setFailedPostAccountIds([]);
           clearNoteForm(false);
           setMultiAccountIds([]);
           cancelReply();
@@ -1536,6 +1684,10 @@ export function NoteView() {
             fileInputRef.value = '';
           }
         } else if (successCount > 0) {
+          setFailedPostAccountIds((prev) => {
+            const remaining = prev.filter((id) => !succeededIds.includes(id));
+            return Array.from(new Set([...remaining, ...failedIds]));
+          });
           showToast(
             t('note.multi_partial_sent', {
               success: successCount,
@@ -1545,11 +1697,18 @@ export function NoteView() {
           );
           setMultiAccountIds(failedIds);
         } else {
+          setFailedPostAccountIds((prev) => Array.from(new Set([...prev, ...failedIds])));
           showToast(t('note.send_failed'), 'error');
         }
       }
     } catch (err) {
       console.error('Send note error:', err);
+      const targetIds = targets
+        .map((acc) => acc.id)
+        .filter((id): id is number => id !== undefined);
+      if (targetIds.length > 0) {
+        setFailedPostAccountIds((prev) => Array.from(new Set([...prev, ...targetIds])));
+      }
       showToast(t('note.send_failed'), 'error');
     } finally {
       setIsSending(false);
@@ -2686,35 +2845,51 @@ export function NoteView() {
                     onTouchCancel={handleThumbTouchEnd}
                     onClick={() => handleOpenPreview(item)}
                   >
-                    <Show when={item.thumbUrl} keyed>
-                      {(thumb) => (
-                        <img
-                          class="input_image_preview"
-                          src={thumb}
-                          alt={item.name}
-                          data-name={item.name}
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      )}
+                    <Show
+                      when={!item.file.type.startsWith('video/') || Boolean(item.thumbUrl)}
+                      fallback={
+                        <div class="mizuna-media-video-placeholder">
+                          <i>movie</i>
+                        </div>
+                      }
+                    >
+                      <Show when={item.thumbUrl} keyed>
+                        {(thumb) => (
+                          <img
+                            class="input_image_preview"
+                            src={thumb}
+                            alt={item.name}
+                            data-name={item.name}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        )}
+                      </Show>
+                    </Show>
+                    <Show when={item.file.type.startsWith('video/')}>
+                      <span class="mizuna-video-thumb-badge" aria-hidden="true">
+                        <i>play_arrow</i>
+                      </span>
                     </Show>
                     <div class="mizuna-media-zoom-hint">
                       <i>zoom_in</i>
                     </div>
 
-                    <button
-                      type="button"
-                      class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
-                      title={t('note.edit_image')}
-                      aria-label={t('note.edit_image')}
-                      disabled={fetchingDriveImageId() === item.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleOpenImageEditor(item);
-                      }}
-                    >
-                      <i>{fetchingDriveImageId() === item.id ? 'hourglass_empty' : 'edit'}</i>
-                    </button>
+                    <Show when={!item.file.type.startsWith('video/')}>
+                      <button
+                        type="button"
+                        class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
+                        title={t('note.edit_image')}
+                        aria-label={t('note.edit_image')}
+                        disabled={fetchingDriveImageId() === item.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleOpenImageEditor(item);
+                        }}
+                      >
+                        <i>{fetchingDriveImageId() === item.id ? 'hourglass_empty' : 'edit'}</i>
+                      </button>
+                    </Show>
                     <Show when={platformCaps().supportsImageSensitive}>
                       <button
                         type="button"
@@ -2768,6 +2943,31 @@ export function NoteView() {
               <span>
                 <b>{attachedImages().length}</b> / 16 枚
               </span>
+              <Show
+                when={
+                  platformCaps().supportsDrive &&
+                  attachedImages().some((item) => !item.driveFileId)
+                }
+              >
+                <button
+                  type="button"
+                  class="mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-media-folder-trigger"
+                  aria-label="アップロード先フォルダを一括設定"
+                  title="アップロード先フォルダを一括設定"
+                  onClick={() => {
+                    setDraftBulkUploadFolderId(uploadFolderId());
+                    setIsCreatingUploadFolder(false);
+                    setNewUploadFolderName('');
+                    setIsUploadFolderModalOpen(true);
+                  }}
+                >
+                  <i>folder</i>
+                  <span>
+                    {driveFoldersForUpload().find((f) => f.id === uploadFolderId())?.name ??
+                      '最上位'}
+                  </span>
+                </button>
+              </Show>
             </div>
           </div>
         </Show>
@@ -2985,6 +3185,32 @@ export function NoteView() {
                 </span>
               </span>
             </div>
+
+            <Show when={failedPostAccounts().length > 0}>
+              <HoldHoverTip
+                label="送信失敗アカウント"
+                sublabel="タップして失敗したアカウント一覧を確認"
+                placement="top"
+              >
+                <button
+                  type="button"
+                  id="failed_accounts_button"
+                  class="mizuna-composer-failed-btn"
+                  onClick={() => {
+                    const allFailedIds = failedPostAccounts()
+                      .map((acc) => acc.id)
+                      .filter((id): id is number => id !== undefined);
+                    setSelectedFailedAccountIds(allFailedIds);
+                    setIsFailedAccountsModalOpen(true);
+                  }}
+                  aria-label="送信に失敗したアカウント一覧を表示"
+                  title="送信に失敗したアカウント一覧を表示"
+                >
+                  <i>error_outline</i>
+                  <span class="mizuna-chip-count">{failedPostAccounts().length}</span>
+                </button>
+              </HoldHoverTip>
+            </Show>
 
             <HoldHoverTip label={t('draft.title')} sublabel={t('draft.tip_save_and_restore')} placement="top">
               <button
@@ -3288,6 +3514,8 @@ export function NoteView() {
                 <For each={attachedImages()}>
                   {(item) => {
                     const isSelected = createMemo(() => item.id === previewModalImageId());
+                    const isVideo = () => item.file.type.startsWith('video/');
+                    const isPlaying = () => playingLightboxVideoId() === item.id;
                     return (
                       <div
                         class="mizuna-lightbox-slide"
@@ -3299,17 +3527,74 @@ export function NoteView() {
                           setPreviewModalImageId(null);
                         }}
                       >
-                        <img
-                          id={isSelected() ? 'modalImage' : undefined}
-                          class="mizuna-lightbox-img"
-                          src={item.dataUrl}
-                          alt={item.name || ''}
-                          data-name={item.name || ''}
-                          decoding="async"
-                          draggable={false}
-                          onDragStart={(e) => e.preventDefault()}
-                          onClick={(e) => e.stopPropagation()}
-                        />
+                        <Show
+                          when={isVideo()}
+                          fallback={
+                            <img
+                              id={isSelected() ? 'modalImage' : undefined}
+                              class="mizuna-lightbox-img"
+                              src={item.dataUrl}
+                              alt={item.name || ''}
+                              data-name={item.name || ''}
+                              decoding="async"
+                              draggable={false}
+                              onDragStart={(e) => e.preventDefault()}
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          }
+                        >
+                          <Show
+                            when={isPlaying()}
+                            fallback={
+                              <div
+                                class="mizuna-lightbox-video-poster"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPlayingLightboxVideoId(item.id);
+                                }}
+                              >
+                                <Show
+                                  when={item.thumbUrl}
+                                  fallback={
+                                    <div class="mizuna-video-poster-fallback is-lightbox">
+                                      <i>movie</i>
+                                    </div>
+                                  }
+                                >
+                                  <img
+                                    class="mizuna-lightbox-img"
+                                    src={item.thumbUrl!}
+                                    alt={item.name || ''}
+                                    decoding="async"
+                                    draggable={false}
+                                    onDragStart={(e) => e.preventDefault()}
+                                  />
+                                </Show>
+                                <button
+                                  type="button"
+                                  class="mizuna-video-play-btn is-large"
+                                  aria-label="動画を再生"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setPlayingLightboxVideoId(item.id);
+                                  }}
+                                >
+                                  <i>play_arrow</i>
+                                </button>
+                              </div>
+                            }
+                          >
+                            <video
+                              class="mizuna-lightbox-video"
+                              src={item.dataUrl}
+                              poster={item.thumbUrl || undefined}
+                              controls
+                              autoplay
+                              playsinline
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </Show>
+                        </Show>
                       </div>
                     );
                   }}
@@ -3346,8 +3631,9 @@ export function NoteView() {
                             <span class="mizuna-lightbox-raw-size">
                               {(((img.originalSize ?? 0) / 1024)).toFixed(1)} KB
                             </span>
-                            <Show
-                              when={img.compressedSize}
+                            <Show when={!img.file.type.startsWith('video/')}>
+                              <Show
+                                when={img.compressedSize}
                               keyed
                               fallback={
                                 <div class="mizuna-lightbox-compressing-wrap">
@@ -3379,12 +3665,45 @@ export function NoteView() {
                                   </>
                                 );
                               }}
+                              </Show>
                             </Show>
                           </Show>
                         </div>
                       </div>
 
                       <div class="mizuna-lightbox-actions">
+                        <Show when={platformCaps().supportsDrive && !img.driveFileId}>
+                          <label class="mizuna-lightbox-folder-picker">
+                            <i>folder</i>
+                            <select
+                              aria-label="このファイルの保存先フォルダ"
+                              value={img.uploadFolderId ?? uploadFolderId() ?? ''}
+                              onChange={(e) =>
+                                setAttachedImageUploadFolder(
+                                  img.id,
+                                  e.currentTarget.value ? e.currentTarget.value : null
+                                )
+                              }
+                            >
+                              <option value="">最上位</option>
+                              <For each={driveFoldersForUpload()}>
+                                {(folder) => <option value={folder.id}>{folder.name}</option>}
+                              </For>
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            class="mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-lightbox-new-folder-btn"
+                            aria-label="新しいフォルダを作成"
+                            title="新しいフォルダを作成"
+                            onClick={() => {
+                              setNewUploadFolderName('');
+                              setIsCreatingUploadFolder((prev) => !prev);
+                            }}
+                          >
+                            <i>create_new_folder</i>
+                          </button>
+                        </Show>
                         <Show when={platformCaps().supportsImageSensitive}>
                           <button
                             type="button"
@@ -3422,6 +3741,52 @@ export function NoteView() {
                           <i>close</i>
                         </button>
                       </div>
+                      <Show
+                        when={
+                          platformCaps().supportsDrive &&
+                          !img.driveFileId &&
+                          isCreatingUploadFolder()
+                        }
+                      >
+                        <div class="mizuna-drive-inline-folder-row is-compact is-lightbox">
+                          <input
+                            type="text"
+                            placeholder="新しいフォルダ名..."
+                            aria-label="新しいアップロード先フォルダ名"
+                            value={newUploadFolderName()}
+                            onInput={(e) => setNewUploadFolderName(e.currentTarget.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleCreateUploadFolder(img.id);
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setIsCreatingUploadFolder(false);
+                                setNewUploadFolderName('');
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
+                            disabled={isSubmittingUploadFolder()}
+                            onClick={() => void handleCreateUploadFolder(img.id)}
+                          >
+                            {isSubmittingUploadFolder() ? '作成中...' : '作成'}
+                          </button>
+                          <button
+                            type="button"
+                            class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                            disabled={isSubmittingUploadFolder()}
+                            onClick={() => {
+                              setIsCreatingUploadFolder(false);
+                              setNewUploadFolderName('');
+                            }}
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </Show>
                       <Show when={platformCaps().supportsImageAlt}>
                         <div class="mizuna-lightbox-alt-box">
                           <div class="mizuna-lightbox-alt-header">
@@ -3489,6 +3854,261 @@ export function NoteView() {
         onClose={() => setIsCustomEmojiPickerOpen(false)}
         onSelectEmoji={handleSelectCustomEmoji}
       />
+
+      {/* アップロード先フォルダ一括設定モーダル */}
+      <Show when={isUploadFolderModalOpen()}>
+        <Portal>
+          <div
+            class="mizuna-drive-modal-backdrop"
+            onClick={() => setIsUploadFolderModalOpen(false)}
+          >
+            <form
+              class="mizuna-drive-modal"
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const nextId = draftBulkUploadFolderId();
+                setUploadFolderId(nextId);
+                for (const item of attachedImages()) {
+                  if (!item.driveFileId) {
+                    setAttachedImageUploadFolder(item.id, nextId);
+                  }
+                }
+                setIsUploadFolderModalOpen(false);
+              }}
+            >
+              <h3>アップロード先フォルダを一括設定</h3>
+              <div class="mizuna-drive-field">
+                <span>保存先フォルダ</span>
+                <select
+                  aria-label="アップロード先フォルダ"
+                  value={draftBulkUploadFolderId() ?? ''}
+                  onChange={(e) =>
+                    setDraftBulkUploadFolderId(e.currentTarget.value ? e.currentTarget.value : null)
+                  }
+                >
+                  <option value="">マイドライブ（最上位）</option>
+                  <For each={driveFoldersForUpload()}>
+                    {(folder) => <option value={folder.id}>{folder.name}</option>}
+                  </For>
+                </select>
+                <Show
+                  when={isCreatingUploadFolder()}
+                  fallback={
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-drive-inline-folder-trigger"
+                      onClick={() => {
+                        setNewUploadFolderName('');
+                        setIsCreatingUploadFolder(true);
+                      }}
+                    >
+                      <i>create_new_folder</i>
+                      <span>新しいフォルダを作成</span>
+                    </button>
+                  }
+                >
+                  <div class="mizuna-drive-inline-folder-row">
+                    <input
+                      type="text"
+                      placeholder="新しいフォルダ名"
+                      aria-label="新しいアップロード先フォルダ名"
+                      value={newUploadFolderName()}
+                      onInput={(e) => setNewUploadFolderName(e.currentTarget.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleCreateUploadFolder();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setIsCreatingUploadFolder(false);
+                          setNewUploadFolderName('');
+                        }
+                      }}
+                      autofocus
+                    />
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
+                      disabled={isSubmittingUploadFolder()}
+                      onClick={() => void handleCreateUploadFolder()}
+                    >
+                      {isSubmittingUploadFolder() ? '作成中...' : '作成'}
+                    </button>
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                      disabled={isSubmittingUploadFolder()}
+                      onClick={() => {
+                        setIsCreatingUploadFolder(false);
+                        setNewUploadFolderName('');
+                      }}
+                    >
+                      取消
+                    </button>
+                  </div>
+                </Show>
+              </div>
+              <ModalActions
+                onCancel={() => setIsUploadFolderModalOpen(false)}
+                confirmLabel="適用"
+              />
+            </form>
+          </div>
+        </Portal>
+      </Show>
+
+      {/* 送信失敗アカウント一覧モーダル */}
+      <Show when={isFailedAccountsModalOpen()}>
+        <Portal>
+          <div
+            class="mizuna-drive-modal-backdrop"
+            onClick={() => setIsFailedAccountsModalOpen(false)}
+          >
+            <div
+              class="mizuna-drive-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="送信に失敗したアカウント"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3>送信に失敗したアカウント</h3>
+              <p class="mizuna-failed-modal-desc">
+                今回の起動中に投稿へ失敗したアカウントです。再試行するアカウントを選択してください（次回送信成功でリセットされます）。
+              </p>
+              <Show when={failedPostAccounts().length > 1}>
+                <div class="mizuna-failed-modal-toolbar">
+                  <button
+                    type="button"
+                    class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                    onClick={() => {
+                      const allIds = failedPostAccounts()
+                        .map((acc) => acc.id)
+                        .filter((id): id is number => id !== undefined);
+                      const allSelected =
+                        allIds.length > 0 &&
+                        allIds.every((id) => selectedFailedAccountIds().includes(id));
+                      setSelectedFailedAccountIds(allSelected ? [] : allIds);
+                    }}
+                  >
+                    {failedPostAccounts().every(
+                      (acc) =>
+                        acc.id !== undefined && selectedFailedAccountIds().includes(acc.id)
+                    )
+                      ? 'すべて解除'
+                      : 'すべて選択'}
+                  </button>
+                  <span class="mizuna-failed-modal-count">
+                    {selectedFailedAccountIds().length} / {failedPostAccounts().length} 件選択中
+                  </span>
+                </div>
+              </Show>
+              <div class="mizuna-failed-modal-list">
+                <For each={failedPostAccounts()}>
+                  {(failedAcc) => {
+                    const platform = () => getAccountPlatform(failedAcc);
+                    const isChecked = () =>
+                      failedAcc.id !== undefined &&
+                      selectedFailedAccountIds().includes(failedAcc.id);
+                    return (
+                      <button
+                        type="button"
+                        class={`mizuna-failed-modal-item ${isChecked() ? 'is-selected' : ''}`}
+                        aria-pressed={isChecked() ? 'true' : 'false'}
+                        onClick={() => {
+                          if (failedAcc.id === undefined) return;
+                          const targetId = failedAcc.id;
+                          setSelectedFailedAccountIds((prev) =>
+                            prev.includes(targetId)
+                              ? prev.filter((id) => id !== targetId)
+                              : [...prev, targetId]
+                          );
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          class="mizuna-failed-modal-checkbox"
+                          checked={isChecked()}
+                          tabindex={-1}
+                          aria-hidden="true"
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => {
+                            if (failedAcc.id === undefined) return;
+                            const targetId = failedAcc.id;
+                            setSelectedFailedAccountIds((prev) =>
+                              prev.includes(targetId)
+                                ? prev.filter((id) => id !== targetId)
+                                : [...prev, targetId]
+                            );
+                          }}
+                        />
+                        <img
+                          src={getDisplayAvatarUrl(failedAcc.avatarurl, settings().is_visible_icon)}
+                          alt=""
+                          class="mizuna-failed-modal-avatar"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = '/icon.png';
+                          }}
+                        />
+                        <div class="mizuna-failed-modal-info">
+                          <span class="mizuna-failed-modal-name">
+                            {failedAcc.name || failedAcc.username}
+                          </span>
+                          <span class="mizuna-failed-modal-handle">
+                            <PlatformIcon platform={platform()} size={12} />
+                            <span>
+                              @{failedAcc.username}@{failedAcc.address}
+                            </span>
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
+              <ModalActions
+                cancelLabel="閉じる"
+                onCancel={() => setIsFailedAccountsModalOpen(false)}
+                confirmType="button"
+                confirmLabel={
+                  selectedFailedAccountIds().length > 1
+                    ? `${selectedFailedAccountIds().length}件を選択して再試行`
+                    : '選択して再試行'
+                }
+                confirmDisabled={selectedFailedAccountIds().length === 0}
+                onConfirm={() => {
+                  const selected = selectedFailedAccountIds();
+                  if (selected.length === 0) return;
+                  if (selected.length === 1) {
+                    const targetId = selected[0];
+                    setMultiAccountIds([]);
+                    if (currentUser()?.id !== targetId) {
+                      switchAccount(targetId);
+                    }
+                    const targetAcc = failedPostAccounts().find((a) => a.id === targetId);
+                    setIsFailedAccountsModalOpen(false);
+                    if (targetAcc) {
+                      showToast(
+                        `${targetAcc.name || targetAcc.username} (@${targetAcc.username}) を選択しました`,
+                        'info'
+                      );
+                    }
+                  } else {
+                    setMultiAccountIds(selected);
+                    setIsFailedAccountsModalOpen(false);
+                    showToast(
+                      `${selected.length}件のアカウントを選択しました（送信ボタンで再試行できます）`,
+                      'info'
+                    );
+                  }
+                  noteInputRef?.focus();
+                }}
+              />
+            </div>
+          </div>
+        </Portal>
+      </Show>
     </div>
   );
 }

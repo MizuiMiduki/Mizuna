@@ -676,16 +676,24 @@ export async function uploadImagesToDrive(
   files: File[],
   account: AccountRecord,
   onStatusChange?: (statusText: string) => void,
-  sensitiveFlags?: boolean[]
+  sensitiveFlags?: boolean[],
+  folderIds?: (string | null | undefined)[] | string | null
 ): Promise<string[]> {
-  onStatusChange?.('画像圧縮中...');
+  const needsCompression = files.some(
+    (file) => file.type !== 'image/webp' && !file.type.startsWith('video/')
+  );
+  if (needsCompression) {
+    onStatusChange?.('画像圧縮中...');
+  }
   const compressedFiles = await Promise.all(
     files.map((file) =>
-      file.type === 'image/webp' ? Promise.resolve(file) : compressAndConvertToWebP(file, 0.75)
+      file.type === 'image/webp' || file.type.startsWith('video/')
+        ? Promise.resolve(file)
+        : compressAndConvertToWebP(file, 0.75)
     )
   );
 
-  onStatusChange?.(`画像アップロード中 (0/${compressedFiles.length})...`);
+  onStatusChange?.(`アップロード中 (0/${compressedFiles.length})...`);
   const fileIds: string[] = new Array(compressedFiles.length);
   let completedCount = 0;
 
@@ -694,6 +702,10 @@ export async function uploadImagesToDrive(
       const formData = new FormData();
       formData.append('file', file);
       formData.append('i', account.token);
+      const targetFolderId = Array.isArray(folderIds) ? folderIds[index] : folderIds;
+      if (targetFolderId) {
+        formData.append('folderId', targetFolderId);
+      }
       if (sensitiveFlags?.[index]) {
         formData.append('isSensitive', 'true');
       }
@@ -704,13 +716,13 @@ export async function uploadImagesToDrive(
       });
 
       if (!res.ok) {
-        throw new Error(`画像のアップロードに失敗しました: ${file.name}`);
+        throw new Error(`ファイルのアップロードに失敗しました: ${file.name}`);
       }
 
       const data = await res.json();
       fileIds[index] = data.id;
       completedCount++;
-      onStatusChange?.(`画像アップロード中 (${completedCount}/${compressedFiles.length})...`);
+      onStatusChange?.(`アップロード中 (${completedCount}/${compressedFiles.length})...`);
     })
   );
 
@@ -1052,14 +1064,29 @@ export async function deleteMisskeyNote(
  */
 export async function fetchDriveImages(
   account: AccountRecord,
-  options?: { untilId?: string; limit?: number }
+  options?: {
+    untilId?: string;
+    limit?: number;
+    folderId?: string | null;
+    includeVideos?: boolean;
+    mediaType?: 'all' | 'image' | 'video';
+  }
 ): Promise<MisskeyFile[]> {
   const limit = options?.limit ?? 24;
+  const mediaType =
+    options?.mediaType ?? (options?.includeVideos ? 'all' : 'image');
   const payload: Record<string, unknown> = {
     i: account.token,
     limit,
-    type: 'image/*',
   };
+  if (mediaType === 'image') {
+    payload.type = 'image/*';
+  } else if (mediaType === 'video') {
+    payload.type = 'video/*';
+  }
+  if (options && 'folderId' in options) {
+    payload.folderId = options.folderId ?? null;
+  }
   if (options?.untilId) {
     payload.untilId = options.untilId;
   }
@@ -1074,7 +1101,12 @@ export async function fetchDriveImages(
     if (res.ok) {
       const files: MisskeyFile[] = await res.json();
       if (Array.isArray(files)) {
-        return files.filter((f) => f && f.id && f.url && (!f.type || f.type.startsWith('image/')));
+        return files.filter((f) => {
+          if (!f || !f.id || !f.url) return false;
+          if (mediaType === 'image') return !f.type || f.type.startsWith('image/');
+          if (mediaType === 'video') return Boolean(f.type?.startsWith('video/'));
+          return !f.type || f.type.startsWith('image/') || f.type.startsWith('video/');
+        });
       }
     }
   } catch {

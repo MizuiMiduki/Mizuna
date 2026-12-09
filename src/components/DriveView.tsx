@@ -1,5 +1,7 @@
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { Portal } from '@solidjs/web';
 import { useApp } from '../store/appStore';
+import { animateViewEnter } from '../utils/animation';
 import { isBlueskyAccount, isMastodonAccount, type AccountRecord } from '../db/database';
 import {
   createDriveFolder,
@@ -17,7 +19,14 @@ import {
   type MisskeyFile,
 } from '../services/misskeyApi';
 import { ToolsEditorModal } from './ToolsEditorModal';
+import { ModalActions } from './ModalActions';
 import { buildToolsEditorPresets } from '../utils/toolsBridge';
+import {
+  matchesDateFilter,
+  sortDriveFiles,
+  type DateFilterPreset,
+  type DriveSortKey,
+} from '../utils/driveFilter';
 
 interface BreadcrumbItem {
   id: string | null;
@@ -25,7 +34,7 @@ interface BreadcrumbItem {
 }
 
 type ViewMode = 'grid' | 'list';
-type SortKey = 'newest' | 'name' | 'size';
+type SortKey = DriveSortKey;
 type FileCategory = 'all' | 'image' | 'video' | 'audio' | 'document';
 
 const CATEGORY_CHIPS: readonly { id: FileCategory; label: string; icon: string }[] = [
@@ -85,9 +94,34 @@ function getDriveFileTypeParam(category: FileCategory): string | undefined {
   return undefined;
 }
 
+interface DriveRootCacheEntry {
+  driveInfo: MisskeyDriveInfo | null;
+  folders: MisskeyDriveFolder[];
+  files: MisskeyFile[];
+  hasMoreFiles: boolean;
+}
+
+const driveRootCache = new Map<string, DriveRootCacheEntry>();
+
+function getDriveCacheKey(account: AccountRecord): string {
+  return `${account.address}:${account.username}`;
+}
+
+export function clearDriveViewCache(): void {
+  driveRootCache.clear();
+}
+
 export function DriveView() {
-  const { accounts, currentUser, settings, switchAccount, setCurrentView, showToast, openDialog } =
-    useApp();
+  const {
+    accounts,
+    currentUser,
+    settings,
+    switchAccount,
+    setCurrentView,
+    showToast,
+    openDialog,
+    pushModalBackHandler,
+  } = useApp();
 
   const misskeyAccounts = createMemo(() =>
     accounts().filter((acc) => !isBlueskyAccount(acc) && !isMastodonAccount(acc))
@@ -111,6 +145,9 @@ export function DriveView() {
   const [viewMode, setViewMode] = createSignal<ViewMode>('grid');
   const [sortKey, setSortKey] = createSignal<SortKey>('newest');
   const [categoryFilter, setCategoryFilter] = createSignal<FileCategory>('all');
+  const [datePreset, setDatePreset] = createSignal<DateFilterPreset>('all');
+  const [dateFrom, setDateFrom] = createSignal('');
+  const [dateTo, setDateTo] = createSignal('');
   const DRIVE_FILES_PAGE_SIZE = 10;
   const [isLoading, setIsLoading] = createSignal(false);
   const [isLoadingMore, setIsLoadingMore] = createSignal(false);
@@ -144,13 +181,151 @@ export function DriveView() {
   const [isCreateFolderOpen, setIsCreateFolderOpen] = createSignal(false);
   const [newFolderName, setNewFolderName] = createSignal('');
   const [isCreatingFolder, setIsCreatingFolder] = createSignal(false);
+  const [inlineFolderTarget, setInlineFolderTarget] = createSignal<
+    'editFolder' | 'bulkMove' | 'editFile' | null
+  >(null);
+  const [inlineFolderName, setInlineFolderName] = createSignal('');
+  const [isCreatingInlineFolder, setIsCreatingInlineFolder] = createSignal(false);
 
   const [allKnownFolders, setAllKnownFolders] = createSignal<MisskeyDriveFolder[]>([]);
   const [pendingEditFile, setPendingEditFile] = createSignal<File | null>(null);
   const [isFetchingForEdit, setIsFetchingForEdit] = createSignal(false);
+  const [lightboxFile, setLightboxFile] = createSignal<MisskeyFile | null>(null);
+  const [lightboxRotation, setLightboxRotation] = createSignal(0);
+
+  const lightboxImageList = createMemo(() =>
+    filteredFiles().filter((f) => f.type?.startsWith('image/'))
+  );
+  const lightboxIndex = createMemo(() => {
+    const cur = lightboxFile();
+    if (!cur) return -1;
+    return lightboxImageList().findIndex((f) => f.id === cur.id);
+  });
+
+  const openDriveLightbox = (file: MisskeyFile) => {
+    setLightboxRotation(0);
+    setLightboxFile(file);
+  };
+
+  const closeDriveLightbox = () => {
+    setLightboxFile(null);
+    setLightboxRotation(0);
+  };
+
+  const handlePrevLightboxImage = () => {
+    const list = lightboxImageList();
+    if (list.length <= 1) return;
+    const idx = lightboxIndex();
+    const nextIdx = idx > 0 ? idx - 1 : list.length - 1;
+    setLightboxRotation(0);
+    setLightboxFile(list[nextIdx]);
+  };
+
+  const handleNextLightboxImage = () => {
+    const list = lightboxImageList();
+    if (list.length <= 1) return;
+    const idx = lightboxIndex();
+    const nextIdx = idx < list.length - 1 ? idx + 1 : 0;
+    setLightboxRotation(0);
+    setLightboxFile(list[nextIdx]);
+  };
+
+  createEffect(
+    () => Boolean(lightboxFile()),
+    (isOpen) => {
+      if (!isOpen) return;
+      const cleanupBack = pushModalBackHandler(() => closeDriveLightbox());
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeDriveLightbox();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          handlePrevLightboxImage();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleNextLightboxImage();
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+      return () => {
+        cleanupBack();
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    }
+  );
+
+  createEffect(
+    () => Boolean(pendingEditFile()),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setPendingEditFile(null));
+    }
+  );
+
+  createEffect(
+    () => Boolean(editingFile()),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => {
+        setIsDetailVideoPlaying(false);
+        setEditingFile(null);
+      });
+    }
+  );
+
+  createEffect(
+    () => Boolean(editingFolder()),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setEditingFolder(null));
+    }
+  );
+
+  createEffect(
+    () => isCreateFolderOpen(),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setIsCreateFolderOpen(false));
+    }
+  );
+
+  createEffect(
+    () => isBulkMoving(),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setIsBulkMoving(false));
+    }
+  );
+
+  createEffect(
+    () => isNewMenuOpen(),
+    (isOpen) => {
+      if (!isOpen) return;
+      return pushModalBackHandler(() => setIsNewMenuOpen(false));
+    }
+  );
+
+  createEffect(
+    () => breadcrumbs().length > 1,
+    (inSubfolder) => {
+      if (!inSubfolder) return;
+      return pushModalBackHandler(() => {
+        const trail = breadcrumbs();
+        if (trail.length > 1) {
+          handleBreadcrumbClick(trail.length - 2);
+        }
+      });
+    }
+  );
 
   let fileInputRef: HTMLInputElement | undefined;
   let editUploadInputRef: HTMLInputElement | undefined;
+  let containerRef: HTMLDivElement | undefined;
+
+  onSettled(() => {
+    animateViewEnter(containerRef);
+  });
 
   const currentFolderId = createMemo(() => {
     const trail = breadcrumbs();
@@ -208,8 +383,12 @@ export function DriveView() {
   const filteredFiles = createMemo(() => {
     const q = searchQuery().trim().toLowerCase();
     const cat = categoryFilter();
+    const preset = datePreset();
+    const fromDate = dateFrom();
+    const toDate = dateTo();
     const list = files().filter((f) => {
       if (!matchesCategory(f.type || '', cat)) return false;
+      if (!matchesDateFilter(f.createdAt, { preset, fromDate, toDate })) return false;
       if (!q) return true;
       return (
         f.name.toLowerCase().includes(q) ||
@@ -217,14 +396,7 @@ export function DriveView() {
         (f.type && f.type.toLowerCase().includes(q))
       );
     });
-    const sort = sortKey();
-    if (sort === 'name') {
-      return [...list].sort((a, b) => a.name.localeCompare(b.name, 'ja'));
-    }
-    if (sort === 'size') {
-      return [...list].sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
-    }
-    return list;
+    return sortDriveFiles(list, sortKey());
   });
 
   const clearSelection = () => {
@@ -267,14 +439,20 @@ export function DriveView() {
   const loadFolderContents = async (
     account: AccountRecord,
     folderId: string | null,
-    options?: { refreshInfo?: boolean; category?: FileCategory }
+    options?: { refreshInfo?: boolean; category?: FileCategory; silent?: boolean }
   ) => {
-    setIsLoading(true);
+    const isSilent = Boolean(options?.silent);
+    if (!isSilent) {
+      setIsLoading(true);
+      setHasMoreFiles(false);
+    }
     setErrorMessage(null);
-    setHasMoreFiles(false);
-    clearSelection();
-    setOpenMenuKey(null);
-    const typeParam = getDriveFileTypeParam(options?.category ?? categoryFilter());
+    if (!isSilent) {
+      clearSelection();
+      setOpenMenuKey(null);
+    }
+    const activeCategory = options?.category ?? categoryFilter();
+    const typeParam = getDriveFileTypeParam(activeCategory);
     try {
       const [folderList, fileList, info] = await Promise.all([
         fetchDriveFolders(account, { folderId, limit: 50 }),
@@ -286,12 +464,22 @@ export function DriveView() {
         options?.refreshInfo !== false ? fetchDriveInfo(account) : Promise.resolve(driveInfo()),
       ]);
       const hasMore = fileList.length > DRIVE_FILES_PAGE_SIZE;
+      const pageFiles = hasMore ? fileList.slice(0, DRIVE_FILES_PAGE_SIZE) : fileList;
       setFolders(folderList);
       mergeKnownFolders(folderList);
-      setFiles(hasMore ? fileList.slice(0, DRIVE_FILES_PAGE_SIZE) : fileList);
+      setFiles(pageFiles);
       setHasMoreFiles(hasMore);
       if (info) setDriveInfo(info);
+      if (folderId === null && activeCategory === 'all') {
+        driveRootCache.set(getDriveCacheKey(account), {
+          driveInfo: info ?? null,
+          folders: folderList,
+          files: pageFiles,
+          hasMoreFiles: hasMore,
+        });
+      }
     } catch (err) {
+      if (isSilent) return;
       const isPerm =
         err instanceof MisskeyApiError && (err.status === 401 || err.status === 403);
       const msg = isPerm
@@ -302,7 +490,9 @@ export function DriveView() {
       setErrorMessage(msg);
       showToast(msg, 'error');
     } finally {
-      setIsLoading(false);
+      if (!isSilent) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -315,7 +505,18 @@ export function DriveView() {
       setSearchQuery('');
       clearSelection();
       if (acc) {
-        void loadFolderContents(acc, null, { refreshInfo: true });
+        const cached = driveRootCache.get(getDriveCacheKey(acc));
+        if (cached) {
+          setDriveInfo(cached.driveInfo);
+          setFolders(cached.folders);
+          mergeKnownFolders(cached.folders);
+          setFiles(cached.files);
+          setHasMoreFiles(cached.hasMoreFiles);
+          setIsLoading(false);
+          void loadFolderContents(acc, null, { refreshInfo: true, silent: true });
+        } else {
+          void loadFolderContents(acc, null, { refreshInfo: true });
+        }
       } else {
         setDriveInfo(null);
         setFolders([]);
@@ -364,6 +565,24 @@ export function DriveView() {
         category: nextCategory,
       });
     }
+  };
+
+  const handleFolderFilterSelect = (folderIdValue: string) => {
+    const acc = activeMisskeyAccount();
+    if (!acc) return;
+    const targetId = folderIdValue ? folderIdValue : null;
+    if (targetId === currentFolderId()) return;
+    if (targetId === null) {
+      setBreadcrumbs([{ id: null, name: 'マイドライブ' }]);
+    } else {
+      const targetFolder = allKnownFolders().find((f) => f.id === targetId);
+      setBreadcrumbs([
+        { id: null, name: 'マイドライブ' },
+        { id: targetId, name: targetFolder?.name ?? 'フォルダ' },
+      ]);
+    }
+    setSearchQuery('');
+    void loadFolderContents(acc, targetId, { refreshInfo: false });
   };
 
   const handleLoadMoreFiles = async () => {
@@ -457,7 +676,12 @@ export function DriveView() {
     e.preventDefault();
     const acc = activeMisskeyAccount();
     const name = newFolderName().trim();
-    if (!acc || !name || isCreatingFolder()) return;
+    if (isCreatingFolder()) return;
+    if (!name) {
+      showToast('フォルダ名を入力してください', 'warning');
+      return;
+    }
+    if (!acc) return;
 
     setIsCreatingFolder(true);
     try {
@@ -474,9 +698,15 @@ export function DriveView() {
     }
   };
 
+  const resetInlineFolderCreator = () => {
+    setInlineFolderTarget(null);
+    setInlineFolderName('');
+  };
+
   const openEditFolderModal = async (folder: MisskeyDriveFolder, e?: MouseEvent) => {
     e?.stopPropagation();
     setOpenMenuKey(null);
+    resetInlineFolderCreator();
     setEditingFolder(folder);
     setEditFolderName(folder.name);
     setEditFolderParentId(folder.parentId ?? null);
@@ -554,6 +784,7 @@ export function DriveView() {
     }
     setOpenMenuKey(null);
     setIsDetailVideoPlaying(false);
+    resetInlineFolderCreator();
     setEditingFile(file);
     setEditFileName(file.name);
     setEditFileComment(file.comment ?? '');
@@ -666,6 +897,7 @@ export function DriveView() {
   };
 
   const openBulkMoveModal = () => {
+    resetInlineFolderCreator();
     setBulkMoveTargetId(currentFolderId());
     setIsBulkMoving(true);
     const acc = activeMisskeyAccount();
@@ -757,8 +989,97 @@ export function DriveView() {
     );
   };
 
+  const handleCreateInlineFolder = async (
+    parentId: string | null,
+    onSelect: (folderId: string) => void
+  ) => {
+    const acc = activeMisskeyAccount();
+    const name = inlineFolderName().trim();
+    if (isCreatingInlineFolder()) return;
+    if (!name) {
+      showToast('フォルダ名を入力してください', 'warning');
+      return;
+    }
+    if (!acc) return;
+
+    setIsCreatingInlineFolder(true);
+    try {
+      const created = await createDriveFolder(acc, name, parentId);
+      mergeKnownFolders([created]);
+      if ((created.parentId ?? null) === currentFolderId()) {
+        setFolders((prev) => [created, ...prev]);
+      }
+      onSelect(created.id);
+      resetInlineFolderCreator();
+      showToast(`フォルダ「${created.name}」を作成しました`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'フォルダの作成に失敗しました', 'error');
+    } finally {
+      setIsCreatingInlineFolder(false);
+    }
+  };
+
+  const renderInlineFolderCreator = (
+    target: 'editFolder' | 'bulkMove' | 'editFile',
+    parentId: string | null,
+    onSelect: (folderId: string) => void
+  ) => (
+    <Show
+      when={inlineFolderTarget() === target}
+      fallback={
+        <button
+          type="button"
+          class="mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-drive-inline-folder-trigger"
+          onClick={() => {
+            setInlineFolderTarget(target);
+            setInlineFolderName('');
+          }}
+        >
+          <i>create_new_folder</i>
+          <span>新しいフォルダを作成</span>
+        </button>
+      }
+    >
+      <div class="mizuna-drive-inline-folder-row">
+        <input
+          type="text"
+          placeholder="新しいフォルダ名"
+          value={inlineFolderName()}
+          onInput={(e) => setInlineFolderName(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void handleCreateInlineFolder(parentId, onSelect);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              resetInlineFolderCreator();
+            }
+          }}
+          autofocus
+        />
+        <button
+          type="button"
+          class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
+          disabled={isCreatingInlineFolder()}
+          onClick={() => void handleCreateInlineFolder(parentId, onSelect)}
+        >
+          {isCreatingInlineFolder() ? '作成中...' : '作成'}
+        </button>
+        <button
+          type="button"
+          class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+          disabled={isCreatingInlineFolder()}
+          onClick={resetInlineFolderCreator}
+        >
+          取消
+        </button>
+      </div>
+    </Show>
+  );
+
   return (
     <div
+      ref={containerRef}
       class={`mizuna-gdrive-page ${isDragOver() ? 'is-drag-over' : ''}`}
       onClick={() => {
         if (openMenuKey()) setOpenMenuKey(null);
@@ -1007,6 +1328,7 @@ export function DriveView() {
                     onChange={(e) => setSortKey(e.currentTarget.value as SortKey)}
                   >
                     <option value="newest">新しい順</option>
+                    <option value="oldest">古い順</option>
                     <option value="name">名前順</option>
                     <option value="size">サイズ順</option>
                   </select>
@@ -1037,6 +1359,59 @@ export function DriveView() {
                     </button>
                   )}
                 </For>
+              </div>
+
+              <div class="mizuna-drive-subfilters">
+                <label class="mizuna-drive-subfilter-item">
+                  <i>folder</i>
+                  <select
+                    class="mizuna-drive-subfilter-select"
+                    aria-label="フォルダ絞り込み"
+                    value={currentFolderId() ?? ''}
+                    onChange={(e) => handleFolderFilterSelect(e.currentTarget.value)}
+                  >
+                    <option value="">マイドライブ（最上位）</option>
+                    <For each={allKnownFolders()}>
+                      {(folder) => <option value={folder.id}>{folder.name}</option>}
+                    </For>
+                  </select>
+                </label>
+
+                <label class="mizuna-drive-subfilter-item">
+                  <i>calendar_today</i>
+                  <select
+                    class="mizuna-drive-subfilter-select"
+                    aria-label="日付絞り込み"
+                    value={datePreset()}
+                    onChange={(e) => setDatePreset(e.currentTarget.value as DateFilterPreset)}
+                  >
+                    <option value="all">全期間</option>
+                    <option value="today">今日</option>
+                    <option value="7d">過去7日間</option>
+                    <option value="30d">過去30日間</option>
+                    <option value="custom">期間を指定</option>
+                  </select>
+                </label>
+
+                <Show when={datePreset() === 'custom'}>
+                  <div class="mizuna-drive-date-range">
+                    <input
+                      type="date"
+                      class="mizuna-drive-date-input"
+                      aria-label="開始日"
+                      value={dateFrom()}
+                      onInput={(e) => setDateFrom(e.currentTarget.value)}
+                    />
+                    <span>〜</span>
+                    <input
+                      type="date"
+                      class="mizuna-drive-date-input"
+                      aria-label="終了日"
+                      value={dateTo()}
+                      onInput={(e) => setDateTo(e.currentTarget.value)}
+                    />
+                  </div>
+                </Show>
               </div>
             </Show>
 
@@ -1159,7 +1534,11 @@ export function DriveView() {
                   fallback={
                     <Show when={filteredFolders().length === 0}>
                       <Show
-                        when={searchQuery().trim() || categoryFilter() !== 'all'}
+                        when={
+                          searchQuery().trim() ||
+                          categoryFilter() !== 'all' ||
+                          datePreset() !== 'all'
+                        }
                         fallback={
                           <div class="mizuna-drive-empty-folder">
                             <i>folder_open</i>
@@ -1175,6 +1554,9 @@ export function DriveView() {
                             class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
                             onClick={() => {
                               setSearchQuery('');
+                              setDatePreset('all');
+                              setDateFrom('');
+                              setDateTo('');
                               handleCategoryChange('all');
                             }}
                           >
@@ -1296,55 +1678,63 @@ export function DriveView() {
             </Show>
 
             <div class="mizuna-gdrive-fab-wrap" onClick={(e) => e.stopPropagation()}>
-              <Show when={isNewMenuOpen()}>
-                <div class="mizuna-gdrive-new-menu" role="menu" aria-label="新規作成メニュー">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsNewMenuOpen(false);
-                      setNewFolderName('');
-                      setIsCreateFolderOpen(true);
-                    }}
-                  >
-                    <i>create_new_folder</i>
-                    <span>新しいフォルダ</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isUploading()}
-                    onClick={() => {
-                      setIsNewMenuOpen(false);
-                      fileInputRef?.click();
-                    }}
-                  >
-                    <i>upload_file</i>
-                    <span>ファイルをアップロード</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isUploading()}
-                    onClick={() => {
-                      setIsNewMenuOpen(false);
-                      editUploadInputRef?.click();
-                    }}
-                  >
-                    <i>tune</i>
-                    <span>画像を加工してアップロード</span>
-                  </button>
-                </div>
-              </Show>
+              <div
+                class={`mizuna-gdrive-new-menu ${isNewMenuOpen() ? 'is-open' : ''}`}
+                role="menu"
+                aria-label="新規作成メニュー"
+                aria-hidden={isNewMenuOpen() ? 'false' : 'true'}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabindex={isNewMenuOpen() ? 0 : -1}
+                  onClick={() => {
+                    setIsNewMenuOpen(false);
+                    setNewFolderName('');
+                    setIsCreateFolderOpen(true);
+                  }}
+                >
+                  <i>create_new_folder</i>
+                  <span>新しいフォルダ</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabindex={isNewMenuOpen() ? 0 : -1}
+                  disabled={isUploading()}
+                  onClick={() => {
+                    setIsNewMenuOpen(false);
+                    fileInputRef?.click();
+                  }}
+                >
+                  <i>upload_file</i>
+                  <span>ファイルをアップロード</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabindex={isNewMenuOpen() ? 0 : -1}
+                  disabled={isUploading()}
+                  onClick={() => {
+                    setIsNewMenuOpen(false);
+                    editUploadInputRef?.click();
+                  }}
+                >
+                  <i>tune</i>
+                  <span>画像を加工してアップロード</span>
+                </button>
+              </div>
 
               <button
                 type="button"
-                class="mizuna-gdrive-fab"
+                class={`mizuna-gdrive-fab ${isNewMenuOpen() ? 'is-open' : ''}`}
                 aria-expanded={isNewMenuOpen() ? 'true' : 'false'}
                 onClick={() => setIsNewMenuOpen((v) => !v)}
                 disabled={isUploading()}
               >
-                <i>{isUploading() ? 'hourglass_top' : 'add'}</i>
+                <i class={isNewMenuOpen() && !isUploading() ? 'is-rotated' : ''}>
+                  {isUploading() ? 'hourglass_top' : 'add'}
+                </i>
                 <span>{isUploading() ? '処理中...' : '新規'}</span>
               </button>
             </div>
@@ -1364,29 +1754,17 @@ export function DriveView() {
               <span>フォルダ名</span>
               <input
                 type="text"
-                required
                 placeholder="無題のフォルダ"
                 value={newFolderName()}
                 onInput={(e) => setNewFolderName(e.currentTarget.value)}
               />
             </label>
-            <div class="mizuna-drive-modal-actions">
-              <button
-                type="button"
-                class="mizuna-btn mizuna-btn-text"
-                onClick={() => setIsCreateFolderOpen(false)}
-              >
-                キャンセル
-              </button>
-              <button
-                type="submit"
-                class="mizuna-btn mizuna-btn-primary"
-                disabled={isCreatingFolder() || !newFolderName().trim()}
-                onClick={(e) => void handleCreateFolderSubmit(e)}
-              >
-                {isCreatingFolder() ? '作成中...' : '作成'}
-              </button>
-            </div>
+            <ModalActions
+              onCancel={() => setIsCreateFolderOpen(false)}
+              confirmLabel={isCreatingFolder() ? '作成中...' : '作成'}
+              confirmDisabled={isCreatingFolder()}
+              onConfirm={(e) => void handleCreateFolderSubmit(e)}
+            />
           </form>
         </div>
       </Show>
@@ -1409,7 +1787,7 @@ export function DriveView() {
                   onInput={(e) => setEditFolderName(e.currentTarget.value)}
                 />
               </label>
-              <label class="mizuna-drive-field">
+              <div class="mizuna-drive-field">
                 <span>移動先フォルダ</span>
                 <select
                   value={editFolderParentId() ?? ''}
@@ -1422,24 +1800,16 @@ export function DriveView() {
                     {(candidate) => <option value={candidate.id}>{candidate.name}</option>}
                   </For>
                 </select>
-              </label>
-              <div class="mizuna-drive-modal-actions">
-                <button
-                  type="button"
-                  class="mizuna-btn mizuna-btn-text"
-                  onClick={() => setEditingFolder(null)}
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="submit"
-                  class="mizuna-btn mizuna-btn-primary"
-                  disabled={isSavingFolder() || !editFolderName().trim()}
-                  onClick={(e) => void handleSaveFolder(e)}
-                >
-                  {isSavingFolder() ? '保存中...' : '保存'}
-                </button>
+                {renderInlineFolderCreator('editFolder', editFolderParentId(), (id) =>
+                  setEditFolderParentId(id)
+                )}
               </div>
+              <ModalActions
+                onCancel={() => setEditingFolder(null)}
+                confirmLabel={isSavingFolder() ? '保存中...' : '保存'}
+                confirmDisabled={isSavingFolder() || !editFolderName().trim()}
+                onConfirm={(e) => void handleSaveFolder(e)}
+              />
             </form>
           </div>
         )}
@@ -1453,7 +1823,7 @@ export function DriveView() {
             onSubmit={handleBulkMoveSubmit}
           >
             <h3>{totalSelectedCount()} 件の移動先を選択</h3>
-            <label class="mizuna-drive-field">
+            <div class="mizuna-drive-field">
               <span>移動先フォルダ</span>
               <select
                 value={bulkMoveTargetId() ?? ''}
@@ -1468,23 +1838,15 @@ export function DriveView() {
                   {(candidate) => <option value={candidate.id}>{candidate.name}</option>}
                 </For>
               </select>
-            </label>
-            <div class="mizuna-drive-modal-actions">
-              <button
-                type="button"
-                class="mizuna-btn mizuna-btn-text"
-                onClick={() => setIsBulkMoving(false)}
-              >
-                キャンセル
-              </button>
-              <button
-                type="submit"
-                class="mizuna-btn mizuna-btn-primary"
-                onClick={(e) => void handleBulkMoveSubmit(e)}
-              >
-                ここに移動
-              </button>
+              {renderInlineFolderCreator('bulkMove', bulkMoveTargetId(), (id) =>
+                setBulkMoveTargetId(id)
+              )}
             </div>
+            <ModalActions
+              onCancel={() => setIsBulkMoving(false)}
+              confirmLabel="ここに移動"
+              onConfirm={(e) => void handleBulkMoveSubmit(e)}
+            />
           </form>
         </div>
       </Show>
@@ -1507,6 +1869,15 @@ export function DriveView() {
               <Show when={file().type?.startsWith('image/')}>
                 <div class="mizuna-drive-modal-preview">
                   <img src={file().url} alt={file().comment || file().name} />
+                  <button
+                    type="button"
+                    class="mizuna-drive-modal-zoom-btn"
+                    aria-label="画像を最大表示"
+                    title="最大表示"
+                    onClick={() => openDriveLightbox(file())}
+                  >
+                    <i>zoom_in</i>
+                  </button>
                 </div>
               </Show>
               <Show when={file().type?.startsWith('video/')}>
@@ -1565,21 +1936,12 @@ export function DriveView() {
                 <div class="mizuna-gdrive-modal-meta-actions">
                   <button
                     type="button"
-                    class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm"
+                    class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
                     onClick={() => void handleCopyFileUrl(file().url)}
                   >
                     <i>link</i>
                     <span>URLコピー</span>
                   </button>
-                  <a
-                    class="mizuna-btn mizuna-btn-ghost mizuna-btn-sm"
-                    href={file().url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <i>open_in_new</i>
-                    <span>開く</span>
-                  </a>
                 </div>
               </div>
               <label class="mizuna-drive-field">
@@ -1600,7 +1962,7 @@ export function DriveView() {
                   onInput={(e) => setEditFileComment(e.currentTarget.value)}
                 />
               </label>
-              <label class="mizuna-drive-field">
+              <div class="mizuna-drive-field">
                 <span>移動先フォルダ</span>
                 <select
                   value={editFileFolderId() ?? ''}
@@ -1613,7 +1975,10 @@ export function DriveView() {
                     {(candidate) => <option value={candidate.id}>{candidate.name}</option>}
                   </For>
                 </select>
-              </label>
+                {renderInlineFolderCreator('editFile', editFileFolderId(), (id) =>
+                  setEditFileFolderId(id)
+                )}
+              </div>
               <label class="mizuna-drive-checkbox">
                 <input
                   type="checkbox"
@@ -1622,42 +1987,34 @@ export function DriveView() {
                 />
                 <span>センシティブ（NSFW / 閲覧注意）としてマークする</span>
               </label>
-              <div class="mizuna-drive-modal-actions">
-                <button
-                  type="button"
-                  class="mizuna-btn mizuna-btn-error-text"
-                  onClick={() => handleDeleteFile(file())}
-                >
-                  削除
-                </button>
-                <Show when={file().type?.startsWith('image/')}>
-                  <button
-                    type="button"
-                    class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
-                    disabled={isFetchingForEdit()}
-                    onClick={() => void handleEditExistingFile(file())}
-                  >
-                    <i>tune</i>
-                    <span>{isFetchingForEdit() ? '読込中...' : '加工して保存'}</span>
-                  </button>
-                </Show>
-                <div style={{ flex: 1 }} />
-                <button
-                  type="button"
-                  class="mizuna-btn mizuna-btn-text"
-                  onClick={() => setEditingFile(null)}
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="submit"
-                  class="mizuna-btn mizuna-btn-primary"
-                  disabled={isSavingFile() || !editFileName().trim()}
-                  onClick={(e) => void handleSaveFile(e)}
-                >
-                  {isSavingFile() ? '保存中...' : '保存'}
-                </button>
-              </div>
+              <ModalActions
+                secondary={
+                  <>
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-danger-outline mizuna-btn-sm"
+                      onClick={() => handleDeleteFile(file())}
+                    >
+                      削除
+                    </button>
+                    <Show when={file().type?.startsWith('image/')}>
+                      <button
+                        type="button"
+                        class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                        disabled={isFetchingForEdit()}
+                        onClick={() => void handleEditExistingFile(file())}
+                      >
+                        <i>tune</i>
+                        <span>{isFetchingForEdit() ? '読込中...' : '加工して保存'}</span>
+                      </button>
+                    </Show>
+                  </>
+                }
+                onCancel={() => setEditingFile(null)}
+                confirmLabel={isSavingFile() ? '保存中...' : '保存'}
+                confirmDisabled={isSavingFile() || !editFileName().trim()}
+                onConfirm={(e) => void handleSaveFile(e)}
+              />
             </form>
           </div>
         )}
@@ -1676,6 +2033,115 @@ export function DriveView() {
             onClose={() => setPendingEditFile(null)}
           />
         )}
+      </Show>
+
+      <Show when={lightboxFile()} keyed>
+        {(file) => {
+          const isRotatedSideways = () => Math.abs(lightboxRotation() % 180) === 90;
+          return (
+            <Portal>
+              <div
+                class="mizuna-lightbox"
+                role="dialog"
+                aria-modal="true"
+                aria-label={file.name || '画像プレビュー'}
+                onClick={() => closeDriveLightbox()}
+              >
+                <div class="mizuna-lightbox-stage">
+                  <Show when={lightboxImageList().length > 1}>
+                    <button
+                      type="button"
+                      class="circle mizuna-lightbox-nav-btn is-prev"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePrevLightboxImage();
+                      }}
+                      aria-label="前の画像"
+                      title="前の画像 (←)"
+                    >
+                      <i>chevron_left</i>
+                    </button>
+                    <button
+                      type="button"
+                      class="circle mizuna-lightbox-nav-btn is-next"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleNextLightboxImage();
+                      }}
+                      aria-label="次の画像"
+                      title="次の画像 (→)"
+                    >
+                      <i>chevron_right</i>
+                    </button>
+                  </Show>
+
+                  <div class="mizuna-lightbox-slide" onClick={() => closeDriveLightbox()}>
+                    <img
+                      class={`mizuna-lightbox-img mizuna-drive-lightbox-img ${
+                        isRotatedSideways() ? 'is-rotated-sideways' : ''
+                      }`}
+                      src={file.url}
+                      alt={file.comment || file.name}
+                      style={{
+                        transform: `rotate(${lightboxRotation()}deg)`,
+                      }}
+                      draggable={false}
+                      onDragStart={(e) => e.preventDefault()}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </div>
+                </div>
+
+                <div class="mizuna-lightbox-bottombar">
+                  <div class="mizuna-lightbox-bottombar-inner" onClick={(e) => e.stopPropagation()}>
+                    <div class="mizuna-lightbox-fileinfo">
+                      <div class="mizuna-lightbox-filename-row">
+                        <Show when={lightboxImageList().length > 1 && lightboxIndex() >= 0}>
+                          <span class="mizuna-lightbox-order-badge">
+                            {lightboxIndex() + 1} / {lightboxImageList().length}
+                          </span>
+                        </Show>
+                        <span class="mizuna-lightbox-filename" title={file.name}>
+                          {file.name}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="mizuna-lightbox-actions">
+                      <button
+                        type="button"
+                        class="circle mizuna-lightbox-close-icon-btn"
+                        onClick={() => setLightboxRotation((r) => r - 90)}
+                        aria-label="左に90度回転"
+                        title="左に90度回転"
+                      >
+                        <i>rotate_left</i>
+                      </button>
+                      <button
+                        type="button"
+                        class="circle mizuna-lightbox-close-icon-btn"
+                        onClick={() => setLightboxRotation((r) => r + 90)}
+                        aria-label="右に90度回転"
+                        title="右に90度回転"
+                      >
+                        <i>rotate_right</i>
+                      </button>
+                      <button
+                        type="button"
+                        class="circle mizuna-lightbox-close-icon-btn"
+                        onClick={() => closeDriveLightbox()}
+                        aria-label="閉じる"
+                        title="閉じる"
+                      >
+                        <i>close</i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </Portal>
+          );
+        }}
       </Show>
     </div>
   );
