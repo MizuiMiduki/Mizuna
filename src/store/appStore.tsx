@@ -396,7 +396,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   // ----------------------------------------------------
   const modalBackHandlers: Array<() => void> = [];
   let isPopStateActive = false;
-  let ignoreNextPopState = false;
+  let ignorePopStateCount = 0;
   let isDialogPoppedByPopState = false;
   let lastBackPressTime = 0;
 
@@ -428,7 +428,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       // Androidの戻るボタン(popstate)で既に閉じられた場合はブラウザ履歴が既に戻っているためback()不要
       // UIの閉じるボタンや背景タップで閉じられた場合のみ、pushされた履歴エントリを巻き戻す
       if (!isPoppedByPopState && typeof window !== 'undefined' && window.history.state?.isModal) {
-        ignoreNextPopState = true;
+        ignorePopStateCount += 1;
         window.history.back();
       }
     };
@@ -451,7 +451,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     if (!dialogConfig()) return;
     setDialogConfig(null);
     if (!isDialogPoppedByPopState && typeof window !== 'undefined' && window.history.state?.isDialog) {
-      ignoreNextPopState = true;
+      ignorePopStateCount += 1;
       window.history.back();
     }
   };
@@ -1266,8 +1266,8 @@ export function AppProvider(props: { children: JSX.Element }) {
 
       handlePopState = (e: PopStateEvent) => {
         // UI操作（閉じるボタンや背景タップ）によってプログラムで history.back() された時は何もしない
-        if (ignoreNextPopState) {
-          ignoreNextPopState = false;
+        if (ignorePopStateCount > 0) {
+          ignorePopStateCount -= 1;
           return;
         }
 
