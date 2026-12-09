@@ -158,6 +158,7 @@ export function NoteView() {
 
   const [isDraftsModalOpen, setIsDraftsModalOpen] = createSignal(false);
   const [isFailedAccountsModalOpen, setIsFailedAccountsModalOpen] = createSignal(false);
+  const [selectedFailedAccountIds, setSelectedFailedAccountIds] = createSignal<number[]>([]);
   createEffect(
     () => pendingOpenDraftsModal(),
     (shouldOpen) => {
@@ -3195,7 +3196,13 @@ export function NoteView() {
                   type="button"
                   id="failed_accounts_button"
                   class="mizuna-composer-failed-btn"
-                  onClick={() => setIsFailedAccountsModalOpen(true)}
+                  onClick={() => {
+                    const allFailedIds = failedPostAccounts()
+                      .map((acc) => acc.id)
+                      .filter((id): id is number => id !== undefined);
+                    setSelectedFailedAccountIds(allFailedIds);
+                    setIsFailedAccountsModalOpen(true);
+                  }}
                   aria-label="送信に失敗したアカウント一覧を表示"
                   title="送信に失敗したアカウント一覧を表示"
                 >
@@ -3967,35 +3974,74 @@ export function NoteView() {
             >
               <h3>送信に失敗したアカウント</h3>
               <p class="mizuna-failed-modal-desc">
-                今回の起動中に投稿へ失敗したアカウントです。次回送信に成功するとリセットされます。
+                今回の起動中に投稿へ失敗したアカウントです。再試行するアカウントを選択してください（次回送信成功でリセットされます）。
               </p>
+              <Show when={failedPostAccounts().length > 1}>
+                <div class="mizuna-failed-modal-toolbar">
+                  <button
+                    type="button"
+                    class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                    onClick={() => {
+                      const allIds = failedPostAccounts()
+                        .map((acc) => acc.id)
+                        .filter((id): id is number => id !== undefined);
+                      const allSelected =
+                        allIds.length > 0 &&
+                        allIds.every((id) => selectedFailedAccountIds().includes(id));
+                      setSelectedFailedAccountIds(allSelected ? [] : allIds);
+                    }}
+                  >
+                    {failedPostAccounts().every(
+                      (acc) =>
+                        acc.id !== undefined && selectedFailedAccountIds().includes(acc.id)
+                    )
+                      ? 'すべて解除'
+                      : 'すべて選択'}
+                  </button>
+                  <span class="mizuna-failed-modal-count">
+                    {selectedFailedAccountIds().length} / {failedPostAccounts().length} 件選択中
+                  </span>
+                </div>
+              </Show>
               <div class="mizuna-failed-modal-list">
                 <For each={failedPostAccounts()}>
                   {(failedAcc) => {
                     const platform = () => getAccountPlatform(failedAcc);
+                    const isChecked = () =>
+                      failedAcc.id !== undefined &&
+                      selectedFailedAccountIds().includes(failedAcc.id);
                     return (
                       <button
                         type="button"
-                        class="mizuna-failed-modal-item"
+                        class={`mizuna-failed-modal-item ${isChecked() ? 'is-selected' : ''}`}
+                        aria-pressed={isChecked() ? 'true' : 'false'}
                         onClick={() => {
-                          const needsSwitch =
-                            isMultiAccountMode() || currentUser()?.id !== failedAcc.id;
-                          if (isMultiAccountMode()) {
-                            setMultiAccountIds([]);
-                          }
-                          if (failedAcc.id !== undefined && currentUser()?.id !== failedAcc.id) {
-                            switchAccount(failedAcc.id);
-                          }
-                          setIsFailedAccountsModalOpen(false);
-                          if (needsSwitch) {
-                            showToast(
-                              `${failedAcc.name || failedAcc.username} (@${failedAcc.username}) に切り替えました`,
-                              'info'
-                            );
-                          }
-                          noteInputRef?.focus();
+                          if (failedAcc.id === undefined) return;
+                          const targetId = failedAcc.id;
+                          setSelectedFailedAccountIds((prev) =>
+                            prev.includes(targetId)
+                              ? prev.filter((id) => id !== targetId)
+                              : [...prev, targetId]
+                          );
                         }}
                       >
+                        <input
+                          type="checkbox"
+                          class="mizuna-failed-modal-checkbox"
+                          checked={isChecked()}
+                          tabindex={-1}
+                          aria-hidden="true"
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => {
+                            if (failedAcc.id === undefined) return;
+                            const targetId = failedAcc.id;
+                            setSelectedFailedAccountIds((prev) =>
+                              prev.includes(targetId)
+                                ? prev.filter((id) => id !== targetId)
+                                : [...prev, targetId]
+                            );
+                          }}
+                        />
                         <img
                           src={getDisplayAvatarUrl(failedAcc.avatarurl, settings().is_visible_icon)}
                           alt=""
@@ -4016,21 +4062,49 @@ export function NoteView() {
                             </span>
                           </span>
                         </div>
-                        <i class="mizuna-failed-modal-arrow">swap_horiz</i>
                       </button>
                     );
                   }}
                 </For>
               </div>
-              <div class="mizuna-drive-modal-actions">
-                <button
-                  type="button"
-                  class="mizuna-btn mizuna-btn-outline"
-                  onClick={() => setIsFailedAccountsModalOpen(false)}
-                >
-                  閉じる
-                </button>
-              </div>
+              <ModalActions
+                cancelLabel="閉じる"
+                onCancel={() => setIsFailedAccountsModalOpen(false)}
+                confirmType="button"
+                confirmLabel={
+                  selectedFailedAccountIds().length > 1
+                    ? `${selectedFailedAccountIds().length}件を選択して再試行`
+                    : '選択して再試行'
+                }
+                confirmDisabled={selectedFailedAccountIds().length === 0}
+                onConfirm={() => {
+                  const selected = selectedFailedAccountIds();
+                  if (selected.length === 0) return;
+                  if (selected.length === 1) {
+                    const targetId = selected[0];
+                    setMultiAccountIds([]);
+                    if (currentUser()?.id !== targetId) {
+                      switchAccount(targetId);
+                    }
+                    const targetAcc = failedPostAccounts().find((a) => a.id === targetId);
+                    setIsFailedAccountsModalOpen(false);
+                    if (targetAcc) {
+                      showToast(
+                        `${targetAcc.name || targetAcc.username} (@${targetAcc.username}) を選択しました`,
+                        'info'
+                      );
+                    }
+                  } else {
+                    setMultiAccountIds(selected);
+                    setIsFailedAccountsModalOpen(false);
+                    showToast(
+                      `${selected.length}件のアカウントを選択しました（送信ボタンで再試行できます）`,
+                      'info'
+                    );
+                  }
+                  noteInputRef?.focus();
+                }}
+              />
             </div>
           </div>
         </Portal>
