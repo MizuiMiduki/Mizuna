@@ -2833,7 +2833,7 @@ export function NoteView() {
                   <div
                     class={`mizuna-media-item ${draggedImageId() === item.id ? 'is-dragging' : ''} ${
                       dragOverIndex() === index() ? 'is-drag-over' : ''
-                    }`}
+                    } ${!item.driveFileId && item.compressedSize === undefined ? 'is-compressing' : ''}`}
                     data-index={index()}
                     draggable={attachedImages().length > 1 ? 'true' : 'false'}
                     onDragStart={(e) => handleImageDragStart(e, item.id)}
@@ -2872,6 +2872,12 @@ export function NoteView() {
                       <span class="mizuna-video-thumb-badge" aria-hidden="true">
                         <i>play_arrow</i>
                       </span>
+                    </Show>
+                    <Show when={!item.driveFileId && item.compressedSize === undefined}>
+                      <div class="mizuna-media-compressing-overlay" aria-label="圧縮中">
+                        <span class="mizuna-media-compressing-spinner" />
+                        <span class="mizuna-media-compressing-text">圧縮中</span>
+                      </div>
                     </Show>
                     <div class="mizuna-media-zoom-hint">
                       <i>zoom_in</i>

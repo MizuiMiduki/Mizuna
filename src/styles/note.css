@@ -900,6 +900,73 @@
   transform: scale(1.07);
 }
 
+.mizuna-media-item.is-compressing img,
+.mizuna-media-item.is-compressing .mizuna-media-video-placeholder {
+  filter: brightness(0.72);
+  transform: scale(0.98);
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.mizuna-media-compressing-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: rgba(12, 16, 24, 0.42);
+  color: #fff;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.mizuna-media-compressing-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.26) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: mizunaMediaShimmer 1.3s ease-in-out infinite;
+}
+
+.mizuna-media-compressing-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: mizunaSpin 0.8s linear infinite;
+}
+
+.mizuna-media-compressing-text {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes mizunaMediaShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes mizunaSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .mizuna-media-zoom-hint {
   position: absolute;
   inset: 0;
