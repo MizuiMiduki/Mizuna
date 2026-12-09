@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   BLOSSOMS_TOOLS_ORIGIN,
+  BLOSSOMS_TOOLS_PRESETS,
+  ENABLE_TOOLS_VIDEO_EDIT,
   TOOLS_MSG_CANCEL,
   TOOLS_MSG_EDIT_IMAGE,
   TOOLS_MSG_EXPORT_ERROR,
@@ -9,6 +11,7 @@ import {
   TOOLS_MSG_READY,
   TOOLS_MSG_REQUEST_HANDOFF,
   TOOLS_MSG_REQUEST_RESULT,
+  TOOLS_MSG_VIDEO_RESULT,
   buildBlossomsToolsUrl,
   createToolsEditSession,
   extractEditedFileFromToolsMessage,
@@ -253,6 +256,52 @@ describe('toolsBridge', () => {
       expect(filterToolsPresetsForFile(imageFile, normalized!).map((p) => p.id)).toEqual(['img']);
       expect(resolveInitialToolsPath(videoFile, normalized!)).toBe('/video-editor');
       expect(resolveInitialToolsPath(imageFile, normalized!)).toBe('/image-editor');
+    });
+
+    it('handles mizuna:video-result and enables video-editor preset', () => {
+      expect(ENABLE_TOOLS_VIDEO_EDIT).toBe(true);
+      const videoFile = new File(['v'], 'clip.mp4', { type: 'video/mp4' });
+      expect(filterToolsPresetsForFile(videoFile, BLOSSOMS_TOOLS_PRESETS).map((p) => p.id)).toEqual([
+        'video-editor',
+      ]);
+      expect(resolveInitialToolsPath(videoFile, BLOSSOMS_TOOLS_PRESETS)).toBe('/video-editor');
+
+      const videoBlob = new Blob(['edited-video'], { type: 'video/webm' });
+      const extracted = extractEditedFileFromToolsMessage(
+        {
+          type: TOOLS_MSG_VIDEO_RESULT,
+          file: videoBlob,
+          name: 'clip-edited.webm',
+          mimeType: 'video/webm',
+        },
+        'clip.mp4'
+      );
+      expect(extracted).toBeInstanceOf(File);
+      expect(extracted?.name).toBe('clip-edited.webm');
+      expect(extracted?.type).toBe('video/webm');
+
+      const onResult = vi.fn();
+      const cleanup = createToolsEditSession({
+        file: videoFile,
+        getTargetWindow: () => null,
+        onResult,
+      });
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: {
+            type: TOOLS_MSG_VIDEO_RESULT,
+            file: videoBlob,
+            name: 'clip-edited.webm',
+            mimeType: 'video/webm',
+          },
+        })
+      );
+
+      expect(onResult).toHaveBeenCalledTimes(1);
+      expect((onResult.mock.calls[0][0] as File).name).toBe('clip-edited.webm');
+      cleanup();
     });
   });
 });

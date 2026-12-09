@@ -1,8 +1,8 @@
 export const BLOSSOMS_TOOLS_ORIGIN = 'https://tools.blossomsarchive.com';
 export const BLOSSOMS_TOOLS_URL = `${BLOSSOMS_TOOLS_ORIGIN}/?from=mizuna`;
 export const DEFAULT_VIDEO_TOOL_PATH = '/video-editor';
-/** tools.blossomsarchive.com 側の動画編集対応デプロイ後に true へ切り替える */
-export const ENABLE_TOOLS_VIDEO_EDIT = false;
+/** tools.blossomsarchive.com の動画編集対応がデプロイ済みのため有効 */
+export const ENABLE_TOOLS_VIDEO_EDIT = true;
 
 export type ToolsMediaType = 'image' | 'video';
 
@@ -27,6 +27,7 @@ export const BLOSSOMS_TOOLS_PRESETS: readonly BlossomsToolPreset[] = [
   },
   { id: 'photo-composite', label: '立ち絵合成', path: '/photo-composite', icon: 'layers', mediaTypes: ['image'] },
   { id: 'mosaic-art', label: 'モザイクアート', path: '/mosaic-art', icon: 'grid_on', mediaTypes: ['image'] },
+  { id: 'video-editor', label: '動画編集', path: '/video-editor', icon: 'movie', mediaTypes: ['video'] },
 ];
 
 export function normalizeToolsPresetList(raw: unknown): BlossomsToolPreset[] | null {
@@ -90,6 +91,7 @@ export const TOOLS_MSG_READY = 'mizuna:tools-ready';
 export const TOOLS_MSG_EDIT_IMAGE = 'mizuna:edit-image';
 export const TOOLS_MSG_REQUEST_RESULT = 'mizuna:request-result';
 export const TOOLS_MSG_IMAGE_RESULT = 'mizuna:image-result';
+export const TOOLS_MSG_VIDEO_RESULT = 'mizuna:video-result';
 export const TOOLS_MSG_EXPORT_ERROR = 'mizuna:export-error';
 export const TOOLS_MSG_REQUEST_HANDOFF = 'mizuna:request-handoff';
 export const TOOLS_MSG_HANDOFF_RESULT = 'mizuna:handoff-result';
@@ -98,7 +100,7 @@ export const TOOLS_MSG_NAVIGATE = 'mizuna:navigate';
 export const TOOLS_MSG_CANCEL = 'mizuna:tools-cancel';
 
 export interface ToolsImageResultPayload {
-  type: typeof TOOLS_MSG_IMAGE_RESULT | typeof TOOLS_MSG_HANDOFF_RESULT;
+  type: typeof TOOLS_MSG_IMAGE_RESULT | typeof TOOLS_MSG_VIDEO_RESULT | typeof TOOLS_MSG_HANDOFF_RESULT;
   file?: Blob;
   name?: string;
   mimeType?: string;
@@ -144,11 +146,13 @@ export function extractEditedFileFromToolsMessage(
   const payload = data as Partial<ToolsImageResultPayload>;
   if (
     payload.type !== TOOLS_MSG_IMAGE_RESULT &&
+    payload.type !== TOOLS_MSG_VIDEO_RESULT &&
     payload.type !== TOOLS_MSG_HANDOFF_RESULT
   ) {
     return null;
   }
 
+  const isVideoResult = payload.type === TOOLS_MSG_VIDEO_RESULT;
   const raw = payload.file;
   if (!raw || !(raw instanceof Blob) || raw.size === 0) {
     return null;
@@ -159,12 +163,12 @@ export function extractEditedFileFromToolsMessage(
       ? payload.name.trim()
       : raw instanceof File && raw.name
         ? raw.name
-        : fallbackName || 'edited.png';
+        : fallbackName || (isVideoResult ? 'edited.webm' : 'edited.png');
 
   const resolvedType =
     typeof payload.mimeType === 'string' && payload.mimeType.trim().length > 0
       ? payload.mimeType.trim()
-      : raw.type || 'image/png';
+      : raw.type || (isVideoResult ? 'video/webm' : 'image/png');
 
   if (raw instanceof File && raw.name === resolvedName && raw.type === resolvedType) {
     return raw;
@@ -283,7 +287,7 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
       return;
     }
 
-    if (msgType === TOOLS_MSG_IMAGE_RESULT) {
+    if (msgType === TOOLS_MSG_IMAGE_RESULT || msgType === TOOLS_MSG_VIDEO_RESULT) {
       const editedFile = extractEditedFileFromToolsMessage(data, currentFile.name);
       if (editedFile) {
         options.onResult(editedFile);
