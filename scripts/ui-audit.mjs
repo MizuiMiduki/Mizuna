@@ -45,17 +45,29 @@ function findChromeBinary() {
   return null;
 }
 
+function collectDistFiles(dir, prefix = '', map = new Map()) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    const urlPath = `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      collectDistFiles(fullPath, urlPath, map);
+    } else if (entry.isFile()) {
+      map.set(urlPath, fullPath);
+    }
+  }
+  return map;
+}
+
 function startStaticServer() {
-  if (!fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
+  const indexHtmlPath = path.join(DIST_DIR, 'index.html');
+  if (!fs.existsSync(indexHtmlPath)) {
     throw new Error('dist/index.html not found. Run `vite build` before running ui-audit.');
   }
+  const distFiles = collectDistFiles(DIST_DIR);
   const server = http.createServer((req, res) => {
     const reqPath = (req.url || '/').split('?')[0];
-    const relPath = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
-    let filePath = path.join(DIST_DIR, relPath);
-    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-      filePath = path.join(DIST_DIR, 'index.html');
-    }
+    const lookupPath = reqPath === '/' ? '/index.html' : reqPath;
+    const filePath = distFiles.get(lookupPath) ?? indexHtmlPath;
     const ext = path.extname(filePath);
     res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
     fs.createReadStream(filePath).pipe(res);
