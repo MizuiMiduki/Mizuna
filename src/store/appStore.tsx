@@ -1531,6 +1531,15 @@ export function AppProvider(props: { children: JSX.Element }) {
         return;
       }
 
+      if (settings().video_compression_enabled === false) {
+        setAttachedImages((prev) =>
+          prev.map((img) =>
+            img.id === id ? { ...img, compressedFile: file, compressedSize: file.size } : img
+          )
+        );
+        return;
+      }
+
       const videoRate = Math.min(90, Math.max(0, settings().video_compression_rate ?? 25));
       const compressedVideo = await compressVideo(
         file,
@@ -1564,7 +1573,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       return;
     }
 
-    if (file.type === 'image/webp') {
+    if (settings().image_compression_enabled === false || file.type === 'image/webp') {
       setAttachedImages((prev) =>
         prev.map((img) =>
           img.id === id
@@ -2510,6 +2519,8 @@ export function AppProvider(props: { children: JSX.Element }) {
       signature_position: current.signature_position ?? 'none',
       is_enable_custom_emoji: current.is_enable_custom_emoji ?? false,
       is_enable_hashtag: current.is_enable_hashtag ?? false,
+      image_compression_enabled: current.image_compression_enabled ?? true,
+      video_compression_enabled: current.video_compression_enabled ?? true,
       image_compression_rate: current.image_compression_rate ?? 25,
       video_compression_rate: current.video_compression_rate ?? 25,
     };
@@ -2598,6 +2609,12 @@ export function AppProvider(props: { children: JSX.Element }) {
                 ['diagonal', 'grid', 'center-huge'].includes(parsed.watermark_pattern)
               ) {
                 changes.watermark_pattern = parsed.watermark_pattern;
+              }
+              if (typeof parsed.image_compression_enabled === 'boolean') {
+                changes.image_compression_enabled = parsed.image_compression_enabled;
+              }
+              if (typeof parsed.video_compression_enabled === 'boolean') {
+                changes.video_compression_enabled = parsed.video_compression_enabled;
               }
               if (
                 typeof parsed.image_compression_rate === 'number' &&

@@ -143,9 +143,9 @@ export function SettingsView() {
   const DEFAULT_COMPRESSION_RATE = 25;
   const DEFAULT_WATERMARK_OPACITY = 22;
   const showImageCompression = () =>
-    matches('メディア圧縮', '画像圧縮', '画質', 'WebP', '圧縮率', 'image', 'compression');
+    matches('メディア圧縮', '画像圧縮', '自動圧縮', '圧縮オフ', '画質', 'WebP', '圧縮率', 'image', 'compression');
   const showVideoCompression = () =>
-    matches('メディア圧縮', '動画圧縮', '画質', 'MP4', 'WebM', '圧縮率', 'video', 'compression');
+    matches('メディア圧縮', '動画圧縮', '自動圧縮', '圧縮オフ', '画質', 'MP4', 'WebM', '圧縮率', 'video', 'compression');
   const showGroupMediaCompression = () => showImageCompression() || showVideoCompression();
 
   const handleDetentSliderInput = (
@@ -922,39 +922,111 @@ export function SettingsView() {
               <Show when={isGroupExpanded('compression')}>
                 <div class="mizuna-setting-card">
                   <Show when={showImageCompression()}>
-                    {renderDetentSlider({
-                      id: 'image_compression_rate_slider',
-                      icon: 'image',
-                      title: '画像の圧縮率',
-                      desc: 'WebP変換時の圧縮率を指定します（高いほど容量が軽くなり、画質は下がります）',
-                      min: 0,
-                      max: 90,
-                      defaultValue: DEFAULT_COMPRESSION_RATE,
-                      leftLabel: '高画質（0%）',
-                      centerLabel: `標準 ${DEFAULT_COMPRESSION_RATE}%`,
-                      rightLabel: '軽量（90%）',
-                      value: () => settings().image_compression_rate ?? DEFAULT_COMPRESSION_RATE,
-                      onChange: (val) => updateSettings({ image_compression_rate: val }),
-                    })}
+                    <div class="mizuna-setting-row">
+                      <div class="mizuna-setting-info">
+                        <div class="mizuna-setting-title">
+                          <i aria-hidden="true">image</i>
+                          <span>画像の自動圧縮（WebP変換）</span>
+                        </div>
+                        <div class="mizuna-setting-desc">
+                          アップロード前に画像をWebPへ変換して容量を削減します
+                        </div>
+                      </div>
+                      <div class="mizuna-seg-pills">
+                        <button
+                          type="button"
+                          class={`mizuna-seg-pill ${
+                            settings().image_compression_enabled === false ? 'is-active' : ''
+                          }`}
+                          onClick={() => updateSettings({ image_compression_enabled: false })}
+                        >
+                          <i>block</i>
+                          <span>オフ</span>
+                        </button>
+                        <button
+                          type="button"
+                          class={`mizuna-seg-pill ${
+                            settings().image_compression_enabled !== false ? 'is-active' : ''
+                          }`}
+                          onClick={() => updateSettings({ image_compression_enabled: true })}
+                        >
+                          <i>check</i>
+                          <span>有効</span>
+                        </button>
+                      </div>
+                    </div>
+                    <Show when={settings().image_compression_enabled !== false}>
+                      {renderDetentSlider({
+                        id: 'image_compression_rate_slider',
+                        icon: 'tune',
+                        title: '画像の圧縮率',
+                        desc: 'WebP変換時の圧縮率を指定します（高いほど容量が軽くなり、画質は下がります）',
+                        min: 0,
+                        max: 90,
+                        defaultValue: DEFAULT_COMPRESSION_RATE,
+                        leftLabel: '高画質（0%）',
+                        centerLabel: `標準 ${DEFAULT_COMPRESSION_RATE}%`,
+                        rightLabel: '軽量（90%）',
+                        marginTop: '12px',
+                        value: () => settings().image_compression_rate ?? DEFAULT_COMPRESSION_RATE,
+                        onChange: (val) => updateSettings({ image_compression_rate: val }),
+                      })}
+                    </Show>
                   </Show>
                   <Show when={showImageCompression() && showVideoCompression()}>
                     <div class="mizuna-setting-divider" />
                   </Show>
                   <Show when={showVideoCompression()}>
-                    {renderDetentSlider({
-                      id: 'video_compression_rate_slider',
-                      icon: 'movie',
-                      title: '動画の圧縮率',
-                      desc: 'アップロード前の動画再圧縮の圧縮率を指定します（高いほど容量が軽くなり、画質は下がります）',
-                      min: 0,
-                      max: 90,
-                      defaultValue: DEFAULT_COMPRESSION_RATE,
-                      leftLabel: '高画質（0%）',
-                      centerLabel: `標準 ${DEFAULT_COMPRESSION_RATE}%`,
-                      rightLabel: '軽量（90%）',
-                      value: () => settings().video_compression_rate ?? DEFAULT_COMPRESSION_RATE,
-                      onChange: (val) => updateSettings({ video_compression_rate: val }),
-                    })}
+                    <div class="mizuna-setting-row">
+                      <div class="mizuna-setting-info">
+                        <div class="mizuna-setting-title">
+                          <i aria-hidden="true">movie</i>
+                          <span>動画の自動圧縮</span>
+                        </div>
+                        <div class="mizuna-setting-desc">
+                          アップロード前に動画を再圧縮して容量を削減します
+                        </div>
+                      </div>
+                      <div class="mizuna-seg-pills">
+                        <button
+                          type="button"
+                          class={`mizuna-seg-pill ${
+                            settings().video_compression_enabled === false ? 'is-active' : ''
+                          }`}
+                          onClick={() => updateSettings({ video_compression_enabled: false })}
+                        >
+                          <i>block</i>
+                          <span>オフ</span>
+                        </button>
+                        <button
+                          type="button"
+                          class={`mizuna-seg-pill ${
+                            settings().video_compression_enabled !== false ? 'is-active' : ''
+                          }`}
+                          onClick={() => updateSettings({ video_compression_enabled: true })}
+                        >
+                          <i>check</i>
+                          <span>有効</span>
+                        </button>
+                      </div>
+                    </div>
+                    <Show when={settings().video_compression_enabled !== false}>
+                      {renderDetentSlider({
+                        id: 'video_compression_rate_slider',
+                        icon: 'tune',
+                        title: '動画の圧縮率',
+                        desc: 'アップロード前の動画再圧縮の圧縮率を指定します（高いほど容量が軽くなり、画質は下がります）',
+                        min: 0,
+                        max: 90,
+                        defaultValue: DEFAULT_COMPRESSION_RATE,
+                        leftLabel: '高画質（0%）',
+                        centerLabel: `標準 ${DEFAULT_COMPRESSION_RATE}%`,
+                        rightLabel: '軽量（90%）',
+                        marginTop: '12px',
+                        value: () => settings().video_compression_rate ?? DEFAULT_COMPRESSION_RATE,
+                        onChange: (val) => updateSettings({ video_compression_rate: val }),
+                      })}
+                    </Show>
                   </Show>
                 </div>
               </Show>

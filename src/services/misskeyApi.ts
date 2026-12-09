@@ -677,19 +677,22 @@ export async function uploadImagesToDrive(
   account: AccountRecord,
   onStatusChange?: (statusText: string) => void,
   sensitiveFlags?: boolean[],
-  folderIds?: (string | null | undefined)[] | string | null
+  folderIds?: (string | null | undefined)[] | string | null,
+  options?: { skipCompression?: boolean; imageQuality?: number }
 ): Promise<string[]> {
-  const needsCompression = files.some(
-    (file) => file.type !== 'image/webp' && !file.type.startsWith('video/')
-  );
+  const skipCompression = Boolean(options?.skipCompression);
+  const imageQuality = options?.imageQuality ?? 0.75;
+  const needsCompression =
+    !skipCompression &&
+    files.some((file) => file.type !== 'image/webp' && !file.type.startsWith('video/'));
   if (needsCompression) {
     onStatusChange?.('画像圧縮中...');
   }
   const compressedFiles = await Promise.all(
     files.map((file) =>
-      file.type === 'image/webp' || file.type.startsWith('video/')
+      skipCompression || file.type === 'image/webp' || file.type.startsWith('video/')
         ? Promise.resolve(file)
-        : compressAndConvertToWebP(file, 0.75)
+        : compressAndConvertToWebP(file, imageQuality)
     )
   );
 

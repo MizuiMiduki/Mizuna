@@ -1423,12 +1423,17 @@ export function NoteView() {
         if (images.length === 0) return undefined;
         let uploadedIds: string[] = [];
         if (localFiles.length > 0) {
+          const imageRate = Math.min(90, Math.max(0, settings().image_compression_rate ?? 25));
           uploadedIds = await uploadImagesToDrive(
             localFiles,
             targetAcc,
             onStatus,
             localSensitiveFlags,
-            targetAcc.id === user.id ? localFolderIds : undefined
+            targetAcc.id === user.id ? localFolderIds : undefined,
+            {
+              skipCompression: settings().image_compression_enabled === false,
+              imageQuality: Math.min(1, Math.max(0.1, (100 - imageRate) / 100)),
+            }
           );
         }
         const driveSensitiveUpdates = images.filter(
@@ -3671,7 +3676,7 @@ export function NoteView() {
                                   0,
                                   Math.round(((originalSize - compSize) / originalSize) * 100)
                                 );
-                                if (isVideoFile && compSize >= originalSize) {
+                                if (compSize >= originalSize) {
                                   return null;
                                 }
                                 const formatLabel = isVideoFile
