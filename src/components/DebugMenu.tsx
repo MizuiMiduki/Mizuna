@@ -312,23 +312,20 @@ export function DebugMenu() {
                   type="button"
                   class="mizuna-debug-btn"
                   onClick={() => {
-                    const cur = currentUser();
                     const allIds = accounts()
                       .map((acc) => acc.id)
                       .filter((id): id is number => id !== undefined);
-                    const targetIds =
-                      allIds.length > 0
-                        ? cur?.id !== undefined
-                          ? [cur.id]
-                          : [allIds[0]]
-                        : [];
-                    if (targetIds.length === 0) {
+                    if (allIds.length === 0) {
                       showToast('先にダミーアカウントを追加してください', 'warning', 'Debug');
                       return;
                     }
-                    setFailedPostAccountIds(targetIds);
+                    setFailedPostAccountIds(allIds);
                     forceSetCurrentView('note');
-                    showToast('投稿失敗状態を再現しました', 'error', 'Debug');
+                    showToast(
+                      `投稿失敗状態を再現しました（${allIds.length}件）`,
+                      'error',
+                      'Debug'
+                    );
                   }}
                 >
                   <i>error_outline</i>

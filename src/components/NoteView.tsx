@@ -1661,15 +1661,16 @@ export function NoteView() {
         );
 
         const failedIds: number[] = [];
-        let successCount = 0;
+        const succeededIds: number[] = [];
         results.forEach((res, idx) => {
+          const accId = targets[idx].id;
           if (res.status === 'fulfilled') {
-            successCount++;
+            if (accId !== undefined) succeededIds.push(accId);
           } else {
-            const accId = targets[idx].id;
             if (accId !== undefined) failedIds.push(accId);
           }
         });
+        const successCount = succeededIds.length;
 
         if (failedIds.length === 0) {
           showToast(t('note.multi_sent', { count: successCount }), 'success');
@@ -1682,7 +1683,10 @@ export function NoteView() {
             fileInputRef.value = '';
           }
         } else if (successCount > 0) {
-          setFailedPostAccountIds(failedIds);
+          setFailedPostAccountIds((prev) => {
+            const remaining = prev.filter((id) => !succeededIds.includes(id));
+            return Array.from(new Set([...remaining, ...failedIds]));
+          });
           showToast(
             t('note.multi_partial_sent', {
               success: successCount,
@@ -1692,7 +1696,7 @@ export function NoteView() {
           );
           setMultiAccountIds(failedIds);
         } else {
-          setFailedPostAccountIds(failedIds);
+          setFailedPostAccountIds((prev) => Array.from(new Set([...prev, ...failedIds])));
           showToast(t('note.send_failed'), 'error');
         }
       }
@@ -1702,7 +1706,7 @@ export function NoteView() {
         .map((acc) => acc.id)
         .filter((id): id is number => id !== undefined);
       if (targetIds.length > 0) {
-        setFailedPostAccountIds(targetIds);
+        setFailedPostAccountIds((prev) => Array.from(new Set([...prev, ...targetIds])));
       }
       showToast(t('note.send_failed'), 'error');
     } finally {
