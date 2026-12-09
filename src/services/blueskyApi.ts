@@ -305,15 +305,16 @@ export async function createBlueskyPost(
   let embed: any;
   const uploadFiles = options?.files ?? [];
   if (uploadFiles.length > 0) {
-    const uploadedImages = [];
-    for (let i = 0; i < Math.min(uploadFiles.length, 4); i++) {
-      const file = uploadFiles[i];
-      const uploaded = await uploadBlueskyBlob(account, file);
-      uploadedImages.push({
-        alt: (options?.fileAlts?.[i] ?? '').trim(),
-        image: uploaded.blob,
-      });
-    }
+    const targetFiles = uploadFiles.slice(0, 4);
+    const uploadedImages = await Promise.all(
+      targetFiles.map(async (file, i) => {
+        const uploaded = await uploadBlueskyBlob(account, file);
+        return {
+          alt: (options?.fileAlts?.[i] ?? '').trim(),
+          image: uploaded.blob,
+        };
+      })
+    );
     embed = {
       $type: 'app.bsky.embed.images',
       images: uploadedImages,
