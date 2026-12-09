@@ -182,7 +182,8 @@ export function SettingsView() {
   }) => {
     const min = opts.min ?? 10;
     const max = opts.max ?? 100;
-    const defaultPercent = ((opts.defaultValue - min) / (max - min)) * 100;
+    const defaultRatio = (opts.defaultValue - min) / (max - min);
+    const tickLeft = `calc(${defaultRatio * 100}% + ${(0.5 - defaultRatio) * 18}px)`;
     const isDefault = () => opts.value() === opts.defaultValue;
     return (
       <div class="mizuna-setting-col" style={opts.marginTop ? { 'margin-top': opts.marginTop } : undefined}>
@@ -197,7 +198,7 @@ export function SettingsView() {
           <div class="mizuna-detent-slider-wrap">
             <span
               class={`mizuna-detent-tick ${isDefault() ? 'is-snapped' : ''}`}
-              style={{ left: `${defaultPercent}%` }}
+              style={{ left: tickLeft }}
               aria-hidden="true"
             />
             <input

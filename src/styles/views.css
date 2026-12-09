@@ -1834,7 +1834,21 @@ body.dark .mizuna-custom-css-warnings {
   position: relative;
   z-index: 1;
   width: 100%;
+  height: 24px;
   margin: 0;
+  background: transparent;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+
+.mizuna-detent-slider::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+}
+
+.mizuna-detent-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
 }
 
 .mizuna-detent-tick {
