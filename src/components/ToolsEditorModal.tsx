@@ -211,6 +211,9 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     }, 1500);
   };
 
+  const APPLY_TIMEOUT_IMAGE_MS = 30_000;
+  const APPLY_TIMEOUT_VIDEO_MS = 10 * 60 * 1000;
+
   const handleApply = () => {
     if (!isCurrentToolReady() || isApplying()) return;
     const sent = requestResultFromToolsWindow(getTargetWindow());
@@ -220,9 +223,13 @@ export function ToolsEditorModal(props: ToolsEditorModalProps) {
     }
     setIsApplying(true);
     clearApplyTimeout();
+    const timeoutMs = workingFile().type.startsWith('video/')
+      ? APPLY_TIMEOUT_VIDEO_MS
+      : APPLY_TIMEOUT_IMAGE_MS;
     applyTimeoutId = window.setTimeout(() => {
       setIsApplying(false);
-    }, 8000);
+      showToast('書き出しがタイムアウトしました。もう一度お試しください。', 'warning');
+    }, timeoutMs);
   };
 
   return (

@@ -167,4 +167,68 @@ describe('ToolsEditorModal multi-image switching', () => {
       );
     });
   });
+
+  it('keeps video apply button disabled beyond 8 seconds until mizuna:video-result arrives', async () => {
+    const videoFile = new File(['vid'], 'clip.mp4', { type: 'video/mp4' });
+    const onSave = vi.fn();
+
+    render(() => (
+      <AppProvider>
+        <ToolsEditorModal file={videoFile} onSave={onSave} onClose={vi.fn()} />
+      </AppProvider>
+    ));
+
+    const iframe = await waitFor(() => {
+      const el = document.querySelector('iframe.mizuna-tools-iframe') as HTMLIFrameElement | null;
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    const post = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', {
+      value: { postMessage: post },
+      configurable: true,
+    });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: BLOSSOMS_TOOLS_ORIGIN,
+        data: { type: TOOLS_MSG_READY },
+      })
+    );
+
+    const applyBtn = await waitFor(() => screen.getByRole('button', { name: /適用/ }));
+    expect((applyBtn as HTMLButtonElement).disabled).toBe(false);
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(applyBtn);
+      await Promise.resolve();
+
+      const processingBtn = screen.getByRole('button', { name: /処理中/ }) as HTMLButtonElement;
+      expect(processingBtn.disabled).toBe(true);
+
+      // 8秒を超えても動画書き出し中はボタンが押せる状態に戻らない
+      vi.advanceTimersByTime(60_000);
+      await Promise.resolve();
+      expect(screen.getByRole('button', { name: /処理中/ })).toBeTruthy();
+      expect((screen.getByRole('button', { name: /処理中/ }) as HTMLButtonElement).disabled).toBe(true);
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: {
+            type: 'mizuna:video-result',
+            file: new Blob(['edited'], { type: 'video/webm' }),
+            name: 'clip-edited.webm',
+            mimeType: 'video/webm',
+          },
+        })
+      );
+      await Promise.resolve();
+
+      expect(onSave).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
