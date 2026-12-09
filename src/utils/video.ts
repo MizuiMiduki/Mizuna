@@ -23,6 +23,27 @@ const DEFAULT_MAX_DURATION_SEC = 60;
 const DEFAULT_MIN_SIZE_BYTES = 2 * 1024 * 1024;
 
 /**
+ * 画質設定値 (10〜100、標準: 75) からビットレートと最大解像度を算出する
+ */
+export function resolveVideoCompressionOptions(
+  qualityPercent = 75
+): Pick<VideoCompressionOptions, 'maxDimension' | 'videoBitsPerSecond'> {
+  const q = Math.min(100, Math.max(10, Math.round(qualityPercent)));
+  let videoBitsPerSecond: number;
+  if (q <= 75) {
+    // 10% -> 350kbps, 75% -> 1.5Mbps
+    const ratio = (q - 10) / 65;
+    videoBitsPerSecond = Math.round(350_000 + ratio * (DEFAULT_VIDEO_BPS - 350_000));
+  } else {
+    // 75% -> 1.5Mbps, 100% -> 3.5Mbps
+    const ratio = (q - 75) / 25;
+    videoBitsPerSecond = Math.round(DEFAULT_VIDEO_BPS + ratio * 2_000_000);
+  }
+  const maxDimension = q >= 85 ? 1920 : DEFAULT_MAX_DIMENSION;
+  return { maxDimension, videoBitsPerSecond };
+}
+
+/**
  * ブラウザの MediaRecorder がサポートしている動画形式を優先順に選択する
  */
 export function selectSupportedVideoMimeType(): SupportedVideoFormat | null {

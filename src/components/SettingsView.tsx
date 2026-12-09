@@ -139,6 +139,96 @@ export function SettingsView() {
   const showWatermarkOpacity = () => matches(t('settings.group_watermark'), t('settings.watermark_opacity'), t('settings.watermark_opacity_desc'), '不透明度', 'opacity', '濃さ');
   const showGroupWatermark = () => showWatermarkEnabled() || showWatermarkPattern() || showWatermarkText() || showWatermarkOpacity();
 
+  // 3-2. メディア圧縮設定
+  const DEFAULT_COMPRESSION_QUALITY = 75;
+  const showImageCompression = () =>
+    matches('メディア圧縮', '画像圧縮', '画質', 'WebP', '圧縮率', 'image', 'quality');
+  const showVideoCompression = () =>
+    matches('メディア圧縮', '動画圧縮', '画質', 'MP4', 'WebM', '圧縮率', 'video', 'quality');
+  const showGroupMediaCompression = () => showImageCompression() || showVideoCompression();
+
+  const handleDetentQualityInput = (
+    rawValue: number,
+    prevValue: number,
+    inputEl: HTMLInputElement,
+    onUpdate: (val: number) => void
+  ) => {
+    const snapped =
+      Math.abs(rawValue - DEFAULT_COMPRESSION_QUALITY) <= 3
+        ? DEFAULT_COMPRESSION_QUALITY
+        : rawValue;
+    if (snapped === DEFAULT_COMPRESSION_QUALITY) {
+      inputEl.value = String(DEFAULT_COMPRESSION_QUALITY);
+      if (prevValue !== DEFAULT_COMPRESSION_QUALITY && typeof navigator !== 'undefined') {
+        navigator.vibrate?.(8);
+      }
+    }
+    onUpdate(snapped);
+  };
+
+  const renderCompressionSlider = (opts: {
+    id: string;
+    icon: string;
+    title: string;
+    desc: string;
+    value: () => number;
+    onChange: (val: number) => void;
+  }) => {
+    const defaultPercent = ((DEFAULT_COMPRESSION_QUALITY - 10) / (100 - 10)) * 100;
+    const isDefault = () => opts.value() === DEFAULT_COMPRESSION_QUALITY;
+    return (
+      <div class="mizuna-setting-col">
+        <div class="mizuna-setting-info">
+          <div class="mizuna-setting-title">
+            <i aria-hidden="true">{opts.icon}</i>
+            <span>{opts.title}</span>
+          </div>
+          <div class="mizuna-setting-desc">{opts.desc}</div>
+        </div>
+        <div class="mizuna-detent-slider-row">
+          <div class="mizuna-detent-slider-wrap">
+            <span
+              class={`mizuna-detent-tick ${isDefault() ? 'is-snapped' : ''}`}
+              style={{ left: `${defaultPercent}%` }}
+              aria-hidden="true"
+            />
+            <input
+              id={opts.id}
+              type="range"
+              min={10}
+              max={100}
+              step={1}
+              value={opts.value()}
+              aria-label={opts.title}
+              onInput={(e) =>
+                handleDetentQualityInput(
+                  Number(e.currentTarget.value),
+                  opts.value(),
+                  e.currentTarget,
+                  opts.onChange
+                )
+              }
+              class="mizuna-slider mizuna-detent-slider"
+            />
+          </div>
+          <button
+            type="button"
+            class={`mizuna-detent-value-btn ${isDefault() ? 'is-default' : ''}`}
+            title="クリックで標準値 (75%) に戻す"
+            onClick={() => opts.onChange(DEFAULT_COMPRESSION_QUALITY)}
+          >
+            {opts.value()}%
+          </button>
+        </div>
+        <div class="mizuna-detent-scale-labels">
+          <span>軽量（高圧縮）</span>
+          <span class={isDefault() ? 'is-default-label' : ''}>標準 75%</span>
+          <span>高画質（低圧縮）</span>
+        </div>
+      </div>
+    );
+  };
+
   // 4. 外観・テーマ設定
   const showUiMode = () => matches(t('settings.group_appearance'), t('settings.ui_mode'), t('settings.ui_mode_desc'), t('settings.ui_mode_normal'), t('settings.ui_mode_large'), t('settings.ui_mode_medium'), t('settings.ui_mode_small'), t('settings.ui_mode_simple'), '表示サイズ', 'サイズ', 'scale', 'ui mode');
   const showColorMode = () => matches(t('settings.group_appearance'), t('settings.color_mode'), t('settings.color_light'), t('settings.color_auto'), t('settings.color_dark'), 'ダークモード', 'dark mode', 'ライト', 'ダーク', 'テーマ', 'theme');
@@ -301,7 +391,7 @@ export function SettingsView() {
               ['all', 'apps', 'すべて'],
               ['post', 'edit_note', '投稿'],
               ['misskey', 'misskey', 'Misskey専用'],
-              ['media', 'image', '画像・署名'],
+              ['media', 'image', 'メディア・署名'],
               ['appearance', 'palette', '外観・言語'],
               ['data', 'tune', 'データ・CSS'],
             ] as const
@@ -763,6 +853,41 @@ export function SettingsView() {
                     </div>
                   </div>
                 </Show>
+                </div>
+              </Show>
+            </div>
+          </Show>
+
+          {/* メディア圧縮設定グループ */}
+          <Show when={isCategoryVisible('media') && showGroupMediaCompression()}>
+            <div class="mizuna-setting-group">
+              {renderGroupHeader('compression', 'compress', 'メディア圧縮')}
+
+              <Show when={isGroupExpanded('compression')}>
+                <div class="mizuna-setting-card">
+                  <Show when={showImageCompression()}>
+                    {renderCompressionSlider({
+                      id: 'image_compression_quality_slider',
+                      icon: 'image',
+                      title: '画像圧縮（画質）',
+                      desc: '画像をWebPへ変換する際の画質を指定します（低いほど容量が軽くなります）',
+                      value: () => settings().image_compression_quality ?? DEFAULT_COMPRESSION_QUALITY,
+                      onChange: (val) => updateSettings({ image_compression_quality: val }),
+                    })}
+                  </Show>
+                  <Show when={showImageCompression() && showVideoCompression()}>
+                    <div class="mizuna-setting-divider" />
+                  </Show>
+                  <Show when={showVideoCompression()}>
+                    {renderCompressionSlider({
+                      id: 'video_compression_quality_slider',
+                      icon: 'movie',
+                      title: '動画圧縮（画質）',
+                      desc: '動画をアップロード前に再圧縮する際の画質を指定します（低いほど容量が軽くなります）',
+                      value: () => settings().video_compression_quality ?? DEFAULT_COMPRESSION_QUALITY,
+                      onChange: (val) => updateSettings({ video_compression_quality: val }),
+                    })}
+                  </Show>
                 </div>
               </Show>
             </div>

@@ -3,6 +3,7 @@ import {
   computeScaledVideoDimensions,
   selectSupportedVideoMimeType,
   compressVideo,
+  resolveVideoCompressionOptions,
 } from '../src/utils/video';
 
 describe('Video Compression Utilities', () => {
@@ -61,5 +62,20 @@ describe('Video Compression Utilities', () => {
       isTypeSupported: () => true,
     } as unknown as typeof MediaRecorder;
     expect(await compressVideo(smallFile)).toBe(smallFile);
+  });
+
+  it('resolveVideoCompressionOptions maps quality percent to bitrate and maxDimension', () => {
+    expect(resolveVideoCompressionOptions(75)).toEqual({
+      maxDimension: 1280,
+      videoBitsPerSecond: 1_500_000,
+    });
+    expect(resolveVideoCompressionOptions(10)).toEqual({
+      maxDimension: 1280,
+      videoBitsPerSecond: 350_000,
+    });
+    expect(resolveVideoCompressionOptions(100)).toEqual({
+      maxDimension: 1920,
+      videoBitsPerSecond: 3_500_000,
+    });
   });
 });
