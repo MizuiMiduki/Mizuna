@@ -1525,24 +1525,29 @@ export function AppProvider(props: { children: JSX.Element }) {
     fallbackUrl: string
   ) => {
     if (file.type.startsWith('video/')) {
-      const videoThumb = await createVideoThumbnailUrl(fallbackUrl);
-      let alive = false;
-      setAttachedImages((prev) =>
-        prev.map((img) => {
-          if (img.id !== id) return img;
-          alive = true;
-          return {
-            ...img,
-            thumbUrl: videoThumb,
-          };
-        })
-      );
-      if (!alive && videoThumb) {
-        URL.revokeObjectURL(videoThumb);
-        return;
-      }
+      const compressionEnabled = settings().video_compression_enabled !== false;
+      const videoRate = Math.min(90, Math.max(0, settings().video_compression_rate ?? 25));
 
-      if (settings().video_compression_enabled === false) {
+      const thumbTask = createVideoThumbnailUrl(fallbackUrl).then((videoThumb) => {
+        let alive = false;
+        setAttachedImages((prev) =>
+          prev.map((img) => {
+            if (img.id !== id) return img;
+            alive = true;
+            return {
+              ...img,
+              thumbUrl: videoThumb,
+            };
+          })
+        );
+        if (!alive && videoThumb) {
+          URL.revokeObjectURL(videoThumb);
+        }
+        return alive;
+      });
+
+      if (!compressionEnabled) {
+        await thumbTask;
         setAttachedImages((prev) =>
           prev.map((img) =>
             img.id === id ? { ...img, compressedFile: file, compressedSize: file.size } : img
@@ -1551,22 +1556,24 @@ export function AppProvider(props: { children: JSX.Element }) {
         return;
       }
 
-      const videoRate = Math.min(90, Math.max(0, settings().video_compression_rate ?? 25));
-      const compressedVideo = await compressVideo(
+      const compressTask = compressVideo(
         file,
         resolveVideoCompressionOptions(100 - videoRate)
-      );
-      setAttachedImages((prev) =>
-        prev.map((img) =>
-          img.id === id
-            ? {
-                ...img,
-                compressedFile: compressedVideo,
-                compressedSize: compressedVideo.size,
-              }
-            : img
-        )
-      );
+      ).then((compressedVideo) => {
+        setAttachedImages((prev) =>
+          prev.map((img) =>
+            img.id === id
+              ? {
+                  ...img,
+                  compressedFile: compressedVideo,
+                  compressedSize: compressedVideo.size,
+                }
+              : img
+          )
+        );
+      });
+
+      await Promise.all([thumbTask, compressTask]);
       return;
     }
 

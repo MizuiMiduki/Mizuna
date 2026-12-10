@@ -162,6 +162,35 @@ async function compressVideoWithWebCodecs(
       return { status: 'skip' };
     }
 
+    const longestSide = Math.max(primaryVideo.displayWidth, primaryVideo.displayHeight);
+    const needsResize = longestSide > options.maxDimension;
+    let targetFrameRate: number | undefined;
+    let sourceBitrate: number | undefined;
+
+    if (typeof primaryVideo.computePacketStats === 'function') {
+      try {
+        const stats = await primaryVideo.computePacketStats(120);
+        if (Number.isFinite(stats.averagePacketRate) && stats.averagePacketRate > 32) {
+          targetFrameRate = 30;
+        }
+        if (Number.isFinite(stats.averageBitrate) && stats.averageBitrate > 0) {
+          sourceBitrate = stats.averageBitrate;
+        }
+      } catch {
+        // パケット統計取得に失敗しても変換自体は続行する
+      }
+    }
+
+    // すでに十分小さくフレームレートも適正な動画は再エンコードを省略して即完了させる
+    if (
+      !needsResize &&
+      targetFrameRate === undefined &&
+      sourceBitrate !== undefined &&
+      sourceBitrate <= options.videoBitsPerSecond * 1.1
+    ) {
+      return { status: 'skip' };
+    }
+
     const { width, height } = computeScaledVideoDimensions(
       primaryVideo.displayWidth,
       primaryVideo.displayHeight,
@@ -172,9 +201,26 @@ async function compressVideoWithWebCodecs(
       createFormat: () => import('mediabunny').OutputFormat;
       ext: 'mp4' | 'webm';
       mimeType: string;
+      hardwareAcceleration: 'prefer-hardware' | 'no-preference';
     }> = [
-      { createFormat: () => new Mp4OutputFormat(), ext: 'mp4', mimeType: 'video/mp4' },
-      { createFormat: () => new WebMOutputFormat(), ext: 'webm', mimeType: 'video/webm' },
+      {
+        createFormat: () => new Mp4OutputFormat(),
+        ext: 'mp4',
+        mimeType: 'video/mp4',
+        hardwareAcceleration: 'prefer-hardware',
+      },
+      {
+        createFormat: () => new Mp4OutputFormat(),
+        ext: 'mp4',
+        mimeType: 'video/mp4',
+        hardwareAcceleration: 'no-preference',
+      },
+      {
+        createFormat: () => new WebMOutputFormat(),
+        ext: 'webm',
+        mimeType: 'video/webm',
+        hardwareAcceleration: 'prefer-hardware',
+      },
     ];
 
     for (const candidate of targets) {
@@ -190,10 +236,10 @@ async function compressVideoWithWebCodecs(
         tracks: 'primary',
         showWarnings: false,
         video: {
-          width,
-          height,
-          fit: 'contain',
+          ...(needsResize ? { width, height, fit: 'contain' as const } : {}),
+          ...(targetFrameRate !== undefined ? { frameRate: targetFrameRate } : {}),
           bitrate: options.videoBitsPerSecond,
+          hardwareAcceleration: candidate.hardwareAcceleration,
           forceTranscode: true,
         },
         audio: {
@@ -205,7 +251,11 @@ async function compressVideoWithWebCodecs(
         continue;
       }
 
-      await conversion.execute();
+      try {
+        await conversion.execute();
+      } catch {
+        continue;
+      }
       const buffer = target.buffer;
       if (!buffer || buffer.byteLength <= 0 || buffer.byteLength >= file.size) {
         return { status: 'skip' };

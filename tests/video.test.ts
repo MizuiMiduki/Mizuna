@@ -154,11 +154,72 @@ describe('Video Compression Utilities', () => {
         video: expect.objectContaining({
           width: 1280,
           height: 720,
+          hardwareAcceleration: 'prefer-hardware',
           forceTranscode: true,
         }),
       })
     );
     expect(mediabunnyMocks.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('compressVideo caps high frame rate videos to 30fps and skips already-compact videos', async () => {
+    (globalThis as { VideoEncoder?: unknown }).VideoEncoder = class {};
+    (globalThis as { VideoDecoder?: unknown }).VideoDecoder = class {};
+    mediabunnyMocks.init.mockClear();
+    mediabunnyMocks.execute.mockClear();
+
+    const input60fps = new File([new Uint8Array(4 * 1024 * 1024)], 'smooth.mp4', {
+      type: 'video/mp4',
+    });
+    mediabunnyMocks.computeDuration.mockResolvedValue(10);
+    mediabunnyMocks.getPrimaryVideoTrack.mockResolvedValue({
+      displayWidth: 1280,
+      displayHeight: 720,
+      computePacketStats: vi.fn().mockResolvedValue({
+        packetCount: 120,
+        averagePacketRate: 60,
+        averageBitrate: 4_000_000,
+      }),
+    });
+    mediabunnyMocks.bufferValue = new Uint8Array(1024 * 1024).buffer;
+    mediabunnyMocks.execute.mockResolvedValue(undefined);
+    mediabunnyMocks.init.mockResolvedValue({
+      isValid: true,
+      execute: mediabunnyMocks.execute,
+    });
+
+    const out = await compressVideo(input60fps, { maxDimension: 1280, videoBitsPerSecond: 1_500_000 });
+    expect(out.size).toBe(1024 * 1024);
+    expect(mediabunnyMocks.init).toHaveBeenCalledWith(
+      expect.objectContaining({
+        video: expect.objectContaining({
+          frameRate: 30,
+          hardwareAcceleration: 'prefer-hardware',
+        }),
+      })
+    );
+
+    // すでに十分小さい解像度・FPS・ビットレートの動画は再エンコードをスキップする
+    mediabunnyMocks.init.mockClear();
+    mediabunnyMocks.getPrimaryVideoTrack.mockResolvedValue({
+      displayWidth: 1280,
+      displayHeight: 720,
+      computePacketStats: vi.fn().mockResolvedValue({
+        packetCount: 120,
+        averagePacketRate: 30,
+        averageBitrate: 1_200_000,
+      }),
+    });
+
+    const compactInput = new File([new Uint8Array(3 * 1024 * 1024)], 'compact.mp4', {
+      type: 'video/mp4',
+    });
+    const skipped = await compressVideo(compactInput, {
+      maxDimension: 1280,
+      videoBitsPerSecond: 1_500_000,
+    });
+    expect(skipped).toBe(compactInput);
+    expect(mediabunnyMocks.init).not.toHaveBeenCalled();
   });
 
   it('compressVideo skips fallback when video exceeds maxDurationSeconds', async () => {
