@@ -710,9 +710,16 @@ describe('appStore', () => {
         },
         {
           platform: 'bluesky',
+          authMethod: 'oauth',
           token: 'bsky_tok',
           refreshToken: 'bsky_ref',
           did: 'did:plc:xyz',
+          dpopPublicJwk: { kty: 'EC', crv: 'P-256', x: 'pub_x', y: 'pub_y' },
+          dpopPrivateJwk: { kty: 'EC', crv: 'P-256', x: 'pub_x', y: 'pub_y', d: 'priv_d' },
+          oauthTokenEndpoint: 'https://bsky.social/oauth/token',
+          oauthIssuer: 'https://bsky.social',
+          oauthClientId: 'https://mizuna.blossomsarchive.com/oauth-client-metadata.json',
+          dpopNonce: 'nonce_123',
           name: 'Bluesky User',
           username: 'bsky.bsky.social',
           address: 'bsky.social',
@@ -752,7 +759,23 @@ describe('appStore', () => {
 
       const bsky = accountsInDb.find((a) => a.address === 'bsky.social');
       expect(bsky?.platform).toBe('bluesky');
+      expect(bsky?.authMethod).toBe('oauth');
       expect(bsky?.did).toBe('did:plc:xyz');
+      expect(bsky?.refreshToken).toBe('bsky_ref');
+      expect(bsky?.dpopPublicJwk).toEqual({ kty: 'EC', crv: 'P-256', x: 'pub_x', y: 'pub_y' });
+      expect(bsky?.dpopPrivateJwk).toEqual({
+        kty: 'EC',
+        crv: 'P-256',
+        x: 'pub_x',
+        y: 'pub_y',
+        d: 'priv_d',
+      });
+      expect(bsky?.oauthTokenEndpoint).toBe('https://bsky.social/oauth/token');
+      expect(bsky?.oauthIssuer).toBe('https://bsky.social');
+      expect(bsky?.oauthClientId).toBe(
+        'https://mizuna.blossomsarchive.com/oauth-client-metadata.json'
+      );
+      expect(bsky?.dpopNonce).toBe('nonce_123');
 
       const mk = accountsInDb.find((a) => a.address === 'misskey.io');
       expect(mk?.platform).toBe('misskey');

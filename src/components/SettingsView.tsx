@@ -139,6 +139,157 @@ export function SettingsView() {
   const showWatermarkOpacity = () => matches(t('settings.group_watermark'), t('settings.watermark_opacity'), t('settings.watermark_opacity_desc'), '不透明度', 'opacity', '濃さ');
   const showGroupWatermark = () => showWatermarkEnabled() || showWatermarkPattern() || showWatermarkText() || showWatermarkOpacity();
 
+  // 3-2. メディア圧縮設定
+  const DEFAULT_COMPRESSION_RATE = 25;
+  const DEFAULT_WATERMARK_OPACITY = 22;
+  const showImageCompression = () =>
+    matches('メディア圧縮', '画像圧縮', '自動圧縮', '圧縮オフ', '画質', 'WebP', '圧縮率', 'image', 'compression');
+  const showVideoCompression = () =>
+    matches('メディア圧縮', '動画圧縮', '自動圧縮', '圧縮オフ', '画質', 'MP4', 'WebM', '圧縮率', 'video', 'compression');
+  const showGroupMediaCompression = () => showImageCompression() || showVideoCompression();
+
+  const handleDetentSliderInput = (
+    rawValue: number,
+    prevValue: number,
+    defaultValue: number,
+    inputEl: HTMLInputElement,
+    onUpdate: (val: number) => void
+  ) => {
+    const snapped = Math.abs(rawValue - defaultValue) <= 3 ? defaultValue : rawValue;
+    if (snapped === defaultValue) {
+      inputEl.value = String(defaultValue);
+      if (prevValue !== defaultValue && typeof navigator !== 'undefined') {
+        navigator.vibrate?.(8);
+      }
+    }
+    onUpdate(snapped);
+  };
+
+  const renderDetentSlider = (opts: {
+    id: string;
+    icon: string;
+    title: string;
+    desc: string;
+    min?: number;
+    max?: number;
+    defaultValue: number;
+    leftLabel?: string;
+    centerLabel?: string;
+    rightLabel?: string;
+    marginTop?: string;
+    value: () => number;
+    onChange: (val: number) => void;
+  }) => {
+    const min = opts.min ?? 10;
+    const max = opts.max ?? 100;
+    const defaultRatio = (opts.defaultValue - min) / (max - min);
+    const tickLeft = `calc(${defaultRatio * 100}% + ${(0.5 - defaultRatio) * 18}px)`;
+    const isDefault = () => opts.value() === opts.defaultValue;
+
+    let touchGesture: {
+      active: boolean;
+      cancelled: boolean;
+      startX: number;
+      startY: number;
+      initialValue: number;
+    } | null = null;
+
+    return (
+      <div class="mizuna-setting-col" style={opts.marginTop ? { 'margin-top': opts.marginTop } : undefined}>
+        <div class="mizuna-setting-info">
+          <div class="mizuna-setting-title">
+            <i aria-hidden="true">{opts.icon}</i>
+            <span>{opts.title}</span>
+          </div>
+          <div class="mizuna-setting-desc">{opts.desc}</div>
+        </div>
+        <div class="mizuna-detent-slider-row">
+          <div class="mizuna-detent-slider-wrap">
+            <span
+              class={`mizuna-detent-tick ${isDefault() ? 'is-snapped' : ''}`}
+              style={{ left: tickLeft }}
+              aria-hidden="true"
+            />
+            <input
+              id={opts.id}
+              type="range"
+              min={min}
+              max={max}
+              step={1}
+              value={opts.value()}
+              aria-label={opts.title}
+              onPointerDown={(e) => {
+                if (e.pointerType === 'mouse') {
+                  touchGesture = null;
+                  return;
+                }
+                touchGesture = {
+                  active: false,
+                  cancelled: false,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  initialValue: opts.value(),
+                };
+              }}
+              onPointerMove={(e) => {
+                if (!touchGesture || touchGesture.active || touchGesture.cancelled) return;
+                const dx = Math.abs(e.clientX - touchGesture.startX);
+                const dy = Math.abs(e.clientY - touchGesture.startY);
+                if (dy >= 8 && dx <= dy * 1.5) {
+                  touchGesture.cancelled = true;
+                  e.currentTarget.value = String(touchGesture.initialValue);
+                } else if (dx >= 10 && dx > dy * 1.5) {
+                  touchGesture.active = true;
+                }
+              }}
+              onPointerUp={(e) => {
+                if (touchGesture && !touchGesture.active) {
+                  e.currentTarget.value = String(touchGesture.initialValue);
+                }
+                touchGesture = null;
+              }}
+              onPointerCancel={(e) => {
+                if (touchGesture) {
+                  e.currentTarget.value = String(touchGesture.initialValue);
+                  touchGesture = null;
+                }
+              }}
+              onInput={(e) => {
+                if (touchGesture && !touchGesture.active) {
+                  e.currentTarget.value = String(touchGesture.initialValue);
+                  return;
+                }
+                handleDetentSliderInput(
+                  Number(e.currentTarget.value),
+                  opts.value(),
+                  opts.defaultValue,
+                  e.currentTarget,
+                  opts.onChange
+                );
+              }}
+              class="mizuna-slider mizuna-detent-slider"
+            />
+          </div>
+          <button
+            type="button"
+            class={`mizuna-detent-value-btn ${isDefault() ? 'is-default' : ''}`}
+            title={`クリックで標準値 (${opts.defaultValue}%) に戻す`}
+            onClick={() => opts.onChange(opts.defaultValue)}
+          >
+            {opts.value()}%
+          </button>
+        </div>
+        <div class="mizuna-detent-scale-labels">
+          <span>{opts.leftLabel ?? `${min}%`}</span>
+          <span class={isDefault() ? 'is-default-label' : ''}>
+            {opts.centerLabel ?? `標準 ${opts.defaultValue}%`}
+          </span>
+          <span>{opts.rightLabel ?? `${max}%`}</span>
+        </div>
+      </div>
+    );
+  };
+
   // 4. 外観・テーマ設定
   const showUiMode = () => matches(t('settings.group_appearance'), t('settings.ui_mode'), t('settings.ui_mode_desc'), t('settings.ui_mode_normal'), t('settings.ui_mode_large'), t('settings.ui_mode_medium'), t('settings.ui_mode_small'), t('settings.ui_mode_simple'), '表示サイズ', 'サイズ', 'scale', 'ui mode');
   const showColorMode = () => matches(t('settings.group_appearance'), t('settings.color_mode'), t('settings.color_light'), t('settings.color_auto'), t('settings.color_dark'), 'ダークモード', 'dark mode', 'ライト', 'ダーク', 'テーマ', 'theme');
@@ -301,7 +452,7 @@ export function SettingsView() {
               ['all', 'apps', 'すべて'],
               ['post', 'edit_note', '投稿'],
               ['misskey', 'misskey', 'Misskey専用'],
-              ['media', 'image', '画像・署名'],
+              ['media', 'image', 'メディア・署名'],
               ['appearance', 'palette', '外観・言語'],
               ['data', 'tune', 'データ・CSS'],
             ] as const
@@ -742,27 +893,141 @@ export function SettingsView() {
 
                 {/* 画像透かし不透明度 */}
                 <Show when={showWatermarkOpacity()}>
-                  <div class="mizuna-setting-col" style={{ "margin-top": "12px" }}>
-                    <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title"><i aria-hidden="true">opacity</i><span>{t('settings.watermark_opacity')}</span></div>
-                      <div class="mizuna-setting-desc">{t('settings.watermark_opacity_desc')}</div>
-                    </div>
-                    <div class="mizuna-adjust-slider-row" style={{ "padding": "4px 0", "display": "flex", "align-items": "center", "gap": "10px" }}>
-                      <input
-                        type="range"
-                        min="1"
-                        max="100"
-                        value={settings().watermark_opacity ?? 22}
-                        onInput={(e) => updateSettings({ watermark_opacity: Number(e.currentTarget.value) })}
-                        class="mizuna-slider"
-                        style={{ "flex": "1" }}
-                      />
-                      <span class="mizuna-adjust-value" style={{ "min-width": "44px", "text-align": "right", "font-weight": "700" }}>
-                        {settings().watermark_opacity ?? 22}%
-                      </span>
-                    </div>
-                  </div>
+                  {renderDetentSlider({
+                    id: 'watermark_opacity_slider',
+                    icon: 'opacity',
+                    title: t('settings.watermark_opacity'),
+                    desc: t('settings.watermark_opacity_desc'),
+                    min: 1,
+                    max: 100,
+                    defaultValue: DEFAULT_WATERMARK_OPACITY,
+                    leftLabel: '薄い (1%)',
+                    centerLabel: `標準 ${DEFAULT_WATERMARK_OPACITY}%`,
+                    rightLabel: '濃い (100%)',
+                    marginTop: '12px',
+                    value: () => settings().watermark_opacity ?? DEFAULT_WATERMARK_OPACITY,
+                    onChange: (val) => updateSettings({ watermark_opacity: val }),
+                  })}
                 </Show>
+                </div>
+              </Show>
+            </div>
+          </Show>
+
+          {/* メディア圧縮設定グループ */}
+          <Show when={isCategoryVisible('media') && showGroupMediaCompression()}>
+            <div class="mizuna-setting-group">
+              {renderGroupHeader('compression', 'compress', 'メディア圧縮')}
+
+              <Show when={isGroupExpanded('compression')}>
+                <div class="mizuna-setting-card">
+                  <Show when={showImageCompression()}>
+                    <div class="mizuna-setting-row">
+                      <div class="mizuna-setting-info">
+                        <div class="mizuna-setting-title">
+                          <i aria-hidden="true">image</i>
+                          <span>画像の自動圧縮（WebP変換）</span>
+                        </div>
+                        <div class="mizuna-setting-desc">
+                          アップロード前に画像をWebPへ変換して容量を削減します
+                        </div>
+                      </div>
+                      <div class="mizuna-seg-pills">
+                        <button
+                          type="button"
+                          class={`mizuna-seg-pill ${
+                            settings().image_compression_enabled === false ? 'is-active' : ''
+                          }`}
+                          onClick={() => updateSettings({ image_compression_enabled: false })}
+                        >
+                          <i>block</i>
+                          <span>オフ</span>
+                        </button>
+                        <button
+                          type="button"
+                          class={`mizuna-seg-pill ${
+                            settings().image_compression_enabled !== false ? 'is-active' : ''
+                          }`}
+                          onClick={() => updateSettings({ image_compression_enabled: true })}
+                        >
+                          <i>check</i>
+                          <span>有効</span>
+                        </button>
+                      </div>
+                    </div>
+                    <Show when={settings().image_compression_enabled !== false}>
+                      {renderDetentSlider({
+                        id: 'image_compression_rate_slider',
+                        icon: 'tune',
+                        title: '画像の圧縮率',
+                        desc: 'WebP変換時の圧縮率を指定します（高いほど容量が軽くなり、画質は下がります）',
+                        min: 0,
+                        max: 90,
+                        defaultValue: DEFAULT_COMPRESSION_RATE,
+                        leftLabel: '高画質（0%）',
+                        centerLabel: `標準 ${DEFAULT_COMPRESSION_RATE}%`,
+                        rightLabel: '軽量（90%）',
+                        marginTop: '12px',
+                        value: () => settings().image_compression_rate ?? DEFAULT_COMPRESSION_RATE,
+                        onChange: (val) => updateSettings({ image_compression_rate: val }),
+                      })}
+                    </Show>
+                  </Show>
+                  <Show when={showImageCompression() && showVideoCompression()}>
+                    <div class="mizuna-setting-divider" />
+                  </Show>
+                  <Show when={showVideoCompression()}>
+                    <div class="mizuna-setting-row">
+                      <div class="mizuna-setting-info">
+                        <div class="mizuna-setting-title">
+                          <i aria-hidden="true">movie</i>
+                          <span>動画の自動圧縮</span>
+                        </div>
+                        <div class="mizuna-setting-desc">
+                          アップロード前に動画を再圧縮して容量を削減します
+                        </div>
+                      </div>
+                      <div class="mizuna-seg-pills">
+                        <button
+                          type="button"
+                          class={`mizuna-seg-pill ${
+                            settings().video_compression_enabled === false ? 'is-active' : ''
+                          }`}
+                          onClick={() => updateSettings({ video_compression_enabled: false })}
+                        >
+                          <i>block</i>
+                          <span>オフ</span>
+                        </button>
+                        <button
+                          type="button"
+                          class={`mizuna-seg-pill ${
+                            settings().video_compression_enabled !== false ? 'is-active' : ''
+                          }`}
+                          onClick={() => updateSettings({ video_compression_enabled: true })}
+                        >
+                          <i>check</i>
+                          <span>有効</span>
+                        </button>
+                      </div>
+                    </div>
+                    <Show when={settings().video_compression_enabled !== false}>
+                      {renderDetentSlider({
+                        id: 'video_compression_rate_slider',
+                        icon: 'tune',
+                        title: '動画の圧縮率',
+                        desc: 'アップロード前の動画再圧縮の圧縮率を指定します（高いほど容量が軽くなり、画質は下がります）',
+                        min: 0,
+                        max: 90,
+                        defaultValue: DEFAULT_COMPRESSION_RATE,
+                        leftLabel: '高画質（0%）',
+                        centerLabel: `標準 ${DEFAULT_COMPRESSION_RATE}%`,
+                        rightLabel: '軽量（90%）',
+                        marginTop: '12px',
+                        value: () => settings().video_compression_rate ?? DEFAULT_COMPRESSION_RATE,
+                        onChange: (val) => updateSettings({ video_compression_rate: val }),
+                      })}
+                    </Show>
+                  </Show>
                 </div>
               </Show>
             </div>

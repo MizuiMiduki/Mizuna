@@ -1,4 +1,5 @@
 import { compressAndConvertToWebP, createThumbnailUrl } from '../utils/image';
+import { compressVideo, resolveVideoCompressionOptions } from '../utils/video';
 import { clearAppCacheAndReload, parsePwaShortcutParam } from '../utils/cacheClear';
 import { editImageOptimized, type ImageEditState, type SignaturePosition } from '../utils/imageEditor';
 import {
@@ -395,7 +396,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   // ----------------------------------------------------
   const modalBackHandlers: Array<() => void> = [];
   let isPopStateActive = false;
-  let ignoreNextPopState = false;
+  let ignorePopStateCount = 0;
   let isDialogPoppedByPopState = false;
   let lastBackPressTime = 0;
 
@@ -427,7 +428,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       // Androidの戻るボタン(popstate)で既に閉じられた場合はブラウザ履歴が既に戻っているためback()不要
       // UIの閉じるボタンや背景タップで閉じられた場合のみ、pushされた履歴エントリを巻き戻す
       if (!isPoppedByPopState && typeof window !== 'undefined' && window.history.state?.isModal) {
-        ignoreNextPopState = true;
+        ignorePopStateCount += 1;
         window.history.back();
       }
     };
@@ -450,7 +451,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     if (!dialogConfig()) return;
     setDialogConfig(null);
     if (!isDialogPoppedByPopState && typeof window !== 'undefined' && window.history.state?.isDialog) {
-      ignoreNextPopState = true;
+      ignorePopStateCount += 1;
       window.history.back();
     }
   };
@@ -1265,8 +1266,8 @@ export function AppProvider(props: { children: JSX.Element }) {
 
       handlePopState = (e: PopStateEvent) => {
         // UI操作（閉じるボタンや背景タップ）によってプログラムで history.back() された時は何もしない
-        if (ignoreNextPopState) {
-          ignoreNextPopState = false;
+        if (ignorePopStateCount > 0) {
+          ignorePopStateCount -= 1;
           return;
         }
 
@@ -1452,26 +1453,14 @@ export function AppProvider(props: { children: JSX.Element }) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        clearTimeout(seekFallbackTimer);
         video.removeAttribute('src');
         video.load();
         resolve(result);
       };
-      const timer = setTimeout(() => finish(undefined), 3000);
-      video.muted = true;
-      video.playsInline = true;
-      video.preload = 'metadata';
-      video.onloadeddata = () => {
-        try {
-          if (video.duration && Number.isFinite(video.duration) && video.duration > 0.2) {
-            video.currentTime = Math.min(0.1, video.duration / 2);
-            return;
-          }
-          captureFrame();
-        } catch {
-          finish(undefined);
-        }
-      };
+      let seekFallbackTimer: ReturnType<typeof setTimeout> | undefined;
       const captureFrame = () => {
+        clearTimeout(seekFallbackTimer);
         try {
           const w = video.videoWidth;
           const h = video.videoHeight;
@@ -1501,9 +1490,32 @@ export function AppProvider(props: { children: JSX.Element }) {
           finish(undefined);
         }
       };
+      const timer = setTimeout(() => {
+        if (video.readyState >= 2 && video.videoWidth > 0) {
+          captureFrame();
+        } else {
+          finish(undefined);
+        }
+      }, 6000);
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      video.onloadeddata = () => {
+        try {
+          if (video.duration && Number.isFinite(video.duration) && video.duration > 0.2) {
+            video.currentTime = Math.min(0.1, video.duration / 2);
+            seekFallbackTimer = setTimeout(() => captureFrame(), 1200);
+            return;
+          }
+          captureFrame();
+        } catch {
+          captureFrame();
+        }
+      };
       video.onseeked = captureFrame;
       video.onerror = () => finish(undefined);
       video.src = objectUrl;
+      video.load();
     });
   };
 
@@ -1522,13 +1534,39 @@ export function AppProvider(props: { children: JSX.Element }) {
           return {
             ...img,
             thumbUrl: videoThumb,
-            compressedSize: file.size,
           };
         })
       );
       if (!alive && videoThumb) {
         URL.revokeObjectURL(videoThumb);
+        return;
       }
+
+      if (settings().video_compression_enabled === false) {
+        setAttachedImages((prev) =>
+          prev.map((img) =>
+            img.id === id ? { ...img, compressedFile: file, compressedSize: file.size } : img
+          )
+        );
+        return;
+      }
+
+      const videoRate = Math.min(90, Math.max(0, settings().video_compression_rate ?? 25));
+      const compressedVideo = await compressVideo(
+        file,
+        resolveVideoCompressionOptions(100 - videoRate)
+      );
+      setAttachedImages((prev) =>
+        prev.map((img) =>
+          img.id === id
+            ? {
+                ...img,
+                compressedFile: compressedVideo,
+                compressedSize: compressedVideo.size,
+              }
+            : img
+        )
+      );
       return;
     }
 
@@ -1546,7 +1584,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       return;
     }
 
-    if (file.type === 'image/webp') {
+    if (settings().image_compression_enabled === false || file.type === 'image/webp') {
       setAttachedImages((prev) =>
         prev.map((img) =>
           img.id === id
@@ -1558,7 +1596,9 @@ export function AppProvider(props: { children: JSX.Element }) {
     }
 
     try {
-      const compressed = await compressAndConvertToWebP(file, 0.75);
+      const imageRate = Math.min(90, Math.max(0, settings().image_compression_rate ?? 25));
+      const imageQuality = Math.min(1, Math.max(0.1, (100 - imageRate) / 100));
+      const compressed = await compressAndConvertToWebP(file, imageQuality);
       setAttachedImages((prev) =>
         prev.map((img) =>
           img.id === id
@@ -1781,13 +1821,14 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     revokeAttachedUrls(target);
 
+    const isVideo = updatedFile.type.startsWith('video/');
     const newDataUrl = URL.createObjectURL(updatedFile);
     const updatedItem: AttachedImageItem = {
       ...target,
       name: updatedFile.name,
       file: updatedFile,
       dataUrl: newDataUrl,
-      thumbUrl: newDataUrl,
+      thumbUrl: isVideo ? undefined : newDataUrl,
       originalSize: updatedFile.size,
       compressedFile: undefined,
       compressedSize: undefined,
@@ -2490,6 +2531,10 @@ export function AppProvider(props: { children: JSX.Element }) {
       signature_position: current.signature_position ?? 'none',
       is_enable_custom_emoji: current.is_enable_custom_emoji ?? false,
       is_enable_hashtag: current.is_enable_hashtag ?? false,
+      image_compression_enabled: current.image_compression_enabled ?? true,
+      video_compression_enabled: current.video_compression_enabled ?? true,
+      image_compression_rate: current.image_compression_rate ?? 25,
+      video_compression_rate: current.video_compression_rate ?? 25,
     };
     const fileName = generateSettingBackupFileName();
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
@@ -2577,6 +2622,30 @@ export function AppProvider(props: { children: JSX.Element }) {
               ) {
                 changes.watermark_pattern = parsed.watermark_pattern;
               }
+              if (typeof parsed.image_compression_enabled === 'boolean') {
+                changes.image_compression_enabled = parsed.image_compression_enabled;
+              }
+              if (typeof parsed.video_compression_enabled === 'boolean') {
+                changes.video_compression_enabled = parsed.video_compression_enabled;
+              }
+              if (
+                typeof parsed.image_compression_rate === 'number' &&
+                Number.isFinite(parsed.image_compression_rate)
+              ) {
+                changes.image_compression_rate = Math.min(
+                  90,
+                  Math.max(0, Math.round(parsed.image_compression_rate))
+                );
+              }
+              if (
+                typeof parsed.video_compression_rate === 'number' &&
+                Number.isFinite(parsed.video_compression_rate)
+              ) {
+                changes.video_compression_rate = Math.min(
+                  90,
+                  Math.max(0, Math.round(parsed.video_compression_rate))
+                );
+              }
               if (typeof parsed.watermark_opacity === 'number') {
                 changes.watermark_opacity = Math.max(1, Math.min(100, Math.round(parsed.watermark_opacity)));
               }
@@ -2657,6 +2726,17 @@ export function AppProvider(props: { children: JSX.Element }) {
                 throw new Error('Invalid JSON format');
               }
 
+              const sanitizeTrimmedString = (v: unknown): string | undefined =>
+                typeof v === 'string' && v.trim() ? v.trim() : undefined;
+              const sanitizeHttpUrl = (v: unknown): string | undefined => {
+                const s = sanitizeTrimmedString(v);
+                return s && /^https?:\/\//i.test(s) ? s : undefined;
+              };
+              const sanitizeJwk = (v: unknown): JsonWebKey | undefined =>
+                v && typeof v === 'object' && !Array.isArray(v) && typeof (v as JsonWebKey).kty === 'string'
+                  ? (v as JsonWebKey)
+                  : undefined;
+
               const sanitized: AccountRecord[] = parsed
                 .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
                 .map((item) => {
@@ -2677,19 +2757,17 @@ export function AppProvider(props: { children: JSX.Element }) {
                       : 'misskey';
                   return {
                     platform: normalizedPlatform,
+                    authMethod: item.authMethod === 'oauth' ? 'oauth' : undefined,
                     token: String(item.token ?? '').trim(),
-                    refreshToken:
-                      typeof item.refreshToken === 'string' && item.refreshToken.trim()
-                        ? item.refreshToken.trim()
-                        : undefined,
-                    did:
-                      typeof item.did === 'string' && item.did.trim()
-                        ? item.did.trim()
-                        : undefined,
-                    mastodonAccountId:
-                      typeof item.mastodonAccountId === 'string' && item.mastodonAccountId.trim()
-                        ? item.mastodonAccountId.trim()
-                        : undefined,
+                    refreshToken: sanitizeTrimmedString(item.refreshToken),
+                    did: sanitizeTrimmedString(item.did),
+                    dpopPublicJwk: sanitizeJwk(item.dpopPublicJwk),
+                    dpopPrivateJwk: sanitizeJwk(item.dpopPrivateJwk),
+                    oauthTokenEndpoint: sanitizeHttpUrl(item.oauthTokenEndpoint),
+                    oauthIssuer: sanitizeHttpUrl(item.oauthIssuer),
+                    oauthClientId: sanitizeHttpUrl(item.oauthClientId),
+                    dpopNonce: sanitizeTrimmedString(item.dpopNonce),
+                    mastodonAccountId: sanitizeTrimmedString(item.mastodonAccountId),
                     mastodonMaxChars:
                       typeof item.mastodonMaxChars === 'number' && Number.isFinite(item.mastodonMaxChars)
                         ? item.mastodonMaxChars
@@ -2721,9 +2799,16 @@ export function AppProvider(props: { children: JSX.Element }) {
                   // 同一アカウントが存在する場合はトークンや最新情報を上書き
                   await db.account.update(existing.id, {
                     platform: recordPlatform,
+                    authMethod: record.authMethod,
                     token: record.token,
                     refreshToken: record.refreshToken,
                     did: record.did,
+                    dpopPublicJwk: record.dpopPublicJwk,
+                    dpopPrivateJwk: record.dpopPrivateJwk,
+                    oauthTokenEndpoint: record.oauthTokenEndpoint,
+                    oauthIssuer: record.oauthIssuer,
+                    oauthClientId: record.oauthClientId,
+                    dpopNonce: record.dpopNonce,
                     mastodonAccountId: record.mastodonAccountId,
                     mastodonMaxChars: record.mastodonMaxChars,
                     mastodonMaxMedia: record.mastodonMaxMedia,

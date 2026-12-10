@@ -424,13 +424,11 @@ export async function createMastodonStatus(
     : '';
 
   const uploadFiles = options?.files ?? [];
-  const mediaIds: string[] = [];
   const maxMedia = account.mastodonMaxMedia || 4;
-  for (let i = 0; i < Math.min(uploadFiles.length, maxMedia); i++) {
-    const file = uploadFiles[i];
-    const id = await uploadMastodonMedia(account, file, options?.fileAlts?.[i]);
-    mediaIds.push(id);
-  }
+  const targetFiles = uploadFiles.slice(0, maxMedia);
+  const mediaIds = await Promise.all(
+    targetFiles.map((file, i) => uploadMastodonMedia(account, file, options?.fileAlts?.[i]))
+  );
 
   const payload: Record<string, unknown> = {
     status: finalText,

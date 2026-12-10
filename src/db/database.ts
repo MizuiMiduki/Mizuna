@@ -173,6 +173,14 @@ export interface SettingRecord {
   is_enable_custom_emoji?: boolean;
   /** ハッシュタグ候補の表示を有効にするか (通信量節約のためデフォルト無効) */
   is_enable_hashtag?: boolean;
+  /** 画像の自動圧縮 (WebP変換) を有効にするか (デフォルト: true) */
+  image_compression_enabled?: boolean;
+  /** 動画の自動圧縮を有効にするか (デフォルト: true) */
+  video_compression_enabled?: boolean;
+  /** 画像の圧縮率 (0〜90、デフォルト: 25 = 画質75%) */
+  image_compression_rate?: number;
+  /** 動画の圧縮率 (0〜90、デフォルト: 25 = 画質75%) */
+  video_compression_rate?: number;
 }
 
 export const DEFAULT_USER_SETTINGS: Omit<SettingRecord, 'id'> = {
@@ -200,6 +208,10 @@ export const DEFAULT_USER_SETTINGS: Omit<SettingRecord, 'id'> = {
   signature_position: 'none',
   is_enable_custom_emoji: false,
   is_enable_hashtag: false,
+  image_compression_enabled: true,
+  video_compression_enabled: true,
+  image_compression_rate: 25,
+  video_compression_rate: 25,
 };
 
 export class MizunaDatabase extends Dexie {

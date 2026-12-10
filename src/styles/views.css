@@ -1814,3 +1814,94 @@ body.dark .mizuna-custom-css-warnings {
   font-size: 0.84rem;
 }
 
+/* デフォルト値スナップ付き圧縮率スライダー */
+.mizuna-detent-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0 2px;
+}
+
+.mizuna-detent-slider-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.mizuna-detent-slider {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  accent-color: var(--primary);
+  touch-action: pan-y;
+}
+
+.mizuna-detent-slider::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+}
+
+.mizuna-detent-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+}
+
+.mizuna-detent-tick {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 14px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--on-surface-variant) 55%, transparent);
+  pointer-events: none;
+  z-index: 0;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.mizuna-detent-tick.is-snapped {
+  background: var(--primary);
+  transform: translate(-50%, -50%) scaleY(1.2);
+}
+
+.mizuna-detent-value-btn {
+  min-width: 54px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
+  color: var(--on-surface);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.mizuna-detent-value-btn.is-default {
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+.mizuna-detent-scale-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--on-surface-variant);
+  padding-right: 64px;
+}
+
+.mizuna-detent-scale-labels .is-default-label {
+  color: var(--primary);
+  font-weight: 600;
+}
+

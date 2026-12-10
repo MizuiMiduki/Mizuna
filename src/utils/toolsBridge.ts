@@ -1,5 +1,10 @@
 export const BLOSSOMS_TOOLS_ORIGIN = 'https://tools.blossomsarchive.com';
 export const BLOSSOMS_TOOLS_URL = `${BLOSSOMS_TOOLS_ORIGIN}/?from=mizuna`;
+export const DEFAULT_VIDEO_TOOL_PATH = '/video-editor';
+/** 6.4.0 リリース時は動画編集導線を一時的に非表示とする */
+export const ENABLE_TOOLS_VIDEO_EDIT = false;
+
+export type ToolsMediaType = 'image' | 'video';
 
 export interface BlossomsToolPreset {
   id: string;
@@ -7,19 +12,22 @@ export interface BlossomsToolPreset {
   path: string;
   icon: string;
   role?: 'editor' | 'wrapper';
+  mediaTypes?: ToolsMediaType[];
 }
 
 export const BLOSSOMS_TOOLS_PRESETS: readonly BlossomsToolPreset[] = [
-  { id: 'image-editor', label: '画像編集', path: '/image-editor', icon: 'tune' },
+  { id: 'image-editor', label: '画像編集', path: '/image-editor', icon: 'tune', mediaTypes: ['image'] },
   {
     id: 'exif-frame',
     label: 'EXIFフレーム',
     path: '/exif-frame',
     icon: 'photo_frame',
     role: 'wrapper',
+    mediaTypes: ['image'],
   },
-  { id: 'photo-composite', label: '立ち絵合成', path: '/photo-composite', icon: 'layers' },
-  { id: 'mosaic-art', label: 'モザイクアート', path: '/mosaic-art', icon: 'grid_on' },
+  { id: 'photo-composite', label: '立ち絵合成', path: '/photo-composite', icon: 'layers', mediaTypes: ['image'] },
+  { id: 'mosaic-art', label: 'モザイクアート', path: '/mosaic-art', icon: 'grid_on', mediaTypes: ['image'] },
+  { id: 'video-editor', label: '動画編集', path: '/video-editor', icon: 'movie', mediaTypes: ['video'] },
 ];
 
 export function normalizeToolsPresetList(raw: unknown): BlossomsToolPreset[] | null {
@@ -35,9 +43,42 @@ export function normalizeToolsPresetList(raw: unknown): BlossomsToolPreset[] | n
     if (!id || !label || !rawPath) continue;
     const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
     const role = obj.role === 'wrapper' || obj.role === 'editor' ? obj.role : undefined;
-    list.push({ id, label, path, icon, ...(role ? { role } : {}) });
+    const mediaTypes = Array.isArray(obj.mediaTypes)
+      ? obj.mediaTypes.filter((m): m is ToolsMediaType => m === 'image' || m === 'video')
+      : undefined;
+    list.push({
+      id,
+      label,
+      path,
+      icon,
+      ...(role ? { role } : {}),
+      ...(mediaTypes && mediaTypes.length > 0 ? { mediaTypes } : {}),
+    });
   }
   return list.length > 0 ? list : null;
+}
+
+export function filterToolsPresetsForFile(
+  file: Pick<File, 'type'>,
+  presets: readonly BlossomsToolPreset[]
+): BlossomsToolPreset[] {
+  const mediaKind: ToolsMediaType = file.type.startsWith('video/') ? 'video' : 'image';
+  const filtered = presets.filter(
+    (preset) => !preset.mediaTypes || preset.mediaTypes.includes(mediaKind)
+  );
+  return filtered.length > 0 ? filtered : [...presets];
+}
+
+export function resolveInitialToolsPath(
+  file: Pick<File, 'type'>,
+  presets: readonly BlossomsToolPreset[] = BLOSSOMS_TOOLS_PRESETS
+): string {
+  if (file.type.startsWith('video/')) {
+    const videoPreset = presets.find((p) => p.mediaTypes?.includes('video'));
+    return videoPreset?.path ?? DEFAULT_VIDEO_TOOL_PATH;
+  }
+  const imagePreset = presets.find((p) => !p.mediaTypes || p.mediaTypes.includes('image'));
+  return imagePreset?.path ?? presets[0]?.path ?? '/image-editor';
 }
 
 export function buildBlossomsToolsUrl(path: string = BLOSSOMS_TOOLS_PRESETS[0].path): string {
@@ -50,6 +91,8 @@ export const TOOLS_MSG_READY = 'mizuna:tools-ready';
 export const TOOLS_MSG_EDIT_IMAGE = 'mizuna:edit-image';
 export const TOOLS_MSG_REQUEST_RESULT = 'mizuna:request-result';
 export const TOOLS_MSG_IMAGE_RESULT = 'mizuna:image-result';
+export const TOOLS_MSG_VIDEO_RESULT = 'mizuna:video-result';
+export const TOOLS_MSG_EXPORT_PROGRESS = 'mizuna:export-progress';
 export const TOOLS_MSG_EXPORT_ERROR = 'mizuna:export-error';
 export const TOOLS_MSG_REQUEST_HANDOFF = 'mizuna:request-handoff';
 export const TOOLS_MSG_HANDOFF_RESULT = 'mizuna:handoff-result';
@@ -58,7 +101,7 @@ export const TOOLS_MSG_NAVIGATE = 'mizuna:navigate';
 export const TOOLS_MSG_CANCEL = 'mizuna:tools-cancel';
 
 export interface ToolsImageResultPayload {
-  type: typeof TOOLS_MSG_IMAGE_RESULT | typeof TOOLS_MSG_HANDOFF_RESULT;
+  type: typeof TOOLS_MSG_IMAGE_RESULT | typeof TOOLS_MSG_VIDEO_RESULT | typeof TOOLS_MSG_HANDOFF_RESULT;
   file?: Blob;
   name?: string;
   mimeType?: string;
@@ -87,6 +130,7 @@ export interface ToolsBridgeSessionOptions {
   onResult: (editedFile: File) => void;
   onHandoffResult?: (handoffFile: File) => void;
   onHandoffError?: () => void;
+  onExportProgress?: (progress: number, stage?: string) => void;
   onExportError?: (message: string) => void;
   onCancel?: () => void;
   onReady?: (sourceWindow: Window | null, tools?: BlossomsToolPreset[]) => void;
@@ -104,11 +148,13 @@ export function extractEditedFileFromToolsMessage(
   const payload = data as Partial<ToolsImageResultPayload>;
   if (
     payload.type !== TOOLS_MSG_IMAGE_RESULT &&
+    payload.type !== TOOLS_MSG_VIDEO_RESULT &&
     payload.type !== TOOLS_MSG_HANDOFF_RESULT
   ) {
     return null;
   }
 
+  const isVideoResult = payload.type === TOOLS_MSG_VIDEO_RESULT;
   const raw = payload.file;
   if (!raw || !(raw instanceof Blob) || raw.size === 0) {
     return null;
@@ -119,12 +165,12 @@ export function extractEditedFileFromToolsMessage(
       ? payload.name.trim()
       : raw instanceof File && raw.name
         ? raw.name
-        : fallbackName || 'edited.png';
+        : fallbackName || (isVideoResult ? 'edited.webm' : 'edited.png');
 
   const resolvedType =
     typeof payload.mimeType === 'string' && payload.mimeType.trim().length > 0
       ? payload.mimeType.trim()
-      : raw.type || 'image/png';
+      : raw.type || (isVideoResult ? 'video/webm' : 'image/png');
 
   if (raw instanceof File && raw.name === resolvedName && raw.type === resolvedType) {
     return raw;
@@ -243,7 +289,7 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
       return;
     }
 
-    if (msgType === TOOLS_MSG_IMAGE_RESULT) {
+    if (msgType === TOOLS_MSG_IMAGE_RESULT || msgType === TOOLS_MSG_VIDEO_RESULT) {
       const editedFile = extractEditedFileFromToolsMessage(data, currentFile.name);
       if (editedFile) {
         options.onResult(editedFile);
@@ -263,6 +309,18 @@ export function createToolsEditSession(options: ToolsBridgeSessionOptions): () =
 
     if (msgType === TOOLS_MSG_HANDOFF_ERROR) {
       options.onHandoffError?.();
+      return;
+    }
+
+    if (msgType === TOOLS_MSG_EXPORT_PROGRESS) {
+      const rawProgress = (data as { progress?: unknown }).progress;
+      if (typeof rawProgress === 'number' && Number.isFinite(rawProgress)) {
+        const clamped = Math.max(0, Math.min(100, Math.round(rawProgress)));
+        const rawStage = (data as { stage?: unknown }).stage;
+        const stage =
+          typeof rawStage === 'string' && rawStage.trim().length > 0 ? rawStage.trim() : undefined;
+        options.onExportProgress?.(clamped, stage);
+      }
       return;
     }
 

@@ -167,4 +167,89 @@ describe('ToolsEditorModal multi-image switching', () => {
       );
     });
   });
+
+  it('keeps video apply button disabled beyond 8 seconds until mizuna:video-result arrives', async () => {
+    const videoFile = new File(['vid'], 'clip.mp4', { type: 'video/mp4' });
+    const onSave = vi.fn();
+
+    render(() => (
+      <AppProvider>
+        <ToolsEditorModal file={videoFile} onSave={onSave} onClose={vi.fn()} />
+      </AppProvider>
+    ));
+
+    const iframe = await waitFor(() => {
+      const el = document.querySelector('iframe.mizuna-tools-iframe') as HTMLIFrameElement | null;
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    const post = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', {
+      value: { postMessage: post },
+      configurable: true,
+    });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: BLOSSOMS_TOOLS_ORIGIN,
+        data: { type: TOOLS_MSG_READY },
+      })
+    );
+
+    const applyBtn = await waitFor(() => screen.getByRole('button', { name: /適用/ }));
+    expect((applyBtn as HTMLButtonElement).disabled).toBe(false);
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(applyBtn);
+      await Promise.resolve();
+
+      const processingBtn = screen.getByRole('button', { name: /処理中/ }) as HTMLButtonElement;
+      expect(processingBtn.disabled).toBe(true);
+
+      // 進捗通知が来ている間はハートビートでタイマーが延長され、ボタンに割合が表示される
+      vi.advanceTimersByTime(15_000);
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: 'mizuna:export-progress', progress: 35 },
+        })
+      );
+      await Promise.resolve();
+      expect(screen.getByRole('button', { name: /書き出し中 35%/ })).toBeTruthy();
+
+      vi.advanceTimersByTime(15_000);
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: { type: 'mizuna:export-progress', progress: 80 },
+        })
+      );
+      await Promise.resolve();
+      const progressBtn = screen.getByRole('button', { name: /書き出し中 80%/ }) as HTMLButtonElement;
+      expect(progressBtn.disabled).toBe(true);
+
+      // さらに15秒（合計45秒、最後の進捗から15秒）経っても無効のまま
+      vi.advanceTimersByTime(15_000);
+      await Promise.resolve();
+      expect((screen.getByRole('button', { name: /書き出し中 80%/ }) as HTMLButtonElement).disabled).toBe(true);
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: BLOSSOMS_TOOLS_ORIGIN,
+          data: {
+            type: 'mizuna:video-result',
+            file: new Blob(['edited'], { type: 'video/webm' }),
+            name: 'clip-edited.webm',
+            mimeType: 'video/webm',
+          },
+        })
+      );
+      await Promise.resolve();
+
+      expect(onSave).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

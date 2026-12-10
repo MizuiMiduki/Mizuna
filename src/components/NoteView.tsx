@@ -1,4 +1,4 @@
-import { clientOnly, Portal } from '@solidjs/web';
+import { Portal } from '@solidjs/web';
 import {
   createEffect,
   createMemo,
@@ -70,24 +70,19 @@ import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmoj
 import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ModalActions } from './ModalActions';
-import { buildToolsEditorPresets } from '../utils/toolsBridge';
+import { buildToolsEditorPresets, ENABLE_TOOLS_VIDEO_EDIT } from '../utils/toolsBridge';
+import { lazyView } from '../utils/lazyView';
 
-const ToolsEditorModal = clientOnly(() => import('./ToolsEditorModal'), {
-  lazy: true,
-  export: 'ToolsEditorModal',
-});
-const DraftsModal = clientOnly(() => import('./DraftsModal'), {
-  lazy: true,
-  export: 'DraftsModal',
-});
-const DriveImagePickerModal = clientOnly(() => import('./DriveImagePickerModal'), {
-  lazy: true,
-  export: 'DriveImagePickerModal',
-});
-const CustomEmojiPickerModal = clientOnly(() => import('./CustomEmojiPickerModal'), {
-  lazy: true,
-  export: 'CustomEmojiPickerModal',
-});
+const ToolsEditorModal = lazyView(() => import('./ToolsEditorModal'), 'ToolsEditorModal');
+const DraftsModal = lazyView(() => import('./DraftsModal'), 'DraftsModal');
+const DriveImagePickerModal = lazyView(
+  () => import('./DriveImagePickerModal'),
+  'DriveImagePickerModal'
+);
+const CustomEmojiPickerModal = lazyView(
+  () => import('./CustomEmojiPickerModal'),
+  'CustomEmojiPickerModal'
+);
 
 export function NoteView() {
   const {
@@ -1428,12 +1423,17 @@ export function NoteView() {
         if (images.length === 0) return undefined;
         let uploadedIds: string[] = [];
         if (localFiles.length > 0) {
+          const imageRate = Math.min(90, Math.max(0, settings().image_compression_rate ?? 25));
           uploadedIds = await uploadImagesToDrive(
             localFiles,
             targetAcc,
             onStatus,
             localSensitiveFlags,
-            targetAcc.id === user.id ? localFolderIds : undefined
+            targetAcc.id === user.id ? localFolderIds : undefined,
+            {
+              skipCompression: settings().image_compression_enabled === false,
+              imageQuality: Math.min(1, Math.max(0.1, (100 - imageRate) / 100)),
+            }
           );
         }
         const driveSensitiveUpdates = images.filter(
@@ -1563,7 +1563,9 @@ export function NoteView() {
           fileInputRef.value = '';
         }
       } else {
-        setSendingStatus(t('note.submitting'));
+        let completedTargets = 0;
+        const totalTargets = targets.length;
+        setSendingStatus(`${t('note.submitting')} (0/${totalTargets})`);
         const includesBluesky = targets.some((acc) => isBlueskyAccount(acc));
         const misskeyNoteText = includesBluesky
           ? prependHttpsToSchemelessUrls(rawNote)
@@ -1575,6 +1577,7 @@ export function NoteView() {
           : null;
         const results = await Promise.allSettled(
           targets.map(async (targetAcc) => {
+            try {
             if (isBlueskyAccount(targetAcc)) {
               const accFallbackFiles: MisskeyFile[] = images.map((item) => ({
                 id: item.driveFileId || item.id,
@@ -1658,6 +1661,10 @@ export function NoteView() {
             recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
             recordUsedCustomEmojis(targetAcc.address, misskeyNoteText, misskeyCwText);
             return targetAcc;
+            } finally {
+              completedTargets++;
+              setSendingStatus(`${t('note.submitting')} (${completedTargets}/${totalTargets})`);
+            }
           })
         );
 
@@ -2831,7 +2838,7 @@ export function NoteView() {
                   <div
                     class={`mizuna-media-item ${draggedImageId() === item.id ? 'is-dragging' : ''} ${
                       dragOverIndex() === index() ? 'is-drag-over' : ''
-                    }`}
+                    } ${!item.driveFileId && item.compressedSize === undefined ? 'is-compressing' : ''}`}
                     data-index={index()}
                     draggable={attachedImages().length > 1 ? 'true' : 'false'}
                     onDragStart={(e) => handleImageDragStart(e, item.id)}
@@ -2848,9 +2855,22 @@ export function NoteView() {
                     <Show
                       when={!item.file.type.startsWith('video/') || Boolean(item.thumbUrl)}
                       fallback={
-                        <div class="mizuna-media-video-placeholder">
-                          <i>movie</i>
-                        </div>
+                        <Show
+                          when={item.dataUrl}
+                          fallback={
+                            <div class="mizuna-media-video-placeholder">
+                              <i>movie</i>
+                            </div>
+                          }
+                        >
+                          <video
+                            class="input_image_preview"
+                            src={`${item.dataUrl}#t=0.1`}
+                            muted
+                            playsinline
+                            preload="metadata"
+                          />
+                        </Show>
                       }
                     >
                       <Show when={item.thumbUrl} keyed>
@@ -2871,11 +2891,17 @@ export function NoteView() {
                         <i>play_arrow</i>
                       </span>
                     </Show>
+                    <Show when={!item.driveFileId && item.compressedSize === undefined}>
+                      <div class="mizuna-media-compressing-overlay" aria-label="圧縮中">
+                        <span class="mizuna-media-compressing-spinner" />
+                        <span class="mizuna-media-compressing-text">圧縮中</span>
+                      </div>
+                    </Show>
                     <div class="mizuna-media-zoom-hint">
                       <i>zoom_in</i>
                     </div>
 
-                    <Show when={!item.file.type.startsWith('video/')}>
+                    <Show when={!item.file.type.startsWith('video/') || ENABLE_TOOLS_VIDEO_EDIT}>
                       <button
                         type="button"
                         class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
@@ -3631,33 +3657,51 @@ export function NoteView() {
                             <span class="mizuna-lightbox-raw-size">
                               {(((img.originalSize ?? 0) / 1024)).toFixed(1)} KB
                             </span>
-                            <Show when={!img.file.type.startsWith('video/')}>
-                              <Show
-                                when={img.compressedSize}
+                            <Show
+                              when={img.compressedSize}
                               keyed
                               fallback={
                                 <div class="mizuna-lightbox-compressing-wrap">
                                   <span class="mizuna-lightbox-compressing">
                                     <span class="mizuna-lightbox-compressing-spinner" />
-                                    WebP圧縮中...
+                                    {img.file.type.startsWith('video/')
+                                      ? '動画圧縮中...'
+                                      : 'WebP圧縮中...'}
                                   </span>
-                                  <div class="mizuna-lightbox-mini-bar" role="progressbar" aria-label="WebP圧縮中">
+                                  <div
+                                    class="mizuna-lightbox-mini-bar"
+                                    role="progressbar"
+                                    aria-label={
+                                      img.file.type.startsWith('video/')
+                                        ? '動画圧縮中'
+                                        : 'WebP圧縮中'
+                                    }
+                                  >
                                     <div class="mizuna-lightbox-mini-bar-fill" />
                                   </div>
                                 </div>
                               }
                             >
                               {(compSize) => {
+                                const isVideoFile = img.file.type.startsWith('video/');
                                 const originalSize = img.originalSize ?? 1;
                                 const savedPercent = Math.max(
                                   0,
                                   Math.round(((originalSize - compSize) / originalSize) * 100)
                                 );
+                                if (compSize >= originalSize) {
+                                  return null;
+                                }
+                                const formatLabel = isVideoFile
+                                  ? img.compressedFile?.type.includes('mp4')
+                                    ? 'MP4'
+                                    : 'WebM'
+                                  : 'WebP';
                                 return (
                                   <>
                                     <i class="mizuna-lightbox-meta-arrow">arrow_forward</i>
                                     <span class="mizuna-lightbox-webp-size">
-                                      {(compSize / 1024).toFixed(1)} KB (WebP)
+                                      {(compSize / 1024).toFixed(1)} KB ({formatLabel})
                                     </span>
                                     <span class="mizuna-lightbox-badge">
                                       {savedPercent}% 削減
@@ -3665,7 +3709,6 @@ export function NoteView() {
                                   </>
                                 );
                               }}
-                              </Show>
                             </Show>
                           </Show>
                         </div>

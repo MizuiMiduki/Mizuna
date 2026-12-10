@@ -20,7 +20,10 @@ UI の見た目・操作感・モバイル表示の品質を維持するため�
 - モーダル・ライトボックス・フルスクリーンエディタ（画像加工など）を新しく追加・開閉する場合は、必ず `pushModalBackHandler`（`src/utils/modalHistory.ts`）へ登録し、Android の戻るボタンやブラウザバックで背後の画面へ誤遷移しないようにする。
 - 編集・確認系モーダルの「閉じる／キャンセル」では、必要に応じて元の詳細モーダルに戻るか、履歴スタックを正しくクリーンアップする。
 
-## 5. 変更後の検証手順
+## 5. ブランチ作成時のバージョン同期
+- 新しいリリースブランチ（例：`6.4.0`）を作成したら、`package.json` の `version` および `src/config/mizunaOptions.ts` のフォールバックバージョンも同じバージョンに更新する（`vite build` で `public/sw.js` と `public/version.json` にも自動反映される）。
+
+## 6. 変更後の検証手順
 UI を変更したら、以下を実行してすべてパスすることを確認する。
 1. `./node_modules/.bin/tsc --noEmit`
 2. `./node_modules/.bin/vitest run`（`tests/uiConsistency.test.ts` を含む）
