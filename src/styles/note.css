@@ -2072,6 +2072,16 @@
   animation: mizuna-mini-bar-slide 1.1s infinite ease-in-out alternate;
 }
 
+.mizuna-lightbox-mini-bar.is-determinate {
+  width: 72px;
+}
+
+.mizuna-lightbox-mini-bar.is-determinate .mizuna-lightbox-mini-bar-fill {
+  width: 0%;
+  animation: none;
+  transition: width 0.18s ease-out;
+}
+
 @keyframes mizuna-mini-bar-slide {
   0% {
     transform: translateX(-20%);

@@ -123,6 +123,8 @@ export interface AttachedImageItem {
   compressedFile?: File;
   originalSize: number;
   compressedSize?: number;
+  /** 圧縮処理中の進捗率（0〜100）。未計測時は undefined */
+  compressionProgress?: number;
   /** 編集モーダルで適用された加工ステート（再編集時に復元して継続編集が可能） */
   editState?: ImageEditState;
   /** BlossomsArchive Tools で編集・保存済みかどうか */
@@ -1556,10 +1558,19 @@ export function AppProvider(props: { children: JSX.Element }) {
         return;
       }
 
-      const compressTask = compressVideo(
-        file,
-        resolveVideoCompressionOptions(100 - videoRate)
-      ).then((compressedVideo) => {
+      let lastProgress = -1;
+      const compressTask = compressVideo(file, {
+        ...resolveVideoCompressionOptions(100 - videoRate),
+        onProgress: (progress) => {
+          if (progress === lastProgress) return;
+          lastProgress = progress;
+          setAttachedImages((prev) =>
+            prev.map((img) =>
+              img.id === id ? { ...img, compressionProgress: progress } : img
+            )
+          );
+        },
+      }).then((compressedVideo) => {
         setAttachedImages((prev) =>
           prev.map((img) =>
             img.id === id
@@ -1567,6 +1578,7 @@ export function AppProvider(props: { children: JSX.Element }) {
                   ...img,
                   compressedFile: compressedVideo,
                   compressedSize: compressedVideo.size,
+                  compressionProgress: undefined,
                 }
               : img
           )

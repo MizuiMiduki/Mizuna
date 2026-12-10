@@ -137,17 +137,28 @@ describe('Video Compression Utilities', () => {
       displayHeight: 1080,
     });
     mediabunnyMocks.bufferValue = new Uint8Array(512 * 1024).buffer;
-    mediabunnyMocks.execute.mockResolvedValue(undefined);
-    mediabunnyMocks.init.mockResolvedValue({
+    const conversionMock: {
+      isValid: boolean;
+      onProgress?: (progress: number, processedTime: number) => void;
+      execute: () => Promise<void>;
+    } = {
       isValid: true,
-      execute: mediabunnyMocks.execute,
-    });
+      execute: vi.fn(async () => {
+        conversionMock.onProgress?.(0.45, 5.4);
+        conversionMock.onProgress?.(0.9, 10.8);
+      }),
+    };
+    mediabunnyMocks.init.mockResolvedValue(conversionMock);
 
-    const result = await compressVideo(largeInput);
+    const progressValues: number[] = [];
+    const result = await compressVideo(largeInput, {
+      onProgress: (p) => progressValues.push(p),
+    });
     expect(result).not.toBe(largeInput);
     expect(result.name).toBe('movie_compressed.mp4');
     expect(result.type).toBe('video/mp4');
     expect(result.size).toBe(512 * 1024);
+    expect(progressValues).toEqual([0, 45, 90, 100]);
     expect(mediabunnyMocks.init).toHaveBeenCalledWith(
       expect.objectContaining({
         tracks: 'primary',

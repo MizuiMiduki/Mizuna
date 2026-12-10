@@ -9,6 +9,8 @@ export interface VideoCompressionOptions {
   maxDurationSeconds?: number;
   /** このバイト数未満の動画はすでに十分小さいためスキップ（デフォルト: 2MB） */
   minSizeBytes?: number;
+  /** 圧縮進捗コールバック（0〜100%） */
+  onProgress?: (progress: number) => void;
 }
 
 export interface SupportedVideoFormat {
@@ -120,6 +122,7 @@ async function compressVideoWithWebCodecs(
     videoBitsPerSecond: number;
     audioBitsPerSecond: number;
     maxDurationSeconds: number;
+    onProgress?: (progress: number) => void;
   }
 ): Promise<WebCodecsCompressOutcome> {
   if (!isWebCodecsVideoCompressionSupported()) {
@@ -251,11 +254,25 @@ async function compressVideoWithWebCodecs(
         continue;
       }
 
+      let lastReportedProgress = -1;
+      const reportProgress = (pct: number) => {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        if (clamped !== lastReportedProgress) {
+          lastReportedProgress = clamped;
+          options.onProgress?.(clamped);
+        }
+      };
+      reportProgress(0);
+      conversion.onProgress = (progress) => {
+        reportProgress(progress * 100);
+      };
+
       try {
         await conversion.execute();
       } catch {
         continue;
       }
+      reportProgress(100);
       const buffer = target.buffer;
       if (!buffer || buffer.byteLength <= 0 || buffer.byteLength >= file.size) {
         return { status: 'skip' };
@@ -289,6 +306,7 @@ async function compressVideoWithMediaRecorder(
     videoBitsPerSecond: number;
     audioBitsPerSecond: number;
     maxDurationSeconds: number;
+    onProgress?: (progress: number) => void;
   }
 ): Promise<File> {
   if (
@@ -409,9 +427,21 @@ async function compressVideoWithMediaRecorder(
         resolve(new Blob(chunks, { type: supported.mimeType.split(';')[0] }));
       };
 
+      let lastReportedProgress = -1;
+      const reportProgress = (pct: number) => {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        if (clamped !== lastReportedProgress) {
+          lastReportedProgress = clamped;
+          options.onProgress?.(clamped);
+        }
+      };
+
       const drawFrame = () => {
         if (video.paused || video.ended) return;
         ctx.drawImage(video, 0, 0, width, height);
+        if (video.duration > 0) {
+          reportProgress((video.currentTime / video.duration) * 100);
+        }
         if (typeof videoWithRvfc.requestVideoFrameCallback === 'function') {
           rvfcId = videoWithRvfc.requestVideoFrameCallback(drawFrame);
         } else {
@@ -421,10 +451,13 @@ async function compressVideoWithMediaRecorder(
 
       video.onended = () => {
         ctx.drawImage(video, 0, 0, width, height);
+        reportProgress(100);
         if (recorder.state !== 'inactive') {
           recorder.stop();
         }
       };
+
+      reportProgress(0);
 
       recorder.start(250);
       video.play().then(drawFrame).catch((err) => {
@@ -491,6 +524,7 @@ export async function compressVideo(
     videoBitsPerSecond: options.videoBitsPerSecond ?? DEFAULT_VIDEO_BPS,
     audioBitsPerSecond: options.audioBitsPerSecond ?? DEFAULT_AUDIO_BPS,
     maxDurationSeconds: options.maxDurationSeconds ?? DEFAULT_MAX_DURATION_SEC,
+    onProgress: options.onProgress,
   };
 
   if (isWebCodecsVideoCompressionSupported()) {

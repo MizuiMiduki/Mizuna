@@ -3669,15 +3669,27 @@ export function NoteView() {
                                       : 'WebP圧縮中...'}
                                   </span>
                                   <div
-                                    class="mizuna-lightbox-mini-bar"
+                                    class={`mizuna-lightbox-mini-bar ${
+                                      img.compressionProgress !== undefined ? 'is-determinate' : ''
+                                    }`}
                                     role="progressbar"
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={img.compressionProgress}
                                     aria-label={
                                       img.file.type.startsWith('video/')
                                         ? '動画圧縮中'
                                         : 'WebP圧縮中'
                                     }
                                   >
-                                    <div class="mizuna-lightbox-mini-bar-fill" />
+                                    <div
+                                      class="mizuna-lightbox-mini-bar-fill"
+                                      style={
+                                        img.compressionProgress !== undefined
+                                          ? { width: `${img.compressionProgress}%` }
+                                          : undefined
+                                      }
+                                    />
                                   </div>
                                 </div>
                               }
