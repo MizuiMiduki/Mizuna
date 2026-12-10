@@ -1,8 +1,8 @@
 export const BLOSSOMS_TOOLS_ORIGIN = 'https://tools.blossomsarchive.com';
 export const BLOSSOMS_TOOLS_URL = `${BLOSSOMS_TOOLS_ORIGIN}/?from=mizuna`;
 export const DEFAULT_VIDEO_TOOL_PATH = '/video-editor';
-/** tools.blossomsarchive.com の動画編集対応がデプロイ済みのため有効 */
-export const ENABLE_TOOLS_VIDEO_EDIT = true;
+/** 6.4.0 リリース時は動画編集導線を一時的に非表示とする */
+export const ENABLE_TOOLS_VIDEO_EDIT = false;
 
 export type ToolsMediaType = 'image' | 'video';
 
