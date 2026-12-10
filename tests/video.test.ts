@@ -162,13 +162,13 @@ describe('Video Compression Utilities', () => {
     expect(mediabunnyMocks.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('compressVideo caps high frame rate videos to 30fps and skips already-compact videos', async () => {
+  it('compressVideo caps >60fps videos to 60fps and skips already-compact 60fps videos', async () => {
     (globalThis as { VideoEncoder?: unknown }).VideoEncoder = class {};
     (globalThis as { VideoDecoder?: unknown }).VideoDecoder = class {};
     mediabunnyMocks.init.mockClear();
     mediabunnyMocks.execute.mockClear();
 
-    const input60fps = new File([new Uint8Array(4 * 1024 * 1024)], 'smooth.mp4', {
+    const input120fps = new File([new Uint8Array(4 * 1024 * 1024)], 'smooth.mp4', {
       type: 'video/mp4',
     });
     mediabunnyMocks.computeDuration.mockResolvedValue(10);
@@ -177,7 +177,7 @@ describe('Video Compression Utilities', () => {
       displayHeight: 720,
       computePacketStats: vi.fn().mockResolvedValue({
         packetCount: 120,
-        averagePacketRate: 60,
+        averagePacketRate: 120,
         averageBitrate: 4_000_000,
       }),
     });
@@ -188,25 +188,25 @@ describe('Video Compression Utilities', () => {
       execute: mediabunnyMocks.execute,
     });
 
-    const out = await compressVideo(input60fps, { maxDimension: 1280, videoBitsPerSecond: 1_500_000 });
+    const out = await compressVideo(input120fps, { maxDimension: 1280, videoBitsPerSecond: 1_500_000 });
     expect(out.size).toBe(1024 * 1024);
     expect(mediabunnyMocks.init).toHaveBeenCalledWith(
       expect.objectContaining({
         video: expect.objectContaining({
-          frameRate: 30,
+          frameRate: 60,
           hardwareAcceleration: 'prefer-hardware',
         }),
       })
     );
 
-    // すでに十分小さい解像度・FPS・ビットレートの動画は再エンコードをスキップする
+    // すでに十分小さい解像度・60fps以下・ビットレートの動画は再エンコードをスキップする
     mediabunnyMocks.init.mockClear();
     mediabunnyMocks.getPrimaryVideoTrack.mockResolvedValue({
       displayWidth: 1280,
       displayHeight: 720,
       computePacketStats: vi.fn().mockResolvedValue({
         packetCount: 120,
-        averagePacketRate: 30,
+        averagePacketRate: 60,
         averageBitrate: 1_200_000,
       }),
     });

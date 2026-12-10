@@ -170,8 +170,8 @@ async function compressVideoWithWebCodecs(
     if (typeof primaryVideo.computePacketStats === 'function') {
       try {
         const stats = await primaryVideo.computePacketStats(120);
-        if (Number.isFinite(stats.averagePacketRate) && stats.averagePacketRate > 32) {
-          targetFrameRate = 30;
+        if (Number.isFinite(stats.averagePacketRate) && stats.averagePacketRate > 62) {
+          targetFrameRate = 60;
         }
         if (Number.isFinite(stats.averageBitrate) && stats.averageBitrate > 0) {
           sourceBitrate = stats.averageBitrate;
@@ -181,7 +181,7 @@ async function compressVideoWithWebCodecs(
       }
     }
 
-    // すでに十分小さくフレームレートも適正な動画は再エンコードを省略して即完了させる
+    // すでに十分小さくフレームレートも上限内（60fps以下）の動画は再エンコードを省略して即完了させる
     if (
       !needsResize &&
       targetFrameRate === undefined &&
@@ -356,7 +356,7 @@ async function compressVideoWithMediaRecorder(
       return file;
     }
 
-    const canvasStream = canvas.captureStream(30);
+    const canvasStream = canvas.captureStream(60);
     const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
 
     // スピーカー出力せずに音声トラックを MediaRecorder へ渡す
