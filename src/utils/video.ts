@@ -101,13 +101,27 @@ function buildCompressedVideoFileName(originalName: string, ext: 'mp4' | 'webm')
 
 export function isWebCodecsVideoCompressionSupported(): boolean {
   return (
-    typeof window !== 'undefined' &&
+    typeof globalThis !== 'undefined' &&
     typeof VideoEncoder !== 'undefined' &&
     typeof VideoDecoder !== 'undefined'
   );
 }
 
-type WebCodecsCompressOutcome =
+let preloadedMediabunnyPromise: Promise<unknown> | null = null;
+
+/**
+ * 動画圧縮エンジン（mediabunny）をバックグラウンドで事前読み込みし、初回圧縮の待ち時間をなくす
+ */
+export function preloadVideoCompressor(): void {
+  if (!isWebCodecsVideoCompressionSupported()) return;
+  if (!preloadedMediabunnyPromise) {
+    preloadedMediabunnyPromise = import('mediabunny').catch(() => {
+      preloadedMediabunnyPromise = null;
+    });
+  }
+}
+
+export type WebCodecsCompressOutcome =
   | { status: 'done'; file: File }
   | { status: 'skip' }
   | { status: 'fallback' };
@@ -115,7 +129,7 @@ type WebCodecsCompressOutcome =
 /**
  * WebCodecs (mediabunny) を用いて非リアルタイム・ハードウェア支援で高速圧縮する
  */
-async function compressVideoWithWebCodecs(
+export async function compressVideoWithWebCodecs(
   file: File,
   options: {
     maxDimension: number;
@@ -204,12 +218,14 @@ async function compressVideoWithWebCodecs(
       createFormat: () => import('mediabunny').OutputFormat;
       ext: 'mp4' | 'webm';
       mimeType: string;
+      codec?: 'avc';
       hardwareAcceleration: 'prefer-hardware' | 'no-preference';
     }> = [
       {
         createFormat: () => new Mp4OutputFormat(),
         ext: 'mp4',
         mimeType: 'video/mp4',
+        codec: 'avc',
         hardwareAcceleration: 'prefer-hardware',
       },
       {
@@ -239,6 +255,7 @@ async function compressVideoWithWebCodecs(
         tracks: 'primary',
         showWarnings: false,
         video: {
+          ...(candidate.codec ? { codec: candidate.codec } : {}),
           ...(needsResize ? { width, height, fit: 'contain' as const } : {}),
           ...(targetFrameRate !== undefined ? { frameRate: targetFrameRate } : {}),
           bitrate: options.videoBitsPerSecond,
@@ -501,9 +518,81 @@ async function compressVideoWithMediaRecorder(
   }
 }
 
+let nextWorkerRequestId = 1;
+
+async function compressVideoInWorker(
+  file: File,
+  options: {
+    maxDimension: number;
+    videoBitsPerSecond: number;
+    audioBitsPerSecond: number;
+    maxDurationSeconds: number;
+    onProgress?: (progress: number) => void;
+  }
+): Promise<WebCodecsCompressOutcome | null> {
+  if (typeof Worker === 'undefined') {
+    return null;
+  }
+
+  return new Promise((resolve) => {
+    let worker: Worker | null = null;
+    try {
+      worker = new Worker(new URL('../workers/videoCompressionWorker.ts', import.meta.url), {
+        type: 'module',
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+
+    const requestId = nextWorkerRequestId++;
+    const cleanup = () => {
+      if (worker) {
+        worker.terminate();
+        worker = null;
+      }
+    };
+
+    worker.onmessage = (
+      event: MessageEvent<import('../workers/videoCompressionWorker').VideoWorkerResponse>
+    ) => {
+      const msg = event.data;
+      if (!msg || msg.id !== requestId) return;
+      if (msg.type === 'progress') {
+        options.onProgress?.(msg.progress);
+        return;
+      }
+      cleanup();
+      if (msg.status === 'done' && msg.file) {
+        resolve({ status: 'done', file: msg.file });
+      } else if (msg.status === 'skip') {
+        resolve({ status: 'skip' });
+      } else {
+        resolve({ status: 'fallback' });
+      }
+    };
+
+    worker.onerror = () => {
+      cleanup();
+      resolve(null);
+    };
+
+    worker.postMessage({
+      id: requestId,
+      file,
+      options: {
+        maxDimension: options.maxDimension,
+        videoBitsPerSecond: options.videoBitsPerSecond,
+        audioBitsPerSecond: options.audioBitsPerSecond,
+        maxDurationSeconds: options.maxDurationSeconds,
+      },
+    });
+  });
+}
+
 /**
  * ブラウザ上で動画を再エンコードして軽量化する。
- * WebCodecs 対応環境では非リアルタイムで高速処理し、非対応時は MediaRecorder にフォールバックする。
+ * WebCodecs 対応環境では Web Worker 上で非リアルタイム高速処理し、非対応時は MediaRecorder にフォールバックする。
  * 長時間動画・元より小さくならない場合は元ファイルをそのまま返す。
  */
 export async function compressVideo(
@@ -528,7 +617,8 @@ export async function compressVideo(
   };
 
   if (isWebCodecsVideoCompressionSupported()) {
-    const outcome = await compressVideoWithWebCodecs(file, resolvedOptions);
+    const workerOutcome = await compressVideoInWorker(file, resolvedOptions);
+    const outcome = workerOutcome ?? (await compressVideoWithWebCodecs(file, resolvedOptions));
     if (outcome.status === 'done') {
       return outcome.file;
     }
