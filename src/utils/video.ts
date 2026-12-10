@@ -97,13 +97,149 @@ function buildCompressedVideoFileName(originalName: string, ext: 'mp4' | 'webm')
   return `${base}_compressed.${ext}`;
 }
 
+export function isWebCodecsVideoCompressionSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof VideoEncoder !== 'undefined' &&
+    typeof VideoDecoder !== 'undefined'
+  );
+}
+
+type WebCodecsCompressOutcome =
+  | { status: 'done'; file: File }
+  | { status: 'skip' }
+  | { status: 'fallback' };
+
 /**
- * ブラウザ上で動画を再エンコードして軽量化する。
- * 非対応環境・長時間動画・元より小さくならない場合は元ファイルをそのまま返す。
+ * WebCodecs (mediabunny) を用いて非リアルタイム・ハードウェア支援で高速圧縮する
  */
-export async function compressVideo(
+async function compressVideoWithWebCodecs(
   file: File,
-  options: VideoCompressionOptions = {}
+  options: {
+    maxDimension: number;
+    videoBitsPerSecond: number;
+    audioBitsPerSecond: number;
+    maxDurationSeconds: number;
+  }
+): Promise<WebCodecsCompressOutcome> {
+  if (!isWebCodecsVideoCompressionSupported()) {
+    return { status: 'fallback' };
+  }
+
+  let input: import('mediabunny').Input | null = null;
+  try {
+    const {
+      ALL_FORMATS,
+      BlobSource,
+      BufferTarget,
+      Conversion,
+      Input,
+      Mp4OutputFormat,
+      Output,
+      WebMOutputFormat,
+    } = await import('mediabunny');
+
+    input = new Input({
+      formats: ALL_FORMATS,
+      source: new BlobSource(file),
+    });
+
+    const duration = await input.computeDuration();
+    if (
+      !Number.isFinite(duration) ||
+      duration <= 0 ||
+      duration > options.maxDurationSeconds
+    ) {
+      return { status: 'skip' };
+    }
+
+    const primaryVideo = await input.getPrimaryVideoTrack();
+    if (
+      !primaryVideo ||
+      primaryVideo.displayWidth <= 0 ||
+      primaryVideo.displayHeight <= 0
+    ) {
+      return { status: 'skip' };
+    }
+
+    const { width, height } = computeScaledVideoDimensions(
+      primaryVideo.displayWidth,
+      primaryVideo.displayHeight,
+      options.maxDimension
+    );
+
+    const targets: Array<{
+      createFormat: () => import('mediabunny').OutputFormat;
+      ext: 'mp4' | 'webm';
+      mimeType: string;
+    }> = [
+      { createFormat: () => new Mp4OutputFormat(), ext: 'mp4', mimeType: 'video/mp4' },
+      { createFormat: () => new WebMOutputFormat(), ext: 'webm', mimeType: 'video/webm' },
+    ];
+
+    for (const candidate of targets) {
+      const target = new BufferTarget();
+      const output = new Output({
+        format: candidate.createFormat(),
+        target,
+      });
+
+      const conversion = await Conversion.init({
+        input,
+        output,
+        tracks: 'primary',
+        showWarnings: false,
+        video: {
+          width,
+          height,
+          fit: 'contain',
+          bitrate: options.videoBitsPerSecond,
+          forceTranscode: true,
+        },
+        audio: {
+          bitrate: options.audioBitsPerSecond,
+        },
+      });
+
+      if (!conversion.isValid) {
+        continue;
+      }
+
+      await conversion.execute();
+      const buffer = target.buffer;
+      if (!buffer || buffer.byteLength <= 0 || buffer.byteLength >= file.size) {
+        return { status: 'skip' };
+      }
+
+      return {
+        status: 'done',
+        file: new File([buffer], buildCompressedVideoFileName(file.name, candidate.ext), {
+          type: candidate.mimeType,
+          lastModified: Date.now(),
+        }),
+      };
+    }
+
+    return { status: 'fallback' };
+  } catch (err) {
+    console.warn('WebCodecs video compression fallback to MediaRecorder:', err);
+    return { status: 'fallback' };
+  } finally {
+    input?.dispose();
+  }
+}
+
+/**
+ * MediaRecorder を使ったフォールバック動画圧縮（WebCodecs 非対応環境向け）
+ */
+async function compressVideoWithMediaRecorder(
+  file: File,
+  options: {
+    maxDimension: number;
+    videoBitsPerSecond: number;
+    audioBitsPerSecond: number;
+    maxDurationSeconds: number;
+  }
 ): Promise<File> {
   if (
     typeof window === 'undefined' ||
@@ -113,20 +249,10 @@ export async function compressVideo(
     return file;
   }
 
-  const minSizeBytes = options.minSizeBytes ?? DEFAULT_MIN_SIZE_BYTES;
-  if (file.size < minSizeBytes) {
-    return file;
-  }
-
   const supported = selectSupportedVideoMimeType();
   if (!supported) {
     return file;
   }
-
-  const maxDimension = options.maxDimension ?? DEFAULT_MAX_DIMENSION;
-  const videoBitsPerSecond = options.videoBitsPerSecond ?? DEFAULT_VIDEO_BPS;
-  const audioBitsPerSecond = options.audioBitsPerSecond ?? DEFAULT_AUDIO_BPS;
-  const maxDurationSeconds = options.maxDurationSeconds ?? DEFAULT_MAX_DURATION_SEC;
 
   const objectUrl = URL.createObjectURL(file);
   const video = document.createElement('video');
@@ -137,6 +263,11 @@ export async function compressVideo(
   let audioCtx: AudioContext | null = null;
   let combinedStream: MediaStream | null = null;
   let rafId = 0;
+  let rvfcId = 0;
+  const videoWithRvfc = video as HTMLVideoElement & {
+    requestVideoFrameCallback?: (cb: () => void) => number;
+    cancelVideoFrameCallback?: (id: number) => void;
+  };
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -154,7 +285,7 @@ export async function compressVideo(
     if (
       !Number.isFinite(video.duration) ||
       video.duration <= 0 ||
-      video.duration > maxDurationSeconds ||
+      video.duration > options.maxDurationSeconds ||
       video.videoWidth <= 0 ||
       video.videoHeight <= 0
     ) {
@@ -164,7 +295,7 @@ export async function compressVideo(
     const { width, height } = computeScaledVideoDimensions(
       video.videoWidth,
       video.videoHeight,
-      maxDimension
+      options.maxDimension
     );
 
     const canvas = document.createElement('canvas');
@@ -200,8 +331,8 @@ export async function compressVideo(
     const chunks: BlobPart[] = [];
     const recorder = new MediaRecorder(combinedStream, {
       mimeType: supported.mimeType,
-      videoBitsPerSecond,
-      audioBitsPerSecond,
+      videoBitsPerSecond: options.videoBitsPerSecond,
+      audioBitsPerSecond: options.audioBitsPerSecond,
     });
 
     const recordedBlob = await new Promise<Blob>((resolve, reject) => {
@@ -231,7 +362,11 @@ export async function compressVideo(
       const drawFrame = () => {
         if (video.paused || video.ended) return;
         ctx.drawImage(video, 0, 0, width, height);
-        rafId = window.requestAnimationFrame(drawFrame);
+        if (typeof videoWithRvfc.requestVideoFrameCallback === 'function') {
+          rvfcId = videoWithRvfc.requestVideoFrameCallback(drawFrame);
+        } else {
+          rafId = window.requestAnimationFrame(drawFrame);
+        }
       };
 
       video.onended = () => {
@@ -267,6 +402,9 @@ export async function compressVideo(
     if (rafId) {
       window.cancelAnimationFrame(rafId);
     }
+    if (rvfcId && typeof videoWithRvfc.cancelVideoFrameCallback === 'function') {
+      videoWithRvfc.cancelVideoFrameCallback(rvfcId);
+    }
     if (combinedStream) {
       combinedStream.getTracks().forEach((t) => t.stop());
     }
@@ -278,4 +416,42 @@ export async function compressVideo(
       void audioCtx.close().catch(() => {});
     }
   }
+}
+
+/**
+ * ブラウザ上で動画を再エンコードして軽量化する。
+ * WebCodecs 対応環境では非リアルタイムで高速処理し、非対応時は MediaRecorder にフォールバックする。
+ * 長時間動画・元より小さくならない場合は元ファイルをそのまま返す。
+ */
+export async function compressVideo(
+  file: File,
+  options: VideoCompressionOptions = {}
+): Promise<File> {
+  if (typeof window === 'undefined') {
+    return file;
+  }
+
+  const minSizeBytes = options.minSizeBytes ?? DEFAULT_MIN_SIZE_BYTES;
+  if (file.size < minSizeBytes) {
+    return file;
+  }
+
+  const resolvedOptions = {
+    maxDimension: options.maxDimension ?? DEFAULT_MAX_DIMENSION,
+    videoBitsPerSecond: options.videoBitsPerSecond ?? DEFAULT_VIDEO_BPS,
+    audioBitsPerSecond: options.audioBitsPerSecond ?? DEFAULT_AUDIO_BPS,
+    maxDurationSeconds: options.maxDurationSeconds ?? DEFAULT_MAX_DURATION_SEC,
+  };
+
+  if (isWebCodecsVideoCompressionSupported()) {
+    const outcome = await compressVideoWithWebCodecs(file, resolvedOptions);
+    if (outcome.status === 'done') {
+      return outcome.file;
+    }
+    if (outcome.status === 'skip') {
+      return file;
+    }
+  }
+
+  return compressVideoWithMediaRecorder(file, resolvedOptions);
 }

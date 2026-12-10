@@ -4,10 +4,43 @@ import {
   selectSupportedVideoMimeType,
   compressVideo,
   resolveVideoCompressionOptions,
+  isWebCodecsVideoCompressionSupported,
 } from '../src/utils/video';
+
+const mediabunnyMocks = vi.hoisted(() => ({
+  computeDuration: vi.fn(),
+  getPrimaryVideoTrack: vi.fn(),
+  dispose: vi.fn(),
+  init: vi.fn(),
+  execute: vi.fn(),
+  bufferValue: null as ArrayBuffer | null,
+}));
+
+vi.mock('mediabunny', () => ({
+  ALL_FORMATS: [],
+  BlobSource: class {},
+  Input: class {
+    computeDuration = mediabunnyMocks.computeDuration;
+    getPrimaryVideoTrack = mediabunnyMocks.getPrimaryVideoTrack;
+    dispose = mediabunnyMocks.dispose;
+  },
+  BufferTarget: class {
+    get buffer() {
+      return mediabunnyMocks.bufferValue;
+    }
+  },
+  Output: class {},
+  Mp4OutputFormat: class {},
+  WebMOutputFormat: class {},
+  Conversion: {
+    init: mediabunnyMocks.init,
+  },
+}));
 
 describe('Video Compression Utilities', () => {
   const originalMediaRecorder = globalThis.MediaRecorder;
+  const originalVideoEncoder = (globalThis as { VideoEncoder?: unknown }).VideoEncoder;
+  const originalVideoDecoder = (globalThis as { VideoDecoder?: unknown }).VideoDecoder;
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -15,6 +48,16 @@ describe('Video Compression Utilities', () => {
       globalThis.MediaRecorder = originalMediaRecorder;
     } else {
       delete (globalThis as { MediaRecorder?: typeof MediaRecorder }).MediaRecorder;
+    }
+    if (originalVideoEncoder !== undefined) {
+      (globalThis as { VideoEncoder?: unknown }).VideoEncoder = originalVideoEncoder;
+    } else {
+      delete (globalThis as { VideoEncoder?: unknown }).VideoEncoder;
+    }
+    if (originalVideoDecoder !== undefined) {
+      (globalThis as { VideoDecoder?: unknown }).VideoDecoder = originalVideoDecoder;
+    } else {
+      delete (globalThis as { VideoDecoder?: unknown }).VideoDecoder;
     }
   });
 
@@ -77,5 +120,60 @@ describe('Video Compression Utilities', () => {
       maxDimension: 1920,
       videoBitsPerSecond: 3_500_000,
     });
+  });
+
+  it('compressVideo uses WebCodecs/mediabunny when available and returns compressed mp4', async () => {
+    (globalThis as { VideoEncoder?: unknown }).VideoEncoder = class {};
+    (globalThis as { VideoDecoder?: unknown }).VideoDecoder = class {};
+    expect(isWebCodecsVideoCompressionSupported()).toBe(true);
+
+    const largeInput = new File([new Uint8Array(3 * 1024 * 1024)], 'movie.mov', {
+      type: 'video/quicktime',
+    });
+
+    mediabunnyMocks.computeDuration.mockResolvedValue(12);
+    mediabunnyMocks.getPrimaryVideoTrack.mockResolvedValue({
+      displayWidth: 1920,
+      displayHeight: 1080,
+    });
+    mediabunnyMocks.bufferValue = new Uint8Array(512 * 1024).buffer;
+    mediabunnyMocks.execute.mockResolvedValue(undefined);
+    mediabunnyMocks.init.mockResolvedValue({
+      isValid: true,
+      execute: mediabunnyMocks.execute,
+    });
+
+    const result = await compressVideo(largeInput);
+    expect(result).not.toBe(largeInput);
+    expect(result.name).toBe('movie_compressed.mp4');
+    expect(result.type).toBe('video/mp4');
+    expect(result.size).toBe(512 * 1024);
+    expect(mediabunnyMocks.init).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tracks: 'primary',
+        video: expect.objectContaining({
+          width: 1280,
+          height: 720,
+          forceTranscode: true,
+        }),
+      })
+    );
+    expect(mediabunnyMocks.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('compressVideo skips fallback when video exceeds maxDurationSeconds', async () => {
+    (globalThis as { VideoEncoder?: unknown }).VideoEncoder = class {};
+    (globalThis as { VideoDecoder?: unknown }).VideoDecoder = class {};
+    const createElementSpy = vi.spyOn(document, 'createElement');
+
+    const largeInput = new File([new Uint8Array(3 * 1024 * 1024)], 'long.mp4', {
+      type: 'video/mp4',
+    });
+    mediabunnyMocks.computeDuration.mockResolvedValue(120);
+
+    const result = await compressVideo(largeInput, { maxDurationSeconds: 60 });
+    expect(result).toBe(largeInput);
+    expect(createElementSpy).not.toHaveBeenCalled();
+    expect(mediabunnyMocks.dispose).toHaveBeenCalledTimes(1);
   });
 });

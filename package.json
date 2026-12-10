@@ -1,7 +1,7 @@
 {
   "name": "mizuna",
   "private": true,
-  "version": "6.4.0",
+  "version": "6.5.0",
   "type": "module",
   "packageManager": "pnpm@11.7.0",
   "scripts": {
@@ -20,6 +20,7 @@
     "@solidjs/web": "^2.0.0",
     "dexie": "^4.0.11",
     "material-dynamic-colors": "^1.1.2",
+    "mediabunny": "^1.66.5",
     "mfm-js": "^0.28.0",
     "pulltorefreshjs": "^0.1.22",
     "solid-js": "^2.0.0"
