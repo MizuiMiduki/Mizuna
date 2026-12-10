@@ -3631,8 +3631,10 @@ export function NoteView() {
             {/* ボトムバー: ファイル情報・WebP削減率 & リセットボタン & 閉じるボタン */}
             <div class="mizuna-lightbox-bottombar">
               <div class="mizuna-lightbox-bottombar-inner" onClick={(e) => e.stopPropagation()}>
-                <Show when={previewModalImage()} keyed>
-                  {(img) => (
+                <Show when={previewModalImage()?.id} keyed>
+                  {(_id) => {
+                    const img = () => previewModalImage();
+                    return (
                     <>
                       <div class="mizuna-lightbox-fileinfo">
                         <div class="mizuna-lightbox-filename-row">
@@ -3641,13 +3643,13 @@ export function NoteView() {
                               {currentPreviewIndex() + 1} / {attachedImages().length}
                             </span>
                           </Show>
-                          <span class="mizuna-lightbox-filename" title={img.name}>
-                            {img.name}
+                          <span class="mizuna-lightbox-filename" title={img()?.name}>
+                            {img()?.name}
                           </span>
                         </div>
                         <div class="mizuna-lightbox-meta">
                           <Show
-                            when={!img.driveFileId}
+                            when={!img()?.driveFileId}
                             fallback={
                               <span class="mizuna-lightbox-badge">
                                 {t('note.drive_badge_uploaded')}
@@ -3655,29 +3657,28 @@ export function NoteView() {
                             }
                           >
                             <span class="mizuna-lightbox-raw-size">
-                              {(((img.originalSize ?? 0) / 1024)).toFixed(1)} KB
+                              {(((img()?.originalSize ?? 0) / 1024)).toFixed(1)} KB
                             </span>
                             <Show
-                              when={img.compressedSize}
-                              keyed
+                              when={img()?.compressedSize !== undefined}
                               fallback={
                                 <div class="mizuna-lightbox-compressing-wrap">
                                   <span class="mizuna-lightbox-compressing">
                                     <span class="mizuna-lightbox-compressing-spinner" />
-                                    {img.file.type.startsWith('video/')
+                                    {img()?.file.type.startsWith('video/')
                                       ? '動画圧縮中...'
                                       : 'WebP圧縮中...'}
                                   </span>
                                   <div
                                     class={`mizuna-lightbox-mini-bar ${
-                                      img.compressionProgress !== undefined ? 'is-determinate' : ''
+                                      img()?.compressionProgress !== undefined ? 'is-determinate' : ''
                                     }`}
                                     role="progressbar"
                                     aria-valuemin={0}
                                     aria-valuemax={100}
-                                    aria-valuenow={img.compressionProgress}
+                                    aria-valuenow={img()?.compressionProgress}
                                     aria-label={
-                                      img.file.type.startsWith('video/')
+                                      img()?.file.type.startsWith('video/')
                                         ? '動画圧縮中'
                                         : 'WebP圧縮中'
                                     }
@@ -3685,8 +3686,8 @@ export function NoteView() {
                                     <div
                                       class="mizuna-lightbox-mini-bar-fill"
                                       style={
-                                        img.compressionProgress !== undefined
-                                          ? { width: `${img.compressionProgress}%` }
+                                        img()?.compressionProgress !== undefined
+                                          ? { width: `${img()?.compressionProgress}%` }
                                           : undefined
                                       }
                                     />
@@ -3694,51 +3695,54 @@ export function NoteView() {
                                 </div>
                               }
                             >
-                              {(compSize) => {
-                                const isVideoFile = img.file.type.startsWith('video/');
-                                const originalSize = img.originalSize ?? 1;
-                                const savedPercent = Math.max(
-                                  0,
-                                  Math.round(((originalSize - compSize) / originalSize) * 100)
-                                );
-                                if (compSize >= originalSize) {
-                                  return null;
+                              <Show
+                                when={
+                                  (img()?.compressedSize ?? 0) < (img()?.originalSize ?? 1)
                                 }
-                                const formatLabel = isVideoFile
-                                  ? img.compressedFile?.type.includes('mp4')
-                                    ? 'MP4'
-                                    : 'WebM'
-                                  : 'WebP';
-                                return (
-                                  <>
-                                    <i class="mizuna-lightbox-meta-arrow">arrow_forward</i>
-                                    <span class="mizuna-lightbox-webp-size">
-                                      {(compSize / 1024).toFixed(1)} KB ({formatLabel})
-                                    </span>
-                                    <span class="mizuna-lightbox-badge">
-                                      {savedPercent}% 削減
-                                    </span>
-                                  </>
-                                );
-                              }}
+                              >
+                                <i class="mizuna-lightbox-meta-arrow">arrow_forward</i>
+                                <span class="mizuna-lightbox-webp-size">
+                                  {(((img()?.compressedSize ?? 0) / 1024)).toFixed(1)} KB (
+                                  {img()?.file.type.startsWith('video/')
+                                    ? img()?.compressedFile?.type.includes('mp4')
+                                      ? 'MP4'
+                                      : 'WebM'
+                                    : 'WebP'}
+                                  )
+                                </span>
+                                <span class="mizuna-lightbox-badge">
+                                  {Math.max(
+                                    0,
+                                    Math.round(
+                                      (((img()?.originalSize ?? 1) -
+                                        (img()?.compressedSize ?? 0)) /
+                                        (img()?.originalSize ?? 1)) *
+                                        100
+                                    )
+                                  )}
+                                  % 削減
+                                </span>
+                              </Show>
                             </Show>
                           </Show>
                         </div>
                       </div>
 
                       <div class="mizuna-lightbox-actions">
-                        <Show when={platformCaps().supportsDrive && !img.driveFileId}>
+                        <Show when={platformCaps().supportsDrive && !img()?.driveFileId}>
                           <label class="mizuna-lightbox-folder-picker">
                             <i>folder</i>
                             <select
                               aria-label="このファイルの保存先フォルダ"
-                              value={img.uploadFolderId ?? uploadFolderId() ?? ''}
-                              onChange={(e) =>
+                              value={img()?.uploadFolderId ?? uploadFolderId() ?? ''}
+                              onChange={(e) => {
+                                const id = img()?.id;
+                                if (!id) return;
                                 setAttachedImageUploadFolder(
-                                  img.id,
+                                  id,
                                   e.currentTarget.value ? e.currentTarget.value : null
-                                )
-                              }
+                                );
+                              }}
                             >
                               <option value="">最上位</option>
                               <For each={driveFoldersForUpload()}>
@@ -3763,23 +3767,25 @@ export function NoteView() {
                           <button
                             type="button"
                             class={`mizuna-btn mizuna-btn-ghost mizuna-lightbox-action-btn ${
-                              img.isSensitive ? 'is-sensitive-active' : ''
+                              img()?.isSensitive ? 'is-sensitive-active' : ''
                             }`}
-                            aria-pressed={img.isSensitive ? 'true' : 'false'}
+                            aria-pressed={img()?.isSensitive ? 'true' : 'false'}
                             onClick={() => {
-                              toggleAttachedImageSensitive(img.id);
+                              const id = img()?.id;
+                              if (id) toggleAttachedImageSensitive(id);
                             }}
                           >
-                            <i>{img.isSensitive ? 'visibility_off' : 'visibility'}</i>
+                            <i>{img()?.isSensitive ? 'visibility_off' : 'visibility'}</i>
                             <span>センシティブ</span>
                           </button>
                         </Show>
-                        <Show when={img.editState}>
+                        <Show when={img()?.editState}>
                           <button
                             type="button"
                             class="mizuna-btn mizuna-btn-ghost mizuna-lightbox-action-btn"
                             onClick={() => {
-                              handleResetImage(img.id);
+                              const id = img()?.id;
+                              if (id) handleResetImage(id);
                             }}
                           >
                             <i>restart_alt</i>
@@ -3799,7 +3805,7 @@ export function NoteView() {
                       <Show
                         when={
                           platformCaps().supportsDrive &&
-                          !img.driveFileId &&
+                          !img()?.driveFileId &&
                           isCreatingUploadFolder()
                         }
                       >
@@ -3813,7 +3819,8 @@ export function NoteView() {
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
-                                void handleCreateUploadFolder(img.id);
+                                const id = img()?.id;
+                                if (id) void handleCreateUploadFolder(id);
                               } else if (e.key === 'Escape') {
                                 e.preventDefault();
                                 setIsCreatingUploadFolder(false);
@@ -3825,7 +3832,10 @@ export function NoteView() {
                             type="button"
                             class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
                             disabled={isSubmittingUploadFolder()}
-                            onClick={() => void handleCreateUploadFolder(img.id)}
+                            onClick={() => {
+                              const id = img()?.id;
+                              if (id) void handleCreateUploadFolder(id);
+                            }}
                           >
                             {isSubmittingUploadFolder() ? '作成中...' : '作成'}
                           </button>
@@ -3846,7 +3856,7 @@ export function NoteView() {
                         <div class="mizuna-lightbox-alt-box">
                           <div class="mizuna-lightbox-alt-header">
                             <label for="mizuna_lightbox_alt_input">ALT（画像の説明）</label>
-                            <span>{(img.alt ?? '').length} / 1500</span>
+                            <span>{(img()?.alt ?? '').length} / 1500</span>
                           </div>
                           <textarea
                             id="mizuna_lightbox_alt_input"
@@ -3854,13 +3864,17 @@ export function NoteView() {
                             rows={2}
                             maxlength={1500}
                             placeholder="画像の内容を説明するテキストを入力..."
-                            value={img.alt ?? ''}
-                            onInput={(e) => updateAttachedImageAlt(img.id, e.currentTarget.value)}
+                            value={img()?.alt ?? ''}
+                            onInput={(e) => {
+                              const id = img()?.id;
+                              if (id) updateAttachedImageAlt(id, e.currentTarget.value);
+                            }}
                           />
                         </div>
                       </Show>
                     </>
-                  )}
+                    );
+                  }}
                 </Show>
               </div>
             </div>
