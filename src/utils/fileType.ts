@@ -1,13 +1,24 @@
-export function isImageMimeType(mimeType?: string | null): boolean {
-  return Boolean(mimeType?.startsWith('image/'));
+const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'ogg', 'opus', 'flac', 'm4a', 'aac', 'wma']);
+const VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm', 'm4v', 'avi', 'mkv']);
+const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'heif', 'bmp', 'svg']);
+
+function getExt(fileName?: string): string {
+  return (fileName?.split('.').pop() || '').toLowerCase();
 }
 
-export function isVideoMimeType(mimeType?: string | null): boolean {
-  return Boolean(mimeType?.startsWith('video/'));
+export function isImageMimeType(mimeType?: string | null, fileName?: string): boolean {
+  if (mimeType?.startsWith('image/')) return true;
+  return !mimeType && IMAGE_EXTENSIONS.has(getExt(fileName));
 }
 
-export function isAudioMimeType(mimeType?: string | null): boolean {
-  return Boolean(mimeType?.startsWith('audio/'));
+export function isVideoMimeType(mimeType?: string | null, fileName?: string): boolean {
+  if (mimeType?.startsWith('video/')) return true;
+  return !mimeType && VIDEO_EXTENSIONS.has(getExt(fileName));
+}
+
+export function isAudioMimeType(mimeType?: string | null, fileName?: string): boolean {
+  if (mimeType?.startsWith('audio/')) return true;
+  return !mimeType && AUDIO_EXTENSIONS.has(getExt(fileName));
 }
 
 /**

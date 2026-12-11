@@ -1,5 +1,6 @@
 import { compressAndConvertToWebP, createThumbnailUrl } from '../utils/image';
 import { compressVideo, resolveVideoCompressionOptions } from '../utils/video';
+import { isImageMimeType, isVideoMimeType } from '../utils/fileType';
 import { clearAppCacheAndReload, parsePwaShortcutParam } from '../utils/cacheClear';
 import { editImageOptimized, type ImageEditState, type SignaturePosition } from '../utils/imageEditor';
 import {
@@ -1526,7 +1527,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     file: File,
     fallbackUrl: string
   ) => {
-    if (file.type.startsWith('video/')) {
+    if (isVideoMimeType(file.type, file.name)) {
       const compressionEnabled = settings().video_compression_enabled !== false;
       const videoRate = Math.min(90, Math.max(0, settings().video_compression_rate ?? 25));
 
@@ -1590,7 +1591,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     }
 
     // 画像・動画以外の一般ファイルはサムネイル生成・圧縮を行わずそのまま添付する
-    if (!file.type.startsWith('image/')) {
+    if (!isImageMimeType(file.type, file.name)) {
       setAttachedImages((prev) =>
         prev.map((img) =>
           img.id === id ? { ...img, compressedFile: file, compressedSize: file.size } : img
@@ -1678,7 +1679,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         let activeDataUrl = item.dataUrl;
 
         // 設定で署名または透かし付与が有効化されている場合、画像のみ自動で合成
-        const isImageFile = activeFile.type.startsWith('image/');
+        const isImageFile = isImageMimeType(activeFile.type, activeFile.name);
         if (isImageFile && ((shouldAutoSignature && signatureText) || (shouldAutoWatermark && watermarkText))) {
           try {
             const processed = await editImageOptimized(activeFile, {

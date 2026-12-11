@@ -1366,7 +1366,7 @@ export function NoteView() {
 
     const images = attachedImages();
     if (images.length > 0) {
-      const videoCount = images.filter((item) => isVideoMimeType(item.file.type)).length;
+      const videoCount = images.filter((item) => isVideoMimeType(item.file.type, item.name)).length;
       if (videoCount > 0 && targets.some((acc) => isBlueskyAccount(acc))) {
         if (videoCount > 1 || images.length > 1) {
           showToast(
@@ -1376,16 +1376,16 @@ export function NoteView() {
           return;
         }
       }
-      const hasAudio = images.some((item) => isAudioMimeType(item.file.type));
+      const hasAudio = images.some((item) => isAudioMimeType(item.file.type, item.name));
       if (hasAudio && targets.some((acc) => isBlueskyAccount(acc))) {
         showToast('Bluesky への音声投稿は現在未対応です', 'warning');
         return;
       }
       const hasGenericFile = images.some(
         (item) =>
-          !isImageMimeType(item.file.type) &&
-          !isVideoMimeType(item.file.type) &&
-          !isAudioMimeType(item.file.type)
+          !isImageMimeType(item.file.type, item.name) &&
+          !isVideoMimeType(item.file.type, item.name) &&
+          !isAudioMimeType(item.file.type, item.name)
       );
       if (hasGenericFile && targets.some((acc) => isBlueskyAccount(acc) || isMastodonAccount(acc))) {
         showToast('Bluesky / Mastodon は画像・動画以外のファイル投稿に対応していません', 'warning');
@@ -2880,7 +2880,10 @@ export function NoteView() {
                     onClick={() => handleOpenPreview(item)}
                   >
                     <Show
-                      when={isImageMimeType(item.file.type) || isVideoMimeType(item.file.type)}
+                      when={
+                        isImageMimeType(item.file.type, item.name) ||
+                        isVideoMimeType(item.file.type, item.name)
+                      }
                       fallback={
                         <div class="mizuna-media-file-placeholder" title={item.name}>
                           <i>{getFileCategoryIcon(item.file.type, item.name)}</i>
@@ -2889,7 +2892,7 @@ export function NoteView() {
                       }
                     >
                       <Show
-                        when={!isVideoMimeType(item.file.type) || Boolean(item.thumbUrl)}
+                        when={!isVideoMimeType(item.file.type, item.name) || Boolean(item.thumbUrl)}
                         fallback={
                           <Show
                             when={item.dataUrl}
@@ -2923,7 +2926,7 @@ export function NoteView() {
                         </Show>
                       </Show>
                     </Show>
-                    <Show when={isVideoMimeType(item.file.type)}>
+                    <Show when={isVideoMimeType(item.file.type, item.name)}>
                       <span class="mizuna-video-thumb-badge" aria-hidden="true">
                         <i>play_arrow</i>
                       </span>
@@ -2940,8 +2943,8 @@ export function NoteView() {
 
                     <Show
                       when={
-                        isImageMimeType(item.file.type) ||
-                        (isVideoMimeType(item.file.type) && ENABLE_TOOLS_VIDEO_EDIT)
+                        isImageMimeType(item.file.type, item.name) ||
+                        (isVideoMimeType(item.file.type, item.name) && ENABLE_TOOLS_VIDEO_EDIT)
                       }
                     >
                       <button
@@ -3046,7 +3049,7 @@ export function NoteView() {
           type="file"
           multiple
           id="fileInput"
-          name="image"
+          name="file"
           style="display: none;"
           disabled={!isImageSupported()}
           onChange={(e) => {
@@ -3599,7 +3602,7 @@ export function NoteView() {
                           when={isVideo()}
                           fallback={
                             <Show
-                              when={isImageMimeType(item.file.type)}
+                              when={isImageMimeType(item.file.type, item.name)}
                               fallback={
                                 <div
                                   class="mizuna-lightbox-file-preview"
@@ -3613,7 +3616,11 @@ export function NoteView() {
                                     {item.file.type || 'ファイル'} ·{' '}
                                     {formatFileSizeShort(item.compressedSize ?? item.originalSize)}
                                   </div>
-                                  <Show when={isAudioMimeType(item.file.type) && item.dataUrl}>
+                                  <Show
+                                    when={
+                                      isAudioMimeType(item.file.type, item.name) && item.dataUrl
+                                    }
+                                  >
                                     <audio
                                       class="mizuna-lightbox-audio-player"
                                       src={item.dataUrl}
