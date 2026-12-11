@@ -17,7 +17,7 @@ export function lazyView<M extends Record<string, any>, K extends keyof M & stri
   const [loadFailed, setLoadFailed] = createSignal(false);
   let inFlight: Promise<void> | null = null;
 
-  const startLoad = () => {
+  const startLoad = (isUserRetry = false) => {
     if (untrack(loadedComp) || inFlight) return;
     setLoadFailed(false);
     inFlight = loader()
@@ -30,6 +30,11 @@ export function lazyView<M extends Record<string, any>, K extends keyof M & stri
       })
       .catch((err) => {
         console.warn(`Lazy view load failed (${exportName}):`, err);
+        if (isUserRetry && typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
+          // ES Module の失敗キャッシュやチャンクハッシュ不整合を解消するためページ全体を再読み込み
+          window.location.reload();
+          return;
+        }
         setLoadFailed(true);
       })
       .finally(() => {
@@ -67,7 +72,7 @@ export function lazyView<M extends Record<string, any>, K extends keyof M & stri
               <button
                 type="button"
                 class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
-                onClick={() => startLoad()}
+                onClick={() => startLoad(true)}
               >
                 再試行
               </button>
