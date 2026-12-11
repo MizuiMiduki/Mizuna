@@ -21,7 +21,7 @@ import {
 import { ToolsEditorModal } from './ToolsEditorModal';
 import { ModalActions } from './ModalActions';
 import { buildToolsEditorPresets, ENABLE_TOOLS_VIDEO_EDIT } from '../utils/toolsBridge';
-import { getFileCategoryIcon } from '../utils/fileType';
+import { getFileCategoryIcon, isAudioMimeType, isImageMimeType, isVideoMimeType } from '../utils/fileType';
 import {
   matchesDateFilter,
   sortDriveFiles,
@@ -1915,6 +1915,29 @@ export function DriveView() {
                       playsinline
                     />
                   </Show>
+                </div>
+              </Show>
+              <Show
+                when={
+                  !isImageMimeType(file().type, file().name) &&
+                  !isVideoMimeType(file().type, file().name)
+                }
+              >
+                <div class="mizuna-drive-modal-preview">
+                  <div class="mizuna-lightbox-file-preview" style={{ width: '100%' }}>
+                    <i class="mizuna-lightbox-file-preview-icon">
+                      {getFileCategoryIcon(file().type, file().name)}
+                    </i>
+                    <div class="mizuna-lightbox-file-preview-name">{file().name}</div>
+                    <Show when={isAudioMimeType(file().type, file().name)}>
+                      <audio
+                        class="mizuna-lightbox-audio-player"
+                        src={file().url}
+                        controls
+                        preload="metadata"
+                      />
+                    </Show>
+                  </div>
                 </div>
               </Show>
               <div class="mizuna-gdrive-modal-meta-row">

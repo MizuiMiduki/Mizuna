@@ -31,6 +31,13 @@ import {
   type MisskeyFile,
   type MisskeyNote,
 } from '../services/misskeyApi';
+import {
+  formatFileSizeShort,
+  getFileCategoryIcon,
+  isAudioMimeType,
+  isImageMimeType,
+  isVideoMimeType,
+} from '../utils/fileType';
 import { useApp } from '../store/appStore';
 import { animateViewEnter, EASING, safeAnimate } from '../utils/animation';
 import {
@@ -124,25 +131,36 @@ export function HistoryView() {
   );
 
   const renderAttachmentThumb = (file: MisskeyFile, files: MisskeyFile[], index: number) => {
-    const isVideo = Boolean(file.type?.startsWith('video/'));
+    const isImage = isImageMimeType(file.type, file.name);
+    const isVideo = isVideoMimeType(file.type, file.name);
     return (
       <div
         class="mizuna-note-file-item"
         onClick={() => openPreview(files, index)}
       >
         <Show
-          when={!isVideo || Boolean(file.thumbnailUrl)}
+          when={isImage || isVideo}
           fallback={
-            <div class="mizuna-note-video-placeholder">
-              <i>movie</i>
+            <div class="mizuna-media-file-placeholder" title={file.name}>
+              <i>{getFileCategoryIcon(file.type, file.name)}</i>
+              <span class="mizuna-media-file-name">{file.name}</span>
             </div>
           }
         >
-          <img
-            src={isVideo ? file.thumbnailUrl! : file.thumbnailUrl || file.url}
-            alt={file.name}
-            loading="lazy"
-          />
+          <Show
+            when={!isVideo || Boolean(file.thumbnailUrl)}
+            fallback={
+              <div class="mizuna-note-video-placeholder">
+                <i>movie</i>
+              </div>
+            }
+          >
+            <img
+              src={isVideo ? file.thumbnailUrl! : file.thumbnailUrl || file.url}
+              alt={file.name}
+              loading="lazy"
+            />
+          </Show>
         </Show>
         <Show when={isVideo}>
           <span class="mizuna-video-thumb-badge" aria-hidden="true">
@@ -1414,7 +1432,8 @@ export function HistoryView() {
               >
                 <For each={previewFiles()}>
                   {(file) => {
-                    const isVideo = () => Boolean(file.type?.startsWith('video/'));
+                    const isImage = () => isImageMimeType(file.type, file.name);
+                    const isVideo = () => isVideoMimeType(file.type, file.name);
                     const videoKey = () => file.id || file.url;
                     const isPlaying = () => playingVideoId() === videoKey();
                     return (
@@ -1431,15 +1450,42 @@ export function HistoryView() {
                         <Show
                           when={isVideo()}
                           fallback={
-                            <img
-                              class="mizuna-lightbox-img"
-                              src={file.url}
-                              alt={file.name || ''}
-                              decoding="async"
-                              draggable={false}
-                              onDragStart={(e) => e.preventDefault()}
-                              onClick={(e) => e.stopPropagation()}
-                            />
+                            <Show
+                              when={isImage()}
+                              fallback={
+                                <div
+                                  class="mizuna-lightbox-file-preview"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <i class="mizuna-lightbox-file-preview-icon">
+                                    {getFileCategoryIcon(file.type, file.name)}
+                                  </i>
+                                  <div class="mizuna-lightbox-file-preview-name">{file.name}</div>
+                                  <div class="mizuna-lightbox-file-preview-meta">
+                                    {file.type || 'ファイル'}
+                                    {file.size ? ` · ${formatFileSizeShort(file.size)}` : ''}
+                                  </div>
+                                  <Show when={isAudioMimeType(file.type, file.name) && file.url}>
+                                    <audio
+                                      class="mizuna-lightbox-audio-player"
+                                      src={file.url}
+                                      controls
+                                      preload="metadata"
+                                    />
+                                  </Show>
+                                </div>
+                              }
+                            >
+                              <img
+                                class="mizuna-lightbox-img"
+                                src={file.url}
+                                alt={file.name || ''}
+                                decoding="async"
+                                draggable={false}
+                                onDragStart={(e) => e.preventDefault()}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </Show>
                           }
                         >
                           <Show
