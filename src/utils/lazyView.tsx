@@ -1,5 +1,6 @@
 import { createMemo, createSignal, untrack, type Component, type ComponentProps } from 'solid-js';
 import type { JSX } from '@solidjs/web';
+import { clearAppCacheAndReload } from './cacheClear';
 
 /**
  * 動的インポート失敗時に無限スピナーへ陥らず、自動リトライ・再試行できる遅延読み込みラッパー。
@@ -31,8 +32,8 @@ export function lazyView<M extends Record<string, any>, K extends keyof M & stri
       .catch((err) => {
         console.warn(`Lazy view load failed (${exportName}):`, err);
         if (isUserRetry && typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
-          // ES Module の失敗キャッシュやチャンクハッシュ不整合を解消するためページ全体を再読み込み
-          window.location.reload();
+          // ES Module の失敗キャッシュやチャンクハッシュ不整合を解消するためキャッシュを消して再読み込み
+          void clearAppCacheAndReload();
           return;
         }
         setLoadFailed(true);

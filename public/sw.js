@@ -16,15 +16,24 @@ const PRECACHE_ASSETS = [
   '/icons/shortcut-accounts.png',
   OFFLINE_URL,
 ];
+const PRECACHE_CHUNKS = [];
 
 // インストール: コアアセットをキャッシュ
 // ※ユーザーが選択するまでアップデートを適用しないため、自動での self.skipWaiting() は行わない
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
+      const corePromise = cache.addAll(PRECACHE_ASSETS).catch((err) => {
         console.warn('Precache partial fallback warning:', err);
       });
+      if (PRECACHE_CHUNKS.length === 0) {
+        return corePromise;
+      }
+      // 各画面の分割チャンクも裏でプリキャッシュし、キャッシュファースト時でも他画面の404を防ぐ
+      const chunksPromise = Promise.allSettled(
+        PRECACHE_CHUNKS.map((assetUrl) => cache.add(assetUrl))
+      );
+      return Promise.all([corePromise, chunksPromise]);
     })
   );
 });
@@ -140,27 +149,24 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 1. ナビゲーションリクエスト（HTMLページの表示・遷移）
-  // Network First: オンライン時は常に最新の index.html を取得し、分割チャンクとのハッシュ不整合を防ぐ
+  // Cache First: ユーザーが更新を適用するまでは既存のキャッシュから即座に返し、通信量を削減する
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
 
-        try {
-          const networkResponse = await fetch(request, { cache: 'no-store' });
-          if (networkResponse && networkResponse.status === 200) {
-            cache.put('/index.html', networkResponse.clone());
-            return networkResponse;
-          }
-        } catch {
-          // ネットワーク失敗時はキャッシュへフォールバック
-        }
-
-        // キャッシュから HTML を探す（オフライン時など）
-        const cachedResponse =
+        // 1. まず現在のバージョンキャッシュから HTML を探す（クエリ付きでも ignoreSearch で確実にヒット）
+        let cachedResponse =
           (await cache.match(request, { ignoreSearch: true })) ||
           (await cache.match('/index.html')) ||
-          (await cache.match('/')) ||
+          (await cache.match('/'));
+
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+
+        // 2. なければ過去バージョンのキャッシュも含めて全キャッシュを検索（真っ白画面を絶対に防止）
+        cachedResponse =
           (await caches.match(request, { ignoreSearch: true })) ||
           (await caches.match('/index.html')) ||
           (await caches.match('/'));
@@ -169,15 +175,26 @@ self.addEventListener('fetch', (event) => {
           return cachedResponse;
         }
 
-        const offlineFallback =
-          (await cache.match(OFFLINE_URL)) ||
-          (await caches.match(OFFLINE_URL));
-        if (offlineFallback) return offlineFallback;
+        // 3. キャッシュにない場合（初回インストール時など）のみネットワークから取得
+        try {
+          const networkResponse = await fetch(request);
+          if (networkResponse && networkResponse.status === 200) {
+            cache.put(request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch (error) {
+          // オフライン時: キャッシュされたオフライン画面を返却
+          const offlineFallback =
+            (await cache.match(OFFLINE_URL)) ||
+            (await caches.match(OFFLINE_URL));
+          if (offlineFallback) return offlineFallback;
 
-        return new Response(
-          '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mizuna</title><style>body{font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;background:#f8fafe;color:#181c20;text-align:center;padding:20px;}button{padding:12px 24px;border-radius:999px;border:none;background:#2b8cbe;color:#fff;font-weight:bold;cursor:pointer;margin-top:16px;}</style></head><body><h2>Mizuna</h2><p>接続を確認して再読み込みしてください</p><button onclick="location.reload()">再読み込み</button></body></html>',
-          { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-        );
+          // 最後の安全策: 空画面/エラー画面にならず、即時再読み込みできる軽量HTMLを返す
+          return new Response(
+            '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mizuna</title><style>body{font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;background:#f8fafe;color:#181c20;text-align:center;padding:20px;}button{padding:12px 24px;border-radius:999px;border:none;background:#2b8cbe;color:#fff;font-weight:bold;cursor:pointer;margin-top:16px;}</style></head><body><h2>Mizuna</h2><p>接続を確認して再読み込みしてください</p><button onclick="location.reload()">再読み込み</button></body></html>',
+            { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+          );
+        }
       })()
     );
     return;
