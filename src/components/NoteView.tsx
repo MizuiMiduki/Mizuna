@@ -71,6 +71,13 @@ import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ModalActions } from './ModalActions';
 import { buildToolsEditorPresets, ENABLE_TOOLS_VIDEO_EDIT } from '../utils/toolsBridge';
+import {
+  formatFileSizeShort,
+  getFileCategoryIcon,
+  isAudioMimeType,
+  isImageMimeType,
+  isVideoMimeType,
+} from '../utils/fileType';
 import { lazyView } from '../utils/lazyView';
 
 const ToolsEditorModal = lazyView(() => import('./ToolsEditorModal'), 'ToolsEditorModal');
@@ -1359,9 +1366,24 @@ export function NoteView() {
 
     const images = attachedImages();
     if (images.length > 0) {
-      const hasVideo = images.some((item) => item.file.type.startsWith('video/'));
+      const hasVideo = images.some((item) => isVideoMimeType(item.file.type));
       if (hasVideo && targets.some((acc) => isBlueskyAccount(acc))) {
         showToast('Bluesky への動画投稿は現在未対応です', 'warning');
+        return;
+      }
+      const hasAudio = images.some((item) => isAudioMimeType(item.file.type));
+      if (hasAudio && targets.some((acc) => isBlueskyAccount(acc))) {
+        showToast('Bluesky への音声投稿は現在未対応です', 'warning');
+        return;
+      }
+      const hasGenericFile = images.some(
+        (item) =>
+          !isImageMimeType(item.file.type) &&
+          !isVideoMimeType(item.file.type) &&
+          !isAudioMimeType(item.file.type)
+      );
+      if (hasGenericFile && targets.some((acc) => isBlueskyAccount(acc) || isMastodonAccount(acc))) {
+        showToast('Bluesky / Mastodon は画像・動画以外のファイル投稿に対応していません', 'warning');
         return;
       }
       if (targets.length === 1) {
@@ -2853,40 +2875,50 @@ export function NoteView() {
                     onClick={() => handleOpenPreview(item)}
                   >
                     <Show
-                      when={!item.file.type.startsWith('video/') || Boolean(item.thumbUrl)}
+                      when={isImageMimeType(item.file.type) || isVideoMimeType(item.file.type)}
                       fallback={
-                        <Show
-                          when={item.dataUrl}
-                          fallback={
-                            <div class="mizuna-media-video-placeholder">
-                              <i>movie</i>
-                            </div>
-                          }
-                        >
-                          <video
-                            class="input_image_preview"
-                            src={`${item.dataUrl}#t=0.1`}
-                            muted
-                            playsinline
-                            preload="metadata"
-                          />
-                        </Show>
+                        <div class="mizuna-media-file-placeholder" title={item.name}>
+                          <i>{getFileCategoryIcon(item.file.type, item.name)}</i>
+                          <span class="mizuna-media-file-name">{item.name}</span>
+                        </div>
                       }
                     >
-                      <Show when={item.thumbUrl} keyed>
-                        {(thumb) => (
-                          <img
-                            class="input_image_preview"
-                            src={thumb}
-                            alt={item.name}
-                            data-name={item.name}
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        )}
+                      <Show
+                        when={!isVideoMimeType(item.file.type) || Boolean(item.thumbUrl)}
+                        fallback={
+                          <Show
+                            when={item.dataUrl}
+                            fallback={
+                              <div class="mizuna-media-video-placeholder">
+                                <i>movie</i>
+                              </div>
+                            }
+                          >
+                            <video
+                              class="input_image_preview"
+                              src={`${item.dataUrl}#t=0.1`}
+                              muted
+                              playsinline
+                              preload="metadata"
+                            />
+                          </Show>
+                        }
+                      >
+                        <Show when={item.thumbUrl} keyed>
+                          {(thumb) => (
+                            <img
+                              class="input_image_preview"
+                              src={thumb}
+                              alt={item.name}
+                              data-name={item.name}
+                              loading="lazy"
+                              decoding="async"
+                            />
+                          )}
+                        </Show>
                       </Show>
                     </Show>
-                    <Show when={item.file.type.startsWith('video/')}>
+                    <Show when={isVideoMimeType(item.file.type)}>
                       <span class="mizuna-video-thumb-badge" aria-hidden="true">
                         <i>play_arrow</i>
                       </span>
@@ -2901,7 +2933,12 @@ export function NoteView() {
                       <i>zoom_in</i>
                     </div>
 
-                    <Show when={!item.file.type.startsWith('video/') || ENABLE_TOOLS_VIDEO_EDIT}>
+                    <Show
+                      when={
+                        isImageMimeType(item.file.type) ||
+                        (isVideoMimeType(item.file.type) && ENABLE_TOOLS_VIDEO_EDIT)
+                      }
+                    >
                       <button
                         type="button"
                         class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
@@ -3556,17 +3593,44 @@ export function NoteView() {
                         <Show
                           when={isVideo()}
                           fallback={
-                            <img
-                              id={isSelected() ? 'modalImage' : undefined}
-                              class="mizuna-lightbox-img"
-                              src={item.dataUrl}
-                              alt={item.name || ''}
-                              data-name={item.name || ''}
-                              decoding="async"
-                              draggable={false}
-                              onDragStart={(e) => e.preventDefault()}
-                              onClick={(e) => e.stopPropagation()}
-                            />
+                            <Show
+                              when={isImageMimeType(item.file.type)}
+                              fallback={
+                                <div
+                                  class="mizuna-lightbox-file-preview"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <i class="mizuna-lightbox-file-preview-icon">
+                                    {getFileCategoryIcon(item.file.type, item.name)}
+                                  </i>
+                                  <div class="mizuna-lightbox-file-preview-name">{item.name}</div>
+                                  <div class="mizuna-lightbox-file-preview-meta">
+                                    {item.file.type || 'ファイル'} ·{' '}
+                                    {formatFileSizeShort(item.compressedSize ?? item.originalSize)}
+                                  </div>
+                                  <Show when={isAudioMimeType(item.file.type) && item.dataUrl}>
+                                    <audio
+                                      class="mizuna-lightbox-audio-player"
+                                      src={item.dataUrl}
+                                      controls
+                                      preload="metadata"
+                                    />
+                                  </Show>
+                                </div>
+                              }
+                            >
+                              <img
+                                id={isSelected() ? 'modalImage' : undefined}
+                                class="mizuna-lightbox-img"
+                                src={item.dataUrl}
+                                alt={item.name || ''}
+                                data-name={item.name || ''}
+                                decoding="async"
+                                draggable={false}
+                                onDragStart={(e) => e.preventDefault()}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </Show>
                           }
                         >
                           <Show

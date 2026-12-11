@@ -1072,7 +1072,7 @@ export async function fetchDriveImages(
     limit?: number;
     folderId?: string | null;
     includeVideos?: boolean;
-    mediaType?: 'all' | 'image' | 'video';
+    mediaType?: 'all' | 'image' | 'video' | 'audio' | 'other';
   }
 ): Promise<MisskeyFile[]> {
   const limit = options?.limit ?? 24;
@@ -1086,6 +1086,8 @@ export async function fetchDriveImages(
     payload.type = 'image/*';
   } else if (mediaType === 'video') {
     payload.type = 'video/*';
+  } else if (mediaType === 'audio') {
+    payload.type = 'audio/*';
   }
   if (options && 'folderId' in options) {
     payload.folderId = options.folderId ?? null;

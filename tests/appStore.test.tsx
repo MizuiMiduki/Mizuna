@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { renderHook } from '@solidjs/testing-library';
+import { renderHook, waitFor } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 import {
   AppProvider,
@@ -779,6 +779,28 @@ describe('appStore', () => {
 
       const mk = accountsInDb.find((a) => a.address === 'misskey.io');
       expect(mk?.platform).toBe('misskey');
+    });
+
+    it('accepts generic files and audio files without compression in addAttachedFiles', async () => {
+      const { result: api } = renderHook(() => useApp(), { wrapper: AppProvider });
+
+      const pdfFile = new File([new Uint8Array(512)], 'document.pdf', {
+        type: 'application/pdf',
+      });
+      const audioFile = new File([new Uint8Array(1024)], 'voice.mp3', {
+        type: 'audio/mpeg',
+      });
+
+      api.addAttachedFiles([pdfFile, audioFile]);
+
+      await waitFor(() => {
+        const list = api.attachedImages();
+        expect(list).toHaveLength(2);
+        expect(list[0].name).toBe('document.pdf');
+        expect(list[0].compressedSize).toBe(512);
+        expect(list[1].name).toBe('voice.mp3');
+        expect(list[1].compressedSize).toBe(1024);
+      });
     });
   });
 });
