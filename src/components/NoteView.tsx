@@ -1420,11 +1420,6 @@ export function NoteView() {
           );
           return;
         }
-        const hasDriveImages = images.some((item) => Boolean(item.driveFileId));
-        if (hasDriveImages && targets.some((acc) => acc.id !== user.id)) {
-          showToast(t('note.multi_drive_unsupported'), 'warning');
-          return;
-        }
       }
     }
 
@@ -1443,45 +1438,92 @@ export function NoteView() {
         }
       }
 
+      const driveFetchedFiles = new Map<string, File>();
+      const driveItemsToFetch = targets.some((acc) => acc.id !== user.id)
+        ? images.filter((item) => Boolean(item.driveFileId))
+        : [];
+      if (driveItemsToFetch.length > 0) {
+        setSendingStatus('ドライブファイルを取得中...');
+        await Promise.all(
+          driveItemsToFetch.map(async (item) => {
+            const res = await fetch(item.dataUrl);
+            if (!res.ok) {
+              throw new Error(`ドライブファイルの取得に失敗しました (HTTP ${res.status})`);
+            }
+            const blob = await res.blob();
+            driveFetchedFiles.set(
+              item.id,
+              new File([blob], item.name || 'drive_file', {
+                type: blob.type || item.file.type || 'application/octet-stream',
+              })
+            );
+          })
+        );
+      }
+
+      const allTargetFiles: File[] = images.map((item) =>
+        item.driveFileId
+          ? driveFetchedFiles.get(item.id) ?? item.file
+          : item.compressedFile ?? item.file
+      );
+      const allTargetAlts: string[] = images.map((item) => item.alt ?? '');
+
       const resolveMisskeyFileIds = async (
         targetAcc: AccountRecord,
         onStatus?: (status: string) => void
       ): Promise<string[] | undefined> => {
         if (images.length === 0) return undefined;
+        const canReuseMainDriveIds = targetAcc.id === user.id;
+        const filesToUpload: File[] = [];
+        const sensitiveToUpload: boolean[] = [];
+        const foldersToUpload: (string | null)[] = [];
+        for (const item of images) {
+          if (canReuseMainDriveIds && item.driveFileId) continue;
+          filesToUpload.push(
+            item.driveFileId
+              ? driveFetchedFiles.get(item.id) ?? item.file
+              : item.compressedFile ?? item.file
+          );
+          sensitiveToUpload.push(Boolean(item.isSensitive));
+          foldersToUpload.push(item.uploadFolderId ?? uploadFolderId() ?? null);
+        }
+
         let uploadedIds: string[] = [];
-        if (localFiles.length > 0) {
+        if (filesToUpload.length > 0) {
           const imageRate = Math.min(90, Math.max(0, settings().image_compression_rate ?? 25));
           uploadedIds = await uploadImagesToDrive(
-            localFiles,
+            filesToUpload,
             targetAcc,
             onStatus,
-            localSensitiveFlags,
-            targetAcc.id === user.id ? localFolderIds : undefined,
+            sensitiveToUpload,
+            canReuseMainDriveIds ? foldersToUpload : undefined,
             {
               skipCompression: settings().image_compression_enabled === false,
               imageQuality: Math.min(1, Math.max(0.1, (100 - imageRate) / 100)),
             }
           );
         }
-        const driveSensitiveUpdates = images.filter(
-          (item) =>
-            Boolean(item.driveFileId) &&
-            Boolean(item.isSensitive) !== Boolean(item.initialDriveSensitive)
-        );
-        if (driveSensitiveUpdates.length > 0) {
-          await Promise.all(
-            driveSensitiveUpdates.map((item) =>
-              updateMisskeyDriveFileSensitive(
-                targetAcc,
-                item.driveFileId!,
-                Boolean(item.isSensitive)
-              )
-            )
+        if (canReuseMainDriveIds) {
+          const driveSensitiveUpdates = images.filter(
+            (item) =>
+              Boolean(item.driveFileId) &&
+              Boolean(item.isSensitive) !== Boolean(item.initialDriveSensitive)
           );
+          if (driveSensitiveUpdates.length > 0) {
+            await Promise.all(
+              driveSensitiveUpdates.map((item) =>
+                updateMisskeyDriveFileSensitive(
+                  targetAcc,
+                  item.driveFileId!,
+                  Boolean(item.isSensitive)
+                )
+              )
+            );
+          }
         }
         let uploadCursor = 0;
         return images.map((item) => {
-          if (item.driveFileId) {
+          if (canReuseMainDriveIds && item.driveFileId) {
             return item.driveFileId;
           }
           return uploadedIds[uploadCursor++];
@@ -1620,8 +1662,8 @@ export function NoteView() {
                 cwEnabled() ? rawCw : null,
                 endMizuna(),
                 {
-                  files: localFiles,
-                  fileAlts: localFileAlts,
+                  files: allTargetFiles,
+                  fileAlts: allTargetAlts,
                   selfLabels: blueskyLabels(),
                   fallbackFiles: accFallbackFiles,
                 }
@@ -1646,8 +1688,8 @@ export function NoteView() {
                 visibility(),
                 endMizuna(),
                 {
-                  files: localFiles,
-                  fileAlts: localFileAlts,
+                  files: allTargetFiles,
+                  fileAlts: allTargetAlts,
                   fallbackFiles: accFallbackFiles,
                   poll: pollParam,
                 }
