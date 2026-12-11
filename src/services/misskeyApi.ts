@@ -1,6 +1,7 @@
 import { mizuna_options } from '../config/mizunaOptions';
 import { type AccountRecord } from '../db/database';
 import { compressAndConvertToWebP } from '../utils/image';
+import { isImageMimeType } from '../utils/fileType';
 import { safeLocalStorage, safeSessionStorage } from '../utils/storage';
 
 export interface MiAuthCheckResponse {
@@ -682,17 +683,15 @@ export async function uploadImagesToDrive(
 ): Promise<string[]> {
   const skipCompression = Boolean(options?.skipCompression);
   const imageQuality = options?.imageQuality ?? 0.75;
-  const needsCompression =
-    !skipCompression &&
-    files.some((file) => file.type !== 'image/webp' && !file.type.startsWith('video/'));
+  const shouldCompressImage = (file: File) =>
+    !skipCompression && isImageMimeType(file.type, file.name) && file.type !== 'image/webp';
+  const needsCompression = files.some(shouldCompressImage);
   if (needsCompression) {
     onStatusChange?.('画像圧縮中...');
   }
   const compressedFiles = await Promise.all(
     files.map((file) =>
-      skipCompression || file.type === 'image/webp' || file.type.startsWith('video/')
-        ? Promise.resolve(file)
-        : compressAndConvertToWebP(file, imageQuality)
+      shouldCompressImage(file) ? compressAndConvertToWebP(file, imageQuality) : Promise.resolve(file)
     )
   );
 
