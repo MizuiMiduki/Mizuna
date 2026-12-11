@@ -3092,22 +3092,23 @@ export function NoteView() {
           multiple
           id="fileInput"
           name="file"
-          style="display: none;"
+          style="position: fixed; left: -9999px; top: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none;"
+          tabindex={-1}
+          aria-hidden="true"
           disabled={!isImageSupported()}
           onChange={(e) => {
-            if (e.currentTarget.files) {
-              if (!isImageSupported()) {
-                showToast(
-                  'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
-                  'warning',
-                  'このアカウントでは画像付きノートが出来ません'
-                );
-                e.currentTarget.value = '';
-                return;
-              }
-              addAttachedFiles(e.currentTarget.files);
-              e.currentTarget.value = '';
+            const selected = e.currentTarget.files ? Array.from(e.currentTarget.files) : [];
+            e.currentTarget.value = '';
+            if (selected.length === 0) return;
+            if (!isImageSupported()) {
+              showToast(
+                'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
+                'warning',
+                'このアカウントでは画像付きノートが出来ません'
+              );
+              return;
             }
+            addAttachedFiles(selected);
           }}
         />
 
