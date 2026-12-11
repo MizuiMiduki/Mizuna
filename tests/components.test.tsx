@@ -1440,5 +1440,30 @@ describe('UI Components', () => {
 
       clickSpy.mockRestore();
     });
+
+    it('renders audio file preview card under note input when mp3 is selected', async () => {
+      render(() => (
+        <AppProvider>
+          <NoteView />
+        </AppProvider>
+      ));
+
+      await screen.findByText('テストユーザー');
+
+      const fileInput = document.getElementById('fileInput') as HTMLInputElement;
+      const mp3File = new File([new Uint8Array(1024)], 'sample.mp3', { type: 'audio/mpeg' });
+      Object.defineProperty(fileInput, 'files', {
+        value: [mp3File],
+        configurable: true,
+      });
+
+      fireEvent.change(fileInput);
+
+      await vi.waitFor(() => {
+        const placeholder = document.querySelector('.mizuna-media-file-placeholder');
+        expect(placeholder).toBeTruthy();
+        expect(placeholder?.textContent).toContain('sample.mp3');
+      });
+    });
   });
 });
