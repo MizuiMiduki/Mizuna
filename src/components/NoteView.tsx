@@ -1366,10 +1366,15 @@ export function NoteView() {
 
     const images = attachedImages();
     if (images.length > 0) {
-      const hasVideo = images.some((item) => isVideoMimeType(item.file.type));
-      if (hasVideo && targets.some((acc) => isBlueskyAccount(acc))) {
-        showToast('Bluesky への動画投稿は現在未対応です', 'warning');
-        return;
+      const videoCount = images.filter((item) => isVideoMimeType(item.file.type)).length;
+      if (videoCount > 0 && targets.some((acc) => isBlueskyAccount(acc))) {
+        if (videoCount > 1 || images.length > 1) {
+          showToast(
+            'Bluesky は 1 回の投稿につき動画 1 本のみ（画像との混在不可）対応しています',
+            'warning'
+          );
+          return;
+        }
       }
       const hasAudio = images.some((item) => isAudioMimeType(item.file.type));
       if (hasAudio && targets.some((acc) => isBlueskyAccount(acc))) {

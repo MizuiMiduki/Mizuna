@@ -14,6 +14,7 @@ import {
   deleteBlueskyPost,
   detectBlueskyFacets,
   fetchBlueskyUserFeed,
+  uploadBlueskyVideo,
 } from '../src/services/blueskyApi';
 import {
   completeBlueskyOAuthCallback,
@@ -584,6 +585,135 @@ describe('Bluesky (AT Protocol) Support (v5.0.0)', () => {
 
       await vi.waitFor(() => {
         expect(screen.getByText('Bluesky履歴アイテム')).toBeInTheDocument();
+      });
+
+      fetchSpy.mockRestore();
+    });
+
+    it('uploads video via getServiceAuth, video.bsky.app, and embeds app.bsky.embed.video', async () => {
+      const keys = await generateDpopKeyPair();
+      const bskyAccount: AccountRecord = {
+        id: 1,
+        token: 'bsky_access',
+        name: 'Blueskyテスト',
+        username: 'bskytest.bsky.social',
+        address: 'bsky.social',
+        avatarurl: '',
+        add_mizuna_versinon: '6.5.0',
+        platform: 'bluesky',
+        authMethod: 'oauth',
+        did: 'did:plc:video123',
+        dpopPublicJwk: keys.publicJwk,
+        dpopPrivateJwk: keys.privateJwk,
+      };
+
+      const videoBlobRef = {
+        $type: 'blob',
+        ref: { $link: 'bafkreivideo' },
+        mimeType: 'video/mp4',
+        size: 12345,
+      };
+
+      let statusPollCount = 0;
+      let createRecordPayload: any = null;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+        const u = String(url);
+        if (u.includes('/xrpc/com.atproto.server.getServiceAuth')) {
+          expect(u).toContain('aud=did%3Aweb%3Absky.social');
+          expect(u).toContain('lxm=com.atproto.repo.uploadBlob');
+          return {
+            ok: true,
+            headers: new Headers(),
+            json: async () => ({ token: 'svc_tok_123' }),
+          } as any;
+        }
+        if (u.startsWith('https://video.bsky.app/xrpc/app.bsky.video.uploadVideo')) {
+          expect((init?.headers as Record<string, string>)?.Authorization).toBe('Bearer svc_tok_123');
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            json: async () => ({ jobId: 'job_1', state: 'JOB_STATE_CREATED' }),
+          } as any;
+        }
+        if (u.startsWith('https://video.bsky.app/xrpc/app.bsky.video.getJobStatus')) {
+          statusPollCount++;
+          return {
+            ok: true,
+            headers: new Headers(),
+            json: async () => ({
+              jobStatus:
+                statusPollCount >= 1
+                  ? { jobId: 'job_1', state: 'JOB_STATE_COMPLETED', blob: videoBlobRef }
+                  : { jobId: 'job_1', state: 'JOB_STATE_ENCODING' },
+            }),
+          } as any;
+        }
+        if (u.includes('/xrpc/com.atproto.repo.createRecord')) {
+          createRecordPayload = JSON.parse(String(init?.body || '{}'));
+          return {
+            ok: true,
+            headers: new Headers(),
+            json: async () => ({
+              uri: 'at://did:plc:video123/app.bsky.feed.post/vid1',
+              cid: 'cid_vid1',
+            }),
+          } as any;
+        }
+        return { ok: false, status: 404, headers: new Headers() } as any;
+      });
+
+      const videoFile = new File([new Uint8Array(1024)], 'sample.mp4', { type: 'video/mp4' });
+      const directResult = await uploadBlueskyVideo(bskyAccount, videoFile, {
+        pollIntervalMs: 1,
+        maxPolls: 5,
+      });
+      expect(directResult.blob).toEqual(videoBlobRef);
+      expect(statusPollCount).toBe(1);
+
+      // createBlueskyPost では即時完了レスポンスで高速検証
+      fetchSpy.mockImplementation(async (url, init) => {
+        const u = String(url);
+        if (u.includes('/xrpc/com.atproto.server.getServiceAuth')) {
+          return {
+            ok: true,
+            headers: new Headers(),
+            json: async () => ({ token: 'svc_tok_123' }),
+          } as any;
+        }
+        if (u.startsWith('https://video.bsky.app/xrpc/app.bsky.video.uploadVideo')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            json: async () => ({
+              jobStatus: { jobId: 'job_2', state: 'JOB_STATE_COMPLETED', blob: videoBlobRef },
+            }),
+          } as any;
+        }
+        if (u.includes('/xrpc/com.atproto.repo.createRecord')) {
+          createRecordPayload = JSON.parse(String(init?.body || '{}'));
+          return {
+            ok: true,
+            headers: new Headers(),
+            json: async () => ({
+              uri: 'at://did:plc:video123/app.bsky.feed.post/vid2',
+              cid: 'cid_vid2',
+            }),
+          } as any;
+        }
+        return { ok: false, status: 404, headers: new Headers() } as any;
+      });
+
+      const note = await createBlueskyPost(bskyAccount, '動画テスト', null, false, {
+        files: [videoFile],
+        fileAlts: ['サンプル動画'],
+      });
+      expect(note.bskyUri).toBe('at://did:plc:video123/app.bsky.feed.post/vid2');
+      expect(createRecordPayload.record.embed).toEqual({
+        $type: 'app.bsky.embed.video',
+        video: videoBlobRef,
+        alt: 'サンプル動画',
       });
 
       fetchSpy.mockRestore();

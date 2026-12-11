@@ -277,6 +277,140 @@ export async function uploadBlueskyBlob(
   };
 }
 
+async function readVideoAspectRatio(
+  file: File
+): Promise<{ width: number; height: number } | undefined> {
+  if (
+    typeof document === 'undefined' ||
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function'
+  ) {
+    return undefined;
+  }
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.preload = 'metadata';
+  video.muted = true;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ratio?: { width: number; height: number }) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(objectUrl);
+      resolve(ratio);
+    };
+    const timer = window.setTimeout(() => finish(undefined), 3000);
+    video.onloadedmetadata = () => {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        finish({ width: video.videoWidth, height: video.videoHeight });
+      } else {
+        finish(undefined);
+      }
+    };
+    video.onerror = () => finish(undefined);
+    video.src = objectUrl;
+  });
+}
+
+/**
+ * 動画を Bluesky 動画処理サーバー (video.bsky.app) へアップロードし、処理完了した Blob を返す
+ */
+export async function uploadBlueskyVideo(
+  account: AccountRecord,
+  file: File,
+  options?: { pollIntervalMs?: number; maxPolls?: number }
+): Promise<{ blob: any }> {
+  const did = account.did || account.username;
+  if (!did) {
+    throw new Error('Bluesky account DID is missing');
+  }
+
+  const pdsServiceDid = `did:web:${normalizeBlueskyHost(account.address)}`;
+  const exp = Math.floor(Date.now() / 1000) + 60 * 30;
+  const authRes = await fetchBlueskyWithAuth(
+    account,
+    `/xrpc/com.atproto.server.getServiceAuth?aud=${encodeURIComponent(
+      pdsServiceDid
+    )}&lxm=com.atproto.repo.uploadBlob&exp=${exp}`
+  );
+  if (!authRes.ok) {
+    throw new Error(`Bluesky getServiceAuth failed: HTTP ${authRes.status}`);
+  }
+  const authData = await authRes.json();
+  const serviceToken = typeof authData?.token === 'string' ? authData.token : '';
+  if (!serviceToken) {
+    throw new Error('Bluesky service auth token is missing');
+  }
+
+  const uploadUrl = `https://video.bsky.app/xrpc/app.bsky.video.uploadVideo?did=${encodeURIComponent(
+    did
+  )}&name=${encodeURIComponent(file.name || 'video.mp4')}`;
+
+  const uploadRes = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${serviceToken}`,
+      'Content-Type': file.type || 'video/mp4',
+    },
+    body: file,
+  });
+
+  if (!uploadRes.ok && uploadRes.status !== 409) {
+    throw new Error(`Bluesky uploadVideo failed: HTTP ${uploadRes.status}`);
+  }
+
+  const uploadData = await uploadRes.json();
+  let jobStatus = uploadData?.jobStatus ?? uploadData;
+
+  if (jobStatus?.state === 'JOB_STATE_COMPLETED' && jobStatus?.blob) {
+    return { blob: jobStatus.blob };
+  }
+  if (jobStatus?.state === 'JOB_STATE_FAILED') {
+    throw new Error(
+      String(jobStatus.message || jobStatus.error || 'Bluesky video processing failed')
+    );
+  }
+
+  const jobId = typeof jobStatus?.jobId === 'string' ? jobStatus.jobId : '';
+  if (!jobId) {
+    throw new Error('Bluesky uploadVideo did not return a jobId');
+  }
+
+  const pollIntervalMs = options?.pollIntervalMs ?? 1200;
+  const maxPolls = options?.maxPolls ?? 90;
+
+  for (let i = 0; i < maxPolls; i++) {
+    await new Promise((r) => setTimeout(r, pollIntervalMs));
+    const statusRes = await fetch(
+      `https://video.bsky.app/xrpc/app.bsky.video.getJobStatus?jobId=${encodeURIComponent(jobId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${serviceToken}`,
+        },
+      }
+    );
+    if (!statusRes.ok) {
+      throw new Error(`Bluesky getJobStatus failed: HTTP ${statusRes.status}`);
+    }
+    const statusData = await statusRes.json();
+    jobStatus = statusData?.jobStatus ?? statusData;
+
+    if (jobStatus?.state === 'JOB_STATE_COMPLETED' && jobStatus?.blob) {
+      return { blob: jobStatus.blob };
+    }
+    if (jobStatus?.state === 'JOB_STATE_FAILED') {
+      throw new Error(
+        String(jobStatus.message || jobStatus.error || 'Bluesky video processing failed')
+      );
+    }
+  }
+
+  throw new Error('Bluesky video processing timed out');
+}
+
 /**
  * Bluesky に投稿を作成する (com.atproto.repo.createRecord)
  */
@@ -305,20 +439,36 @@ export async function createBlueskyPost(
   let embed: any;
   const uploadFiles = options?.files ?? [];
   if (uploadFiles.length > 0) {
-    const targetFiles = uploadFiles.slice(0, 4);
-    const uploadedImages = await Promise.all(
-      targetFiles.map(async (file, i) => {
-        const uploaded = await uploadBlueskyBlob(account, file);
-        return {
-          alt: (options?.fileAlts?.[i] ?? '').trim(),
-          image: uploaded.blob,
-        };
-      })
-    );
-    embed = {
-      $type: 'app.bsky.embed.images',
-      images: uploadedImages,
-    };
+    const videoIndex = uploadFiles.findIndex((f) => f.type.startsWith('video/'));
+    if (videoIndex !== -1) {
+      const videoFile = uploadFiles[videoIndex];
+      const [uploadedVideo, aspectRatio] = await Promise.all([
+        uploadBlueskyVideo(account, videoFile),
+        readVideoAspectRatio(videoFile),
+      ]);
+      const alt = (options?.fileAlts?.[videoIndex] ?? '').trim();
+      embed = {
+        $type: 'app.bsky.embed.video',
+        video: uploadedVideo.blob,
+        ...(alt ? { alt } : {}),
+        ...(aspectRatio ? { aspectRatio } : {}),
+      };
+    } else {
+      const targetFiles = uploadFiles.slice(0, 4);
+      const uploadedImages = await Promise.all(
+        targetFiles.map(async (file, i) => {
+          const uploaded = await uploadBlueskyBlob(account, file);
+          return {
+            alt: (options?.fileAlts?.[i] ?? '').trim(),
+            image: uploaded.blob,
+          };
+        })
+      );
+      embed = {
+        $type: 'app.bsky.embed.images',
+        images: uploadedImages,
+      };
+    }
   }
 
   let reply: any;
@@ -406,6 +556,15 @@ function mapBlueskyPostViewToNote(
     name: String(img.alt || `image_${idx + 1}.jpg`),
     type: 'image/jpeg',
   }));
+  if (postView?.embed?.playlist) {
+    files.push({
+      id: `${postView?.cid || 'vid'}_0`,
+      url: String(postView.embed.playlist),
+      thumbnailUrl: postView.embed.thumbnail ? String(postView.embed.thumbnail) : undefined,
+      name: String(postView.embed.alt || 'video.mp4'),
+      type: 'video/mp4',
+    });
+  }
 
   const uri = String(postView?.uri || '');
   const cid = String(postView?.cid || '');
