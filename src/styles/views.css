@@ -1613,6 +1613,142 @@ body.dark .mizuna-custom-css-warnings {
   color: var(--primary);
 }
 
+/* 静的な案内枠（サークルHP / Tools / 支援 / 関連リンク）。高さ固定で表示サイズが安定する */
+.mizuna-promo-banners,
+.mizuna-promo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+/* バナー: 画像領域（比率固定 3:1）+ キャプション。画像の有無でレイアウトが動かない */
+.mizuna-promo-banner {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  border-radius: var(--mizuna-radius-md);
+  border: 1px solid var(--outline-variant);
+  background-color: var(--surface-container-high);
+  background-clip: padding-box;
+  color: var(--on-surface);
+  text-decoration: none;
+  overflow: hidden;
+  transition: border-color 0.16s ease;
+}
+
+.mizuna-promo-banner:hover {
+  border-color: var(--primary);
+}
+
+.mizuna-promo-banner-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  background-color: var(--surface-container-highest);
+  overflow: hidden;
+}
+
+.mizuna-promo-banner-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mizuna-promo-banner-placeholder {
+  font-size: 40px;
+  color: var(--primary);
+  opacity: 0.55;
+}
+
+.mizuna-promo-banner-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 14px;
+}
+
+.mizuna-promo-card,
+.mizuna-support-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 64px;
+  padding: 0 14px;
+  border-radius: var(--mizuna-radius-md);
+  border: 1px solid var(--outline-variant);
+  background-color: var(--surface-container-high);
+  background-clip: padding-box;
+  color: var(--on-surface);
+  text-decoration: none;
+  overflow: hidden;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.mizuna-promo-card:hover,
+.mizuna-support-card:hover {
+  border-color: var(--primary);
+}
+
+.mizuna-support-card {
+  margin-bottom: 14px;
+  border-color: var(--primary);
+}
+
+.mizuna-promo-icon {
+  flex-shrink: 0;
+  font-size: 26px;
+  color: var(--primary);
+}
+
+.mizuna-promo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mizuna-promo-title,
+.mizuna-promo-desc {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-promo-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.mizuna-promo-desc {
+  font-size: 0.72rem;
+  opacity: 0.75;
+}
+
+.mizuna-promo-arrow {
+  flex-shrink: 0;
+  font-size: 16px;
+  opacity: 0.6;
+}
+
+.mizuna-support-price {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: var(--mizuna-radius-pill);
+  background-color: var(--primary);
+  color: var(--on-primary);
+}
+
 .mizuna-oss-bento,
 .mizuna-oss-list {
   display: flex;

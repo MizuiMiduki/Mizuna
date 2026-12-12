@@ -3,6 +3,7 @@ import { mizuna_options, mizuna_share } from '../config/mizunaOptions';
 import { useApp } from '../store/appStore';
 import { FloatingBackButton } from './FloatingBackButton';
 import { animateViewEnter } from '../utils/animation';
+import { AboutPromoBanners, AboutRelatedLinks, AboutSupportCard } from './AboutPromo';
 
 const OSS_LICENSES = [
   {
@@ -188,6 +189,10 @@ export function AboutView() {
         </div>
       </div>
 
+      {/* サークルHP / Tools バナーと支援導線（静的カード） */}
+      <AboutPromoBanners />
+      <AboutSupportCard />
+
       {/* 詳細情報カード */}
       <div class="mizuna-setting-card mizuna-about-details-card">
         <div class="mizuna-meta-row">
@@ -281,6 +286,9 @@ export function AboutView() {
           </div>
         </div>
       </div>
+
+      {/* 関連サービス・グッズの静的案内枠 */}
+      <AboutRelatedLinks />
 
       {/* ライセンス・ブランドアセット一覧 */}
       <div class="mizuna-group-label">Licenses &amp; Brand Assets</div>
