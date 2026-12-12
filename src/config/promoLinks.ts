@@ -42,6 +42,13 @@ export const PROMO_BANNERS: readonly PromoLink[] = [
 /** 関連サービス・グッズなどの静的な案内（URL を追加するだけで枠が増える） */
 export const RELATED_LINKS: readonly PromoLink[] = [
   {
+    id: 'booth',
+    title: 'BOOTH ショップ',
+    description: 'BlossomsArchive のグッズ・作品',
+    icon: 'storefront',
+    url: 'https://blossomsarchive.booth.pm/',
+  },
+  {
     id: 'blog',
     title: 'サークルブログ',
     description: 'Mizuna の更新情報や制作記録',
