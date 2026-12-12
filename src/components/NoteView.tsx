@@ -2943,22 +2943,9 @@ export function NoteView() {
                       <Show
                         when={!isVideoMimeType(item()?.file.type, item()?.name) || Boolean(item()?.thumbUrl)}
                         fallback={
-                          <Show
-                            when={item()?.dataUrl}
-                            fallback={
-                              <div class="mizuna-media-video-placeholder">
-                                <i>movie</i>
-                              </div>
-                            }
-                          >
-                            <video
-                              class="input_image_preview"
-                              src={`${item()!.dataUrl}#t=0.1`}
-                              muted
-                              playsinline
-                              preload="metadata"
-                            />
-                          </Show>
+                          <div class="mizuna-media-video-placeholder">
+                            <i>movie</i>
+                          </div>
                         }
                       >
                         <Show when={item()?.thumbUrl}>

@@ -946,6 +946,7 @@
   border: 2.5px solid rgba(255, 255, 255, 0.35);
   border-top-color: #fff;
   will-change: transform;
+  backface-visibility: hidden;
   animation: mizunaSpin 0.8s linear infinite;
 }
 
