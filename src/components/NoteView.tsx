@@ -2903,42 +2903,48 @@ export function NoteView() {
         <Show when={attachedImages().length > 0}>
           <div class="mizuna-media-gallery">
             <div class="mizuna-media-strip">
-              <For each={attachedImages()}>
-                {(item, index) => (
+              <For each={attachedImages().map((i) => i.id)}>
+                {(itemId, index) => {
+                  const item = () => attachedImages().find((x) => x.id === itemId);
+                  return (
+                  <Show when={item()}>
                   <div
-                    class={`mizuna-media-item ${draggedImageId() === item.id ? 'is-dragging' : ''} ${
+                    class={`mizuna-media-item ${draggedImageId() === itemId ? 'is-dragging' : ''} ${
                       dragOverIndex() === index() ? 'is-drag-over' : ''
-                    } ${!item.driveFileId && item.compressedSize === undefined ? 'is-compressing' : ''}`}
+                    } ${!item()?.driveFileId && item()?.compressedSize === undefined ? 'is-compressing' : ''}`}
                     data-index={index()}
                     draggable={attachedImages().length > 1 ? 'true' : 'false'}
-                    onDragStart={(e) => handleImageDragStart(e, item.id)}
+                    onDragStart={(e) => handleImageDragStart(e, itemId)}
                     onDragOver={(e) => handleImageDragOver(e, index())}
                     onDragLeave={handleImageDragEnd}
                     onDrop={(e) => handleImageDrop(e, index())}
                     onDragEnd={handleImageDragEnd}
-                    onTouchStart={(e) => handleThumbTouchStart(e, item.id, index())}
+                    onTouchStart={(e) => handleThumbTouchStart(e, itemId, index())}
                     onTouchMove={handleThumbTouchMove}
                     onTouchEnd={handleThumbTouchEnd}
                     onTouchCancel={handleThumbTouchEnd}
-                    onClick={() => handleOpenPreview(item)}
+                    onClick={() => {
+                      const current = item();
+                      if (current) handleOpenPreview(current);
+                    }}
                   >
                     <Show
                       when={
-                        isImageMimeType(item.file.type, item.name) ||
-                        isVideoMimeType(item.file.type, item.name)
+                        isImageMimeType(item()?.file.type, item()?.name) ||
+                        isVideoMimeType(item()?.file.type, item()?.name)
                       }
                       fallback={
-                        <div class="mizuna-media-file-placeholder" title={item.name}>
-                          <i>{getFileCategoryIcon(item.file.type, item.name)}</i>
-                          <span class="mizuna-media-file-name">{item.name}</span>
+                        <div class="mizuna-media-file-placeholder" title={item()?.name}>
+                          <i>{getFileCategoryIcon(item()?.file.type, item()?.name)}</i>
+                          <span class="mizuna-media-file-name">{item()?.name}</span>
                         </div>
                       }
                     >
                       <Show
-                        when={!isVideoMimeType(item.file.type, item.name) || Boolean(item.thumbUrl)}
+                        when={!isVideoMimeType(item()?.file.type, item()?.name) || Boolean(item()?.thumbUrl)}
                         fallback={
                           <Show
-                            when={item.dataUrl}
+                            when={item()?.dataUrl}
                             fallback={
                               <div class="mizuna-media-video-placeholder">
                                 <i>movie</i>
@@ -2947,7 +2953,7 @@ export function NoteView() {
                           >
                             <video
                               class="input_image_preview"
-                              src={`${item.dataUrl}#t=0.1`}
+                              src={`${item()!.dataUrl}#t=0.1`}
                               muted
                               playsinline
                               preload="metadata"
@@ -2955,26 +2961,24 @@ export function NoteView() {
                           </Show>
                         }
                       >
-                        <Show when={item.thumbUrl} keyed>
-                          {(thumb) => (
-                            <img
-                              class="input_image_preview"
-                              src={thumb}
-                              alt={item.name}
-                              data-name={item.name}
-                              loading="lazy"
-                              decoding="async"
-                            />
-                          )}
+                        <Show when={item()?.thumbUrl}>
+                          <img
+                            class="input_image_preview"
+                            src={item()!.thumbUrl!}
+                            alt={item()?.name ?? ''}
+                            data-name={item()?.name ?? ''}
+                            loading="lazy"
+                            decoding="async"
+                          />
                         </Show>
                       </Show>
                     </Show>
-                    <Show when={isVideoMimeType(item.file.type, item.name)}>
+                    <Show when={isVideoMimeType(item()?.file.type, item()?.name)}>
                       <span class="mizuna-video-thumb-badge" aria-hidden="true">
                         <i>play_arrow</i>
                       </span>
                     </Show>
-                    <Show when={!item.driveFileId && item.compressedSize === undefined}>
+                    <Show when={!item()?.driveFileId && item()?.compressedSize === undefined}>
                       <div class="mizuna-media-compressing-overlay" aria-label="圧縮中">
                         <span class="mizuna-media-compressing-spinner" />
                         <span class="mizuna-media-compressing-text">圧縮中</span>
@@ -2986,48 +2990,50 @@ export function NoteView() {
 
                     <Show
                       when={
-                        isImageMimeType(item.file.type, item.name) ||
-                        (isVideoMimeType(item.file.type, item.name) && ENABLE_TOOLS_VIDEO_EDIT)
+                        isImageMimeType(item()?.file.type, item()?.name) ||
+                        (isVideoMimeType(item()?.file.type, item()?.name) && ENABLE_TOOLS_VIDEO_EDIT)
                       }
                     >
                       <button
                         type="button"
-                        class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
+                        class={`mizuna-media-edit ${item()?.editState ? 'is-edited' : ''}`}
                         title={t('note.edit_image')}
                         aria-label={t('note.edit_image')}
-                        disabled={fetchingDriveImageId() === item.id}
+                        disabled={fetchingDriveImageId() === itemId}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void handleOpenImageEditor(item);
+                          const current = item();
+                          if (current) void handleOpenImageEditor(current);
                         }}
                       >
-                        <i>{fetchingDriveImageId() === item.id ? 'hourglass_empty' : 'edit'}</i>
+                        <i>{fetchingDriveImageId() === itemId ? 'hourglass_empty' : 'edit'}</i>
                       </button>
                     </Show>
                     <Show when={platformCaps().supportsImageSensitive}>
                       <button
                         type="button"
-                        class={`mizuna-media-sensitive ${item.isSensitive ? 'is-active' : ''}`}
-                        title={item.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
-                        aria-label={item.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
-                        aria-pressed={item.isSensitive ? 'true' : 'false'}
+                        class={`mizuna-media-sensitive ${item()?.isSensitive ? 'is-active' : ''}`}
+                        title={item()?.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
+                        aria-label={item()?.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
+                        aria-pressed={item()?.isSensitive ? 'true' : 'false'}
                         onClick={(e) => {
                           e.stopPropagation();
-                          toggleAttachedImageSensitive(item.id);
+                          toggleAttachedImageSensitive(itemId);
                         }}
                       >
-                        <i>{item.isSensitive ? 'visibility_off' : 'visibility'}</i>
+                        <i>{item()?.isSensitive ? 'visibility_off' : 'visibility'}</i>
                       </button>
                     </Show>
                     <Show when={platformCaps().supportsImageAlt}>
                       <button
                         type="button"
-                        class={`mizuna-media-alt ${item.alt?.trim() ? 'is-active' : ''}`}
+                        class={`mizuna-media-alt ${item()?.alt?.trim() ? 'is-active' : ''}`}
                         title="画像の説明 (ALT) を編集"
                         aria-label="画像の説明 (ALT) を編集"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleOpenPreview(item);
+                          const current = item();
+                          if (current) handleOpenPreview(current);
                           requestAnimationFrame(() => {
                             const altInput = document.getElementById('mizuna_lightbox_alt_input');
                             altInput?.focus();
@@ -3044,13 +3050,15 @@ export function NoteView() {
                       aria-label={t('note.delete_image')}
                       onClick={(e) => {
                         e.stopPropagation();
-                        removeAttachedImage(item.id);
+                        removeAttachedImage(itemId);
                       }}
                     >
                       <i>close</i>
                     </button>
                   </div>
-                )}
+                  </Show>
+                  );
+                }}
               </For>
             </div>
             <div class="mizuna-media-footer">
