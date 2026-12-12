@@ -131,6 +131,7 @@ export function NoteView() {
     blueskyLabels,
     setBlueskyLabels,
     attachedImages,
+    getCompressionProgress,
     addAttachedFiles,
     removeAttachedImage,
     setAttachedImageRawFile,
@@ -3790,12 +3791,20 @@ export function NoteView() {
                                   </span>
                                   <div
                                     class={`mizuna-lightbox-mini-bar ${
-                                      img()?.compressionProgress !== undefined ? 'is-determinate' : ''
+                                      (() => {
+                                        const id = img()?.id;
+                                        return id && getCompressionProgress(id) !== undefined
+                                          ? 'is-determinate'
+                                          : '';
+                                      })()
                                     }`}
                                     role="progressbar"
                                     aria-valuemin={0}
                                     aria-valuemax={100}
-                                    aria-valuenow={img()?.compressionProgress}
+                                    aria-valuenow={(() => {
+                                      const id = img()?.id;
+                                      return id ? getCompressionProgress(id) : undefined;
+                                    })()}
                                     aria-label={
                                       img()?.file.type.startsWith('video/')
                                         ? '動画圧縮中'
@@ -3804,11 +3813,11 @@ export function NoteView() {
                                   >
                                     <div
                                       class="mizuna-lightbox-mini-bar-fill"
-                                      style={
-                                        img()?.compressionProgress !== undefined
-                                          ? { width: `${img()?.compressionProgress}%` }
-                                          : undefined
-                                      }
+                                      style={(() => {
+                                        const id = img()?.id;
+                                        const p = id ? getCompressionProgress(id) : undefined;
+                                        return p !== undefined ? { width: `${p}%` } : undefined;
+                                      })()}
                                     />
                                   </div>
                                 </div>

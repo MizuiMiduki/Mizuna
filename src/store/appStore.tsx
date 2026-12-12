@@ -124,8 +124,6 @@ export interface AttachedImageItem {
   compressedFile?: File;
   originalSize: number;
   compressedSize?: number;
-  /** 圧縮処理中の進捗率（0〜100）。未計測時は undefined */
-  compressionProgress?: number;
   /** 編集モーダルで適用された加工ステート（再編集時に復元して継続編集が可能） */
   editState?: ImageEditState;
   /** BlossomsArchive Tools で編集・保存済みかどうか */
@@ -217,6 +215,7 @@ interface AppContextValue {
   blueskyLabels: Accessor<BlueskySelfLabel[]>;
   setBlueskyLabels: Setter<BlueskySelfLabel[]>;
   attachedImages: Accessor<AttachedImageItem[]>;
+  getCompressionProgress: (id: string) => number | undefined;
   addAttachedFiles: (fileList: FileList | File[]) => void;
   addAttachedDriveFiles: (driveFiles: MisskeyFile[]) => void;
   removeAttachedImage: (id: string) => void;
@@ -371,6 +370,16 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [localOnly, setLocalOnly] = createSignal(false);
   const [endMizuna, setEndMizuna] = createSignal(false);
   const [attachedImages, setAttachedImages] = createSignal<AttachedImageItem[]>([]);
+  const [compressionProgressMap, setCompressionProgressMap] = createSignal<Record<string, number>>({});
+  const getCompressionProgress = (id: string): number | undefined => compressionProgressMap()[id];
+  const clearCompressionProgress = (id: string) => {
+    setCompressionProgressMap((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
 
   // 下書き状態
   const [drafts, setDrafts] = createSignal<DraftRecord[]>([]);
@@ -1565,13 +1574,12 @@ export function AppProvider(props: { children: JSX.Element }) {
         onProgress: (progress) => {
           if (progress === lastProgress) return;
           lastProgress = progress;
-          setAttachedImages((prev) =>
-            prev.map((img) =>
-              img.id === id ? { ...img, compressionProgress: progress } : img
-            )
+          setCompressionProgressMap((prev) =>
+            prev[id] === progress ? prev : { ...prev, [id]: progress }
           );
         },
       }).then((compressedVideo) => {
+        clearCompressionProgress(id);
         setAttachedImages((prev) =>
           prev.map((img) =>
             img.id === id
@@ -1579,7 +1587,6 @@ export function AppProvider(props: { children: JSX.Element }) {
                   ...img,
                   compressedFile: compressedVideo,
                   compressedSize: compressedVideo.size,
-                  compressionProgress: undefined,
                 }
               : img
           )
@@ -1796,6 +1803,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   };
 
   const removeAttachedImage = (id: string) => {
+    clearCompressionProgress(id);
     setAttachedImages((prev) => {
       const target = prev.find((item) => item.id === id);
       if (target) revokeAttachedUrls(target);
@@ -2912,6 +2920,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     blueskyLabels,
     setBlueskyLabels,
     attachedImages,
+    getCompressionProgress,
     addAttachedFiles,
     addAttachedDriveFiles,
     removeAttachedImage,
