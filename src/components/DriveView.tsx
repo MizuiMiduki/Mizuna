@@ -21,6 +21,7 @@ import {
 import { ToolsEditorModal } from './ToolsEditorModal';
 import { ModalActions } from './ModalActions';
 import { buildToolsEditorPresets, ENABLE_TOOLS_VIDEO_EDIT } from '../utils/toolsBridge';
+import { getFileCategoryIcon, isAudioMimeType, isImageMimeType, isVideoMimeType } from '../utils/fileType';
 import {
   matchesDateFilter,
   sortDriveFiles,
@@ -58,17 +59,6 @@ function formatDateShort(iso?: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleDateString('ja-JP', { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-function getFileIcon(mimeType: string): string {
-  if (mimeType.startsWith('image/')) return 'image';
-  if (mimeType.startsWith('video/')) return 'movie';
-  if (mimeType.startsWith('audio/')) return 'audio_file';
-  if (mimeType.includes('pdf') || mimeType.startsWith('text/')) return 'description';
-  if (mimeType.includes('zip') || mimeType.includes('archive') || mimeType.includes('compressed')) {
-    return 'folder_zip';
-  }
-  return 'insert_drive_file';
 }
 
 function matchesCategory(mimeType: string, category: FileCategory): boolean {
@@ -1596,7 +1586,7 @@ export function DriveView() {
                                   <i>{isSelected() ? 'check_circle' : 'radio_button_unchecked'}</i>
                                 </button>
                                 <i class="mizuna-gdrive-type-icon">
-                                  {getFileIcon(file.type || '')}
+                                  {getFileCategoryIcon(file.type || '', file.name)}
                                 </i>
                                 <span class="mizuna-gdrive-item-name" title={file.name}>
                                   {file.name}
@@ -1610,7 +1600,7 @@ export function DriveView() {
                                 when={isImage() || (isVideo() && Boolean(file.thumbnailUrl))}
                                 fallback={
                                   <div class="mizuna-drive-file-icon-box">
-                                    <i>{getFileIcon(file.type || '')}</i>
+                                    <i>{getFileCategoryIcon(file.type || '', file.name)}</i>
                                   </div>
                                 }
                               >
@@ -1925,6 +1915,29 @@ export function DriveView() {
                       playsinline
                     />
                   </Show>
+                </div>
+              </Show>
+              <Show
+                when={
+                  !isImageMimeType(file().type, file().name) &&
+                  !isVideoMimeType(file().type, file().name)
+                }
+              >
+                <div class="mizuna-drive-modal-preview">
+                  <div class="mizuna-lightbox-file-preview" style={{ width: '100%' }}>
+                    <i class="mizuna-lightbox-file-preview-icon">
+                      {getFileCategoryIcon(file().type, file().name)}
+                    </i>
+                    <div class="mizuna-lightbox-file-preview-name">{file().name}</div>
+                    <Show when={isAudioMimeType(file().type, file().name)}>
+                      <audio
+                        class="mizuna-lightbox-audio-player"
+                        src={file().url}
+                        controls
+                        preload="metadata"
+                      />
+                    </Show>
+                  </div>
                 </div>
               </Show>
               <div class="mizuna-gdrive-modal-meta-row">

@@ -1,6 +1,6 @@
 // Mizuna Service Worker - App Cache & Controlled Update
-const SW_VERSION = '6.4.0';
-const CACHE_NAME = 'mizuna-cache-v6.4.0';
+const SW_VERSION = '6.5.0';
+const CACHE_NAME = 'mizuna-cache-v6.5.0';
 const OFFLINE_URL = '/offline.html';
 
 // 事前キャッシュするコアアセット
@@ -16,15 +16,24 @@ const PRECACHE_ASSETS = [
   '/icons/shortcut-accounts.png',
   OFFLINE_URL,
 ];
+const PRECACHE_CHUNKS = [];
 
 // インストール: コアアセットをキャッシュ
 // ※ユーザーが選択するまでアップデートを適用しないため、自動での self.skipWaiting() は行わない
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
+      const corePromise = cache.addAll(PRECACHE_ASSETS).catch((err) => {
         console.warn('Precache partial fallback warning:', err);
       });
+      if (PRECACHE_CHUNKS.length === 0) {
+        return corePromise;
+      }
+      // 各画面の分割チャンクも裏でプリキャッシュし、キャッシュファースト時でも他画面の404を防ぐ
+      const chunksPromise = Promise.allSettled(
+        PRECACHE_CHUNKS.map((assetUrl) => cache.add(assetUrl))
+      );
+      return Promise.all([corePromise, chunksPromise]);
     })
   );
 });

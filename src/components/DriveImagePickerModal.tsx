@@ -20,6 +20,12 @@ import {
   type DateFilterPreset,
   type DriveSortKey,
 } from '../utils/driveFilter';
+import {
+  getFileCategoryIcon,
+  isAudioMimeType,
+  isImageMimeType,
+  isVideoMimeType,
+} from '../utils/fileType';
 
 interface DriveImagePickerModalProps {
   isOpen: boolean;
@@ -28,7 +34,7 @@ interface DriveImagePickerModalProps {
 }
 
 type PickerStep = 'choose' | 'drive';
-type MediaTypeFilter = 'all' | 'image' | 'video';
+type MediaTypeFilter = 'all' | 'image' | 'video' | 'audio' | 'other';
 
 interface BreadcrumbItem {
   id: string | null;
@@ -84,6 +90,13 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
     const filtered = driveFiles().filter((f) => {
       if (mediaType === 'image' && f.type && !f.type.startsWith('image/')) return false;
       if (mediaType === 'video' && !f.type?.startsWith('video/')) return false;
+      if (mediaType === 'audio' && !isAudioMimeType(f.type)) return false;
+      if (
+        mediaType === 'other' &&
+        (isImageMimeType(f.type) || isVideoMimeType(f.type) || isAudioMimeType(f.type))
+      ) {
+        return false;
+      }
       if (!matchesDateFilter(f.createdAt, { preset, fromDate, toDate })) return false;
       if (!q) return true;
       return (
@@ -514,6 +527,8 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                             <option value="all">すべて</option>
                             <option value="image">画像</option>
                             <option value="video">動画</option>
+                            <option value="audio">音声</option>
+                            <option value="other">その他</option>
                           </select>
                         </label>
 
@@ -630,7 +645,8 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                       <For each={filteredFiles()}>
                         {(file) => {
                           const isAlreadyAttached = () => attachedDriveIds().has(file.id);
-                          const isVideo = () => Boolean(file.type?.startsWith('video/'));
+                          const isImage = () => isImageMimeType(file.type);
+                          const isVideo = () => isVideoMimeType(file.type);
                           const selectedOrder = () => selectedIndexMap().get(file.id);
                           const isSelected = () => Boolean(selectedOrder());
 
@@ -645,15 +661,18 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
                               title={file.name}
                             >
                               <Show
-                                when={!isVideo() || Boolean(file.thumbnailUrl)}
+                                when={isImage() || Boolean(file.thumbnailUrl)}
                                 fallback={
                                   <div class="mizuna-drive-picker-video-placeholder">
-                                    <i>movie</i>
+                                    <i>{getFileCategoryIcon(file.type, file.name)}</i>
+                                    <Show when={!isVideo()}>
+                                      <span class="mizuna-media-file-name">{file.name}</span>
+                                    </Show>
                                   </div>
                                 }
                               >
                                 <img
-                                  src={isVideo() ? file.thumbnailUrl! : file.thumbnailUrl || file.url}
+                                  src={isImage() ? file.thumbnailUrl || file.url : file.thumbnailUrl!}
                                   alt={file.name}
                                   loading="lazy"
                                   decoding="async"

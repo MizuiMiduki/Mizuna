@@ -68,10 +68,33 @@ function syncSwVersionPlugin() {
     },
     closeBundle() {
       const rootDir = import.meta.dirname;
+      const distAssetsDir = path.resolve(rootDir, 'dist/assets');
+      let precacheChunks: string[] = [];
+      if (fs.existsSync(distAssetsDir)) {
+        precacheChunks = fs
+          .readdirSync(distAssetsDir)
+          .filter((name) => {
+            if (!name.endsWith('.js') && !name.endsWith('.css')) return false;
+            // 動画圧縮 Worker や巨大なオンデマンド専用チャンクは事前キャッシュから除外
+            if (name.startsWith('videoCompressionWorker-')) return false;
+            const fullPath = path.join(distAssetsDir, name);
+            try {
+              const stat = fs.statSync(fullPath);
+              return stat.isFile() && stat.size <= 550 * 1024;
+            } catch {
+              return false;
+            }
+          })
+          .map((name) => `/assets/${name}`);
+      }
       const distSwPath = path.resolve(rootDir, 'dist/sw.js');
       if (fs.existsSync(distSwPath)) {
         const original = fs.readFileSync(distSwPath, 'utf-8');
-        const updated = updateSwContent(original);
+        let updated = updateSwContent(original);
+        updated = updated.replace(
+          /const PRECACHE_CHUNKS = \[\];/,
+          `const PRECACHE_CHUNKS = ${JSON.stringify(precacheChunks)};`
+        );
         if (original !== updated) {
           fs.writeFileSync(distSwPath, updated, 'utf-8');
         }

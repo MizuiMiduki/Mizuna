@@ -71,6 +71,13 @@ import { getCaretCoordinates } from '../utils/caretCoordinates';
 import { HoldHoverTip } from './HoldHoverTip';
 import { ModalActions } from './ModalActions';
 import { buildToolsEditorPresets, ENABLE_TOOLS_VIDEO_EDIT } from '../utils/toolsBridge';
+import {
+  formatFileSizeShort,
+  getFileCategoryIcon,
+  isAudioMimeType,
+  isImageMimeType,
+  isVideoMimeType,
+} from '../utils/fileType';
 import { lazyView } from '../utils/lazyView';
 
 const ToolsEditorModal = lazyView(() => import('./ToolsEditorModal'), 'ToolsEditorModal');
@@ -124,6 +131,7 @@ export function NoteView() {
     blueskyLabels,
     setBlueskyLabels,
     attachedImages,
+    getCompressionProgress,
     addAttachedFiles,
     removeAttachedImage,
     setAttachedImageRawFile,
@@ -1359,9 +1367,29 @@ export function NoteView() {
 
     const images = attachedImages();
     if (images.length > 0) {
-      const hasVideo = images.some((item) => item.file.type.startsWith('video/'));
-      if (hasVideo && targets.some((acc) => isBlueskyAccount(acc))) {
-        showToast('Bluesky への動画投稿は現在未対応です', 'warning');
+      const videoCount = images.filter((item) => isVideoMimeType(item.file.type, item.name)).length;
+      if (videoCount > 0 && targets.some((acc) => isBlueskyAccount(acc))) {
+        if (videoCount > 1 || images.length > 1) {
+          showToast(
+            'Bluesky は 1 回の投稿につき動画 1 本のみ（画像との混在不可）対応しています',
+            'warning'
+          );
+          return;
+        }
+      }
+      const hasAudio = images.some((item) => isAudioMimeType(item.file.type, item.name));
+      if (hasAudio && targets.some((acc) => isBlueskyAccount(acc))) {
+        showToast('Bluesky への音声投稿は現在未対応です', 'warning');
+        return;
+      }
+      const hasGenericFile = images.some(
+        (item) =>
+          !isImageMimeType(item.file.type, item.name) &&
+          !isVideoMimeType(item.file.type, item.name) &&
+          !isAudioMimeType(item.file.type, item.name)
+      );
+      if (hasGenericFile && targets.some((acc) => isBlueskyAccount(acc) || isMastodonAccount(acc))) {
+        showToast('Bluesky / Mastodon は画像・動画以外のファイル投稿に対応していません', 'warning');
         return;
       }
       if (targets.length === 1) {
@@ -1393,11 +1421,6 @@ export function NoteView() {
           );
           return;
         }
-        const hasDriveImages = images.some((item) => Boolean(item.driveFileId));
-        if (hasDriveImages && targets.some((acc) => acc.id !== user.id)) {
-          showToast(t('note.multi_drive_unsupported'), 'warning');
-          return;
-        }
       }
     }
 
@@ -1416,45 +1439,92 @@ export function NoteView() {
         }
       }
 
+      const driveFetchedFiles = new Map<string, File>();
+      const driveItemsToFetch = targets.some((acc) => acc.id !== user.id)
+        ? images.filter((item) => Boolean(item.driveFileId))
+        : [];
+      if (driveItemsToFetch.length > 0) {
+        setSendingStatus('ドライブファイルを取得中...');
+        await Promise.all(
+          driveItemsToFetch.map(async (item) => {
+            const res = await fetch(item.dataUrl);
+            if (!res.ok) {
+              throw new Error(`ドライブファイルの取得に失敗しました (HTTP ${res.status})`);
+            }
+            const blob = await res.blob();
+            driveFetchedFiles.set(
+              item.id,
+              new File([blob], item.name || 'drive_file', {
+                type: blob.type || item.file.type || 'application/octet-stream',
+              })
+            );
+          })
+        );
+      }
+
+      const allTargetFiles: File[] = images.map((item) =>
+        item.driveFileId
+          ? driveFetchedFiles.get(item.id) ?? item.file
+          : item.compressedFile ?? item.file
+      );
+      const allTargetAlts: string[] = images.map((item) => item.alt ?? '');
+
       const resolveMisskeyFileIds = async (
         targetAcc: AccountRecord,
         onStatus?: (status: string) => void
       ): Promise<string[] | undefined> => {
         if (images.length === 0) return undefined;
+        const canReuseMainDriveIds = targetAcc.id === user.id;
+        const filesToUpload: File[] = [];
+        const sensitiveToUpload: boolean[] = [];
+        const foldersToUpload: (string | null)[] = [];
+        for (const item of images) {
+          if (canReuseMainDriveIds && item.driveFileId) continue;
+          filesToUpload.push(
+            item.driveFileId
+              ? driveFetchedFiles.get(item.id) ?? item.file
+              : item.compressedFile ?? item.file
+          );
+          sensitiveToUpload.push(Boolean(item.isSensitive));
+          foldersToUpload.push(item.uploadFolderId ?? uploadFolderId() ?? null);
+        }
+
         let uploadedIds: string[] = [];
-        if (localFiles.length > 0) {
+        if (filesToUpload.length > 0) {
           const imageRate = Math.min(90, Math.max(0, settings().image_compression_rate ?? 25));
           uploadedIds = await uploadImagesToDrive(
-            localFiles,
+            filesToUpload,
             targetAcc,
             onStatus,
-            localSensitiveFlags,
-            targetAcc.id === user.id ? localFolderIds : undefined,
+            sensitiveToUpload,
+            canReuseMainDriveIds ? foldersToUpload : undefined,
             {
               skipCompression: settings().image_compression_enabled === false,
               imageQuality: Math.min(1, Math.max(0.1, (100 - imageRate) / 100)),
             }
           );
         }
-        const driveSensitiveUpdates = images.filter(
-          (item) =>
-            Boolean(item.driveFileId) &&
-            Boolean(item.isSensitive) !== Boolean(item.initialDriveSensitive)
-        );
-        if (driveSensitiveUpdates.length > 0) {
-          await Promise.all(
-            driveSensitiveUpdates.map((item) =>
-              updateMisskeyDriveFileSensitive(
-                targetAcc,
-                item.driveFileId!,
-                Boolean(item.isSensitive)
-              )
-            )
+        if (canReuseMainDriveIds) {
+          const driveSensitiveUpdates = images.filter(
+            (item) =>
+              Boolean(item.driveFileId) &&
+              Boolean(item.isSensitive) !== Boolean(item.initialDriveSensitive)
           );
+          if (driveSensitiveUpdates.length > 0) {
+            await Promise.all(
+              driveSensitiveUpdates.map((item) =>
+                updateMisskeyDriveFileSensitive(
+                  targetAcc,
+                  item.driveFileId!,
+                  Boolean(item.isSensitive)
+                )
+              )
+            );
+          }
         }
         let uploadCursor = 0;
         return images.map((item) => {
-          if (item.driveFileId) {
+          if (canReuseMainDriveIds && item.driveFileId) {
             return item.driveFileId;
           }
           return uploadedIds[uploadCursor++];
@@ -1593,8 +1663,8 @@ export function NoteView() {
                 cwEnabled() ? rawCw : null,
                 endMizuna(),
                 {
-                  files: localFiles,
-                  fileAlts: localFileAlts,
+                  files: allTargetFiles,
+                  fileAlts: allTargetAlts,
                   selfLabels: blueskyLabels(),
                   fallbackFiles: accFallbackFiles,
                 }
@@ -1619,8 +1689,8 @@ export function NoteView() {
                 visibility(),
                 endMizuna(),
                 {
-                  files: localFiles,
-                  fileAlts: localFileAlts,
+                  files: allTargetFiles,
+                  fileAlts: allTargetAlts,
                   fallbackFiles: accFallbackFiles,
                   poll: pollParam,
                 }
@@ -2833,65 +2903,69 @@ export function NoteView() {
         <Show when={attachedImages().length > 0}>
           <div class="mizuna-media-gallery">
             <div class="mizuna-media-strip">
-              <For each={attachedImages()}>
-                {(item, index) => (
+              <For each={attachedImages().map((i) => i.id)}>
+                {(itemId, index) => {
+                  const item = () => attachedImages().find((x) => x.id === itemId);
+                  return (
+                  <Show when={item()}>
                   <div
-                    class={`mizuna-media-item ${draggedImageId() === item.id ? 'is-dragging' : ''} ${
+                    class={`mizuna-media-item ${draggedImageId() === itemId ? 'is-dragging' : ''} ${
                       dragOverIndex() === index() ? 'is-drag-over' : ''
-                    } ${!item.driveFileId && item.compressedSize === undefined ? 'is-compressing' : ''}`}
+                    } ${!item()?.driveFileId && item()?.compressedSize === undefined ? 'is-compressing' : ''}`}
                     data-index={index()}
                     draggable={attachedImages().length > 1 ? 'true' : 'false'}
-                    onDragStart={(e) => handleImageDragStart(e, item.id)}
+                    onDragStart={(e) => handleImageDragStart(e, itemId)}
                     onDragOver={(e) => handleImageDragOver(e, index())}
                     onDragLeave={handleImageDragEnd}
                     onDrop={(e) => handleImageDrop(e, index())}
                     onDragEnd={handleImageDragEnd}
-                    onTouchStart={(e) => handleThumbTouchStart(e, item.id, index())}
+                    onTouchStart={(e) => handleThumbTouchStart(e, itemId, index())}
                     onTouchMove={handleThumbTouchMove}
                     onTouchEnd={handleThumbTouchEnd}
                     onTouchCancel={handleThumbTouchEnd}
-                    onClick={() => handleOpenPreview(item)}
+                    onClick={() => {
+                      const current = item();
+                      if (current) handleOpenPreview(current);
+                    }}
                   >
                     <Show
-                      when={!item.file.type.startsWith('video/') || Boolean(item.thumbUrl)}
+                      when={
+                        isImageMimeType(item()?.file.type, item()?.name) ||
+                        isVideoMimeType(item()?.file.type, item()?.name)
+                      }
                       fallback={
-                        <Show
-                          when={item.dataUrl}
-                          fallback={
-                            <div class="mizuna-media-video-placeholder">
-                              <i>movie</i>
-                            </div>
-                          }
-                        >
-                          <video
-                            class="input_image_preview"
-                            src={`${item.dataUrl}#t=0.1`}
-                            muted
-                            playsinline
-                            preload="metadata"
-                          />
-                        </Show>
+                        <div class="mizuna-media-file-placeholder" title={item()?.name}>
+                          <i>{getFileCategoryIcon(item()?.file.type, item()?.name)}</i>
+                          <span class="mizuna-media-file-name">{item()?.name}</span>
+                        </div>
                       }
                     >
-                      <Show when={item.thumbUrl} keyed>
-                        {(thumb) => (
+                      <Show
+                        when={!isVideoMimeType(item()?.file.type, item()?.name) || Boolean(item()?.thumbUrl)}
+                        fallback={
+                          <div class="mizuna-media-video-placeholder">
+                            <i>movie</i>
+                          </div>
+                        }
+                      >
+                        <Show when={item()?.thumbUrl}>
                           <img
                             class="input_image_preview"
-                            src={thumb}
-                            alt={item.name}
-                            data-name={item.name}
+                            src={item()!.thumbUrl!}
+                            alt={item()?.name ?? ''}
+                            data-name={item()?.name ?? ''}
                             loading="lazy"
                             decoding="async"
                           />
-                        )}
+                        </Show>
                       </Show>
                     </Show>
-                    <Show when={item.file.type.startsWith('video/')}>
+                    <Show when={isVideoMimeType(item()?.file.type, item()?.name)}>
                       <span class="mizuna-video-thumb-badge" aria-hidden="true">
                         <i>play_arrow</i>
                       </span>
                     </Show>
-                    <Show when={!item.driveFileId && item.compressedSize === undefined}>
+                    <Show when={!item()?.driveFileId && item()?.compressedSize === undefined}>
                       <div class="mizuna-media-compressing-overlay" aria-label="圧縮中">
                         <span class="mizuna-media-compressing-spinner" />
                         <span class="mizuna-media-compressing-text">圧縮中</span>
@@ -2901,45 +2975,52 @@ export function NoteView() {
                       <i>zoom_in</i>
                     </div>
 
-                    <Show when={!item.file.type.startsWith('video/') || ENABLE_TOOLS_VIDEO_EDIT}>
+                    <Show
+                      when={
+                        isImageMimeType(item()?.file.type, item()?.name) ||
+                        (isVideoMimeType(item()?.file.type, item()?.name) && ENABLE_TOOLS_VIDEO_EDIT)
+                      }
+                    >
                       <button
                         type="button"
-                        class={`mizuna-media-edit ${item.editState ? 'is-edited' : ''}`}
+                        class={`mizuna-media-edit ${item()?.editState ? 'is-edited' : ''}`}
                         title={t('note.edit_image')}
                         aria-label={t('note.edit_image')}
-                        disabled={fetchingDriveImageId() === item.id}
+                        disabled={fetchingDriveImageId() === itemId}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void handleOpenImageEditor(item);
+                          const current = item();
+                          if (current) void handleOpenImageEditor(current);
                         }}
                       >
-                        <i>{fetchingDriveImageId() === item.id ? 'hourglass_empty' : 'edit'}</i>
+                        <i>{fetchingDriveImageId() === itemId ? 'hourglass_empty' : 'edit'}</i>
                       </button>
                     </Show>
                     <Show when={platformCaps().supportsImageSensitive}>
                       <button
                         type="button"
-                        class={`mizuna-media-sensitive ${item.isSensitive ? 'is-active' : ''}`}
-                        title={item.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
-                        aria-label={item.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
-                        aria-pressed={item.isSensitive ? 'true' : 'false'}
+                        class={`mizuna-media-sensitive ${item()?.isSensitive ? 'is-active' : ''}`}
+                        title={item()?.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
+                        aria-label={item()?.isSensitive ? 'センシティブ設定を解除' : 'センシティブに設定'}
+                        aria-pressed={item()?.isSensitive ? 'true' : 'false'}
                         onClick={(e) => {
                           e.stopPropagation();
-                          toggleAttachedImageSensitive(item.id);
+                          toggleAttachedImageSensitive(itemId);
                         }}
                       >
-                        <i>{item.isSensitive ? 'visibility_off' : 'visibility'}</i>
+                        <i>{item()?.isSensitive ? 'visibility_off' : 'visibility'}</i>
                       </button>
                     </Show>
                     <Show when={platformCaps().supportsImageAlt}>
                       <button
                         type="button"
-                        class={`mizuna-media-alt ${item.alt?.trim() ? 'is-active' : ''}`}
+                        class={`mizuna-media-alt ${item()?.alt?.trim() ? 'is-active' : ''}`}
                         title="画像の説明 (ALT) を編集"
                         aria-label="画像の説明 (ALT) を編集"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleOpenPreview(item);
+                          const current = item();
+                          if (current) handleOpenPreview(current);
                           requestAnimationFrame(() => {
                             const altInput = document.getElementById('mizuna_lightbox_alt_input');
                             altInput?.focus();
@@ -2956,13 +3037,15 @@ export function NoteView() {
                       aria-label={t('note.delete_image')}
                       onClick={(e) => {
                         e.stopPropagation();
-                        removeAttachedImage(item.id);
+                        removeAttachedImage(itemId);
                       }}
                     >
                       <i>close</i>
                     </button>
                   </div>
-                )}
+                  </Show>
+                  );
+                }}
               </For>
             </div>
             <div class="mizuna-media-footer">
@@ -3004,23 +3087,24 @@ export function NoteView() {
           type="file"
           multiple
           id="fileInput"
-          name="image"
-          style="display: none;"
+          name="file"
+          style="position: fixed; left: -9999px; top: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none;"
+          tabindex={-1}
+          aria-hidden="true"
           disabled={!isImageSupported()}
           onChange={(e) => {
-            if (e.currentTarget.files) {
-              if (!isImageSupported()) {
-                showToast(
-                  'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
-                  'warning',
-                  'このアカウントでは画像付きノートが出来ません'
-                );
-                e.currentTarget.value = '';
-                return;
-              }
-              addAttachedFiles(e.currentTarget.files);
-              e.currentTarget.value = '';
+            const selected = e.currentTarget.files ? Array.from(e.currentTarget.files) : [];
+            e.currentTarget.value = '';
+            if (selected.length === 0) return;
+            if (!isImageSupported()) {
+              showToast(
+                'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
+                'warning',
+                'このアカウントでは画像付きノートが出来ません'
+              );
+              return;
             }
+            addAttachedFiles(selected);
           }}
         />
 
@@ -3556,17 +3640,48 @@ export function NoteView() {
                         <Show
                           when={isVideo()}
                           fallback={
-                            <img
-                              id={isSelected() ? 'modalImage' : undefined}
-                              class="mizuna-lightbox-img"
-                              src={item.dataUrl}
-                              alt={item.name || ''}
-                              data-name={item.name || ''}
-                              decoding="async"
-                              draggable={false}
-                              onDragStart={(e) => e.preventDefault()}
-                              onClick={(e) => e.stopPropagation()}
-                            />
+                            <Show
+                              when={isImageMimeType(item.file.type, item.name)}
+                              fallback={
+                                <div
+                                  class="mizuna-lightbox-file-preview"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <i class="mizuna-lightbox-file-preview-icon">
+                                    {getFileCategoryIcon(item.file.type, item.name)}
+                                  </i>
+                                  <div class="mizuna-lightbox-file-preview-name">{item.name}</div>
+                                  <div class="mizuna-lightbox-file-preview-meta">
+                                    {item.file.type || 'ファイル'} ·{' '}
+                                    {formatFileSizeShort(item.compressedSize ?? item.originalSize)}
+                                  </div>
+                                  <Show
+                                    when={
+                                      isAudioMimeType(item.file.type, item.name) && item.dataUrl
+                                    }
+                                  >
+                                    <audio
+                                      class="mizuna-lightbox-audio-player"
+                                      src={item.dataUrl}
+                                      controls
+                                      preload="metadata"
+                                    />
+                                  </Show>
+                                </div>
+                              }
+                            >
+                              <img
+                                id={isSelected() ? 'modalImage' : undefined}
+                                class="mizuna-lightbox-img"
+                                src={item.dataUrl}
+                                alt={item.name || ''}
+                                data-name={item.name || ''}
+                                decoding="async"
+                                draggable={false}
+                                onDragStart={(e) => e.preventDefault()}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </Show>
                           }
                         >
                           <Show
@@ -3631,8 +3746,10 @@ export function NoteView() {
             {/* ボトムバー: ファイル情報・WebP削減率 & リセットボタン & 閉じるボタン */}
             <div class="mizuna-lightbox-bottombar">
               <div class="mizuna-lightbox-bottombar-inner" onClick={(e) => e.stopPropagation()}>
-                <Show when={previewModalImage()} keyed>
-                  {(img) => (
+                <Show when={previewModalImage()?.id} keyed>
+                  {(_id) => {
+                    const img = () => previewModalImage();
+                    return (
                     <>
                       <div class="mizuna-lightbox-fileinfo">
                         <div class="mizuna-lightbox-filename-row">
@@ -3641,13 +3758,13 @@ export function NoteView() {
                               {currentPreviewIndex() + 1} / {attachedImages().length}
                             </span>
                           </Show>
-                          <span class="mizuna-lightbox-filename" title={img.name}>
-                            {img.name}
+                          <span class="mizuna-lightbox-filename" title={img()?.name}>
+                            {img()?.name}
                           </span>
                         </div>
                         <div class="mizuna-lightbox-meta">
                           <Show
-                            when={!img.driveFileId}
+                            when={!img()?.driveFileId}
                             fallback={
                               <span class="mizuna-lightbox-badge">
                                 {t('note.drive_badge_uploaded')}
@@ -3655,78 +3772,100 @@ export function NoteView() {
                             }
                           >
                             <span class="mizuna-lightbox-raw-size">
-                              {(((img.originalSize ?? 0) / 1024)).toFixed(1)} KB
+                              {(((img()?.originalSize ?? 0) / 1024)).toFixed(1)} KB
                             </span>
                             <Show
-                              when={img.compressedSize}
-                              keyed
+                              when={img()?.compressedSize !== undefined}
                               fallback={
                                 <div class="mizuna-lightbox-compressing-wrap">
                                   <span class="mizuna-lightbox-compressing">
                                     <span class="mizuna-lightbox-compressing-spinner" />
-                                    {img.file.type.startsWith('video/')
+                                    {img()?.file.type.startsWith('video/')
                                       ? '動画圧縮中...'
                                       : 'WebP圧縮中...'}
                                   </span>
                                   <div
-                                    class="mizuna-lightbox-mini-bar"
+                                    class={`mizuna-lightbox-mini-bar ${
+                                      (() => {
+                                        const id = img()?.id;
+                                        return id && getCompressionProgress(id) !== undefined
+                                          ? 'is-determinate'
+                                          : '';
+                                      })()
+                                    }`}
                                     role="progressbar"
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={(() => {
+                                      const id = img()?.id;
+                                      return id ? getCompressionProgress(id) : undefined;
+                                    })()}
                                     aria-label={
-                                      img.file.type.startsWith('video/')
+                                      img()?.file.type.startsWith('video/')
                                         ? '動画圧縮中'
                                         : 'WebP圧縮中'
                                     }
                                   >
-                                    <div class="mizuna-lightbox-mini-bar-fill" />
+                                    <div
+                                      class="mizuna-lightbox-mini-bar-fill"
+                                      style={(() => {
+                                        const id = img()?.id;
+                                        const p = id ? getCompressionProgress(id) : undefined;
+                                        return p !== undefined ? { width: `${p}%` } : undefined;
+                                      })()}
+                                    />
                                   </div>
                                 </div>
                               }
                             >
-                              {(compSize) => {
-                                const isVideoFile = img.file.type.startsWith('video/');
-                                const originalSize = img.originalSize ?? 1;
-                                const savedPercent = Math.max(
-                                  0,
-                                  Math.round(((originalSize - compSize) / originalSize) * 100)
-                                );
-                                if (compSize >= originalSize) {
-                                  return null;
+                              <Show
+                                when={
+                                  (img()?.compressedSize ?? 0) < (img()?.originalSize ?? 1)
                                 }
-                                const formatLabel = isVideoFile
-                                  ? img.compressedFile?.type.includes('mp4')
-                                    ? 'MP4'
-                                    : 'WebM'
-                                  : 'WebP';
-                                return (
-                                  <>
-                                    <i class="mizuna-lightbox-meta-arrow">arrow_forward</i>
-                                    <span class="mizuna-lightbox-webp-size">
-                                      {(compSize / 1024).toFixed(1)} KB ({formatLabel})
-                                    </span>
-                                    <span class="mizuna-lightbox-badge">
-                                      {savedPercent}% 削減
-                                    </span>
-                                  </>
-                                );
-                              }}
+                              >
+                                <i class="mizuna-lightbox-meta-arrow">arrow_forward</i>
+                                <span class="mizuna-lightbox-webp-size">
+                                  {(((img()?.compressedSize ?? 0) / 1024)).toFixed(1)} KB (
+                                  {img()?.file.type.startsWith('video/')
+                                    ? img()?.compressedFile?.type.includes('mp4')
+                                      ? 'MP4'
+                                      : 'WebM'
+                                    : 'WebP'}
+                                  )
+                                </span>
+                                <span class="mizuna-lightbox-badge">
+                                  {Math.max(
+                                    0,
+                                    Math.round(
+                                      (((img()?.originalSize ?? 1) -
+                                        (img()?.compressedSize ?? 0)) /
+                                        (img()?.originalSize ?? 1)) *
+                                        100
+                                    )
+                                  )}
+                                  % 削減
+                                </span>
+                              </Show>
                             </Show>
                           </Show>
                         </div>
                       </div>
 
                       <div class="mizuna-lightbox-actions">
-                        <Show when={platformCaps().supportsDrive && !img.driveFileId}>
+                        <Show when={platformCaps().supportsDrive && !img()?.driveFileId}>
                           <label class="mizuna-lightbox-folder-picker">
                             <i>folder</i>
                             <select
                               aria-label="このファイルの保存先フォルダ"
-                              value={img.uploadFolderId ?? uploadFolderId() ?? ''}
-                              onChange={(e) =>
+                              value={img()?.uploadFolderId ?? uploadFolderId() ?? ''}
+                              onChange={(e) => {
+                                const id = img()?.id;
+                                if (!id) return;
                                 setAttachedImageUploadFolder(
-                                  img.id,
+                                  id,
                                   e.currentTarget.value ? e.currentTarget.value : null
-                                )
-                              }
+                                );
+                              }}
                             >
                               <option value="">最上位</option>
                               <For each={driveFoldersForUpload()}>
@@ -3751,23 +3890,25 @@ export function NoteView() {
                           <button
                             type="button"
                             class={`mizuna-btn mizuna-btn-ghost mizuna-lightbox-action-btn ${
-                              img.isSensitive ? 'is-sensitive-active' : ''
+                              img()?.isSensitive ? 'is-sensitive-active' : ''
                             }`}
-                            aria-pressed={img.isSensitive ? 'true' : 'false'}
+                            aria-pressed={img()?.isSensitive ? 'true' : 'false'}
                             onClick={() => {
-                              toggleAttachedImageSensitive(img.id);
+                              const id = img()?.id;
+                              if (id) toggleAttachedImageSensitive(id);
                             }}
                           >
-                            <i>{img.isSensitive ? 'visibility_off' : 'visibility'}</i>
+                            <i>{img()?.isSensitive ? 'visibility_off' : 'visibility'}</i>
                             <span>センシティブ</span>
                           </button>
                         </Show>
-                        <Show when={img.editState}>
+                        <Show when={img()?.editState}>
                           <button
                             type="button"
                             class="mizuna-btn mizuna-btn-ghost mizuna-lightbox-action-btn"
                             onClick={() => {
-                              handleResetImage(img.id);
+                              const id = img()?.id;
+                              if (id) handleResetImage(id);
                             }}
                           >
                             <i>restart_alt</i>
@@ -3787,7 +3928,7 @@ export function NoteView() {
                       <Show
                         when={
                           platformCaps().supportsDrive &&
-                          !img.driveFileId &&
+                          !img()?.driveFileId &&
                           isCreatingUploadFolder()
                         }
                       >
@@ -3801,7 +3942,8 @@ export function NoteView() {
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
-                                void handleCreateUploadFolder(img.id);
+                                const id = img()?.id;
+                                if (id) void handleCreateUploadFolder(id);
                               } else if (e.key === 'Escape') {
                                 e.preventDefault();
                                 setIsCreatingUploadFolder(false);
@@ -3813,7 +3955,10 @@ export function NoteView() {
                             type="button"
                             class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
                             disabled={isSubmittingUploadFolder()}
-                            onClick={() => void handleCreateUploadFolder(img.id)}
+                            onClick={() => {
+                              const id = img()?.id;
+                              if (id) void handleCreateUploadFolder(id);
+                            }}
                           >
                             {isSubmittingUploadFolder() ? '作成中...' : '作成'}
                           </button>
@@ -3834,7 +3979,7 @@ export function NoteView() {
                         <div class="mizuna-lightbox-alt-box">
                           <div class="mizuna-lightbox-alt-header">
                             <label for="mizuna_lightbox_alt_input">ALT（画像の説明）</label>
-                            <span>{(img.alt ?? '').length} / 1500</span>
+                            <span>{(img()?.alt ?? '').length} / 1500</span>
                           </div>
                           <textarea
                             id="mizuna_lightbox_alt_input"
@@ -3842,13 +3987,17 @@ export function NoteView() {
                             rows={2}
                             maxlength={1500}
                             placeholder="画像の内容を説明するテキストを入力..."
-                            value={img.alt ?? ''}
-                            onInput={(e) => updateAttachedImageAlt(img.id, e.currentTarget.value)}
+                            value={img()?.alt ?? ''}
+                            onInput={(e) => {
+                              const id = img()?.id;
+                              if (id) updateAttachedImageAlt(id, e.currentTarget.value);
+                            }}
                           />
                         </div>
                       </Show>
                     </>
-                  )}
+                    );
+                  }}
                 </Show>
               </div>
             </div>

@@ -1,5 +1,6 @@
 import { compressAndConvertToWebP, createThumbnailUrl } from '../utils/image';
 import { compressVideo, resolveVideoCompressionOptions } from '../utils/video';
+import { isImageMimeType, isVideoMimeType } from '../utils/fileType';
 import { clearAppCacheAndReload, parsePwaShortcutParam } from '../utils/cacheClear';
 import { editImageOptimized, type ImageEditState, type SignaturePosition } from '../utils/imageEditor';
 import {
@@ -214,6 +215,7 @@ interface AppContextValue {
   blueskyLabels: Accessor<BlueskySelfLabel[]>;
   setBlueskyLabels: Setter<BlueskySelfLabel[]>;
   attachedImages: Accessor<AttachedImageItem[]>;
+  getCompressionProgress: (id: string) => number | undefined;
   addAttachedFiles: (fileList: FileList | File[]) => void;
   addAttachedDriveFiles: (driveFiles: MisskeyFile[]) => void;
   removeAttachedImage: (id: string) => void;
@@ -368,6 +370,16 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [localOnly, setLocalOnly] = createSignal(false);
   const [endMizuna, setEndMizuna] = createSignal(false);
   const [attachedImages, setAttachedImages] = createSignal<AttachedImageItem[]>([]);
+  const [compressionProgressMap, setCompressionProgressMap] = createSignal<Record<string, number>>({});
+  const getCompressionProgress = (id: string): number | undefined => compressionProgressMap()[id];
+  const clearCompressionProgress = (id: string) => {
+    setCompressionProgressMap((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
 
   // 下書き状態
   const [drafts, setDrafts] = createSignal<DraftRecord[]>([]);
@@ -1524,25 +1536,30 @@ export function AppProvider(props: { children: JSX.Element }) {
     file: File,
     fallbackUrl: string
   ) => {
-    if (file.type.startsWith('video/')) {
-      const videoThumb = await createVideoThumbnailUrl(fallbackUrl);
-      let alive = false;
-      setAttachedImages((prev) =>
-        prev.map((img) => {
-          if (img.id !== id) return img;
-          alive = true;
-          return {
-            ...img,
-            thumbUrl: videoThumb,
-          };
-        })
-      );
-      if (!alive && videoThumb) {
-        URL.revokeObjectURL(videoThumb);
-        return;
-      }
+    if (isVideoMimeType(file.type, file.name)) {
+      const compressionEnabled = settings().video_compression_enabled !== false;
+      const videoRate = Math.min(90, Math.max(0, settings().video_compression_rate ?? 25));
 
-      if (settings().video_compression_enabled === false) {
+      const thumbTask = createVideoThumbnailUrl(fallbackUrl).then((videoThumb) => {
+        let alive = false;
+        setAttachedImages((prev) =>
+          prev.map((img) => {
+            if (img.id !== id) return img;
+            alive = true;
+            return {
+              ...img,
+              thumbUrl: videoThumb,
+            };
+          })
+        );
+        if (!alive && videoThumb) {
+          URL.revokeObjectURL(videoThumb);
+        }
+        return alive;
+      });
+
+      if (!compressionEnabled) {
+        await thumbTask;
         setAttachedImages((prev) =>
           prev.map((img) =>
             img.id === id ? { ...img, compressedFile: file, compressedSize: file.size } : img
@@ -1551,20 +1568,40 @@ export function AppProvider(props: { children: JSX.Element }) {
         return;
       }
 
-      const videoRate = Math.min(90, Math.max(0, settings().video_compression_rate ?? 25));
-      const compressedVideo = await compressVideo(
-        file,
-        resolveVideoCompressionOptions(100 - videoRate)
-      );
+      let lastProgress = -1;
+      const compressTask = compressVideo(file, {
+        ...resolveVideoCompressionOptions(100 - videoRate),
+        onProgress: (progress) => {
+          if (progress === lastProgress) return;
+          lastProgress = progress;
+          setCompressionProgressMap((prev) =>
+            prev[id] === progress ? prev : { ...prev, [id]: progress }
+          );
+        },
+      }).then((compressedVideo) => {
+        clearCompressionProgress(id);
+        setAttachedImages((prev) =>
+          prev.map((img) =>
+            img.id === id
+              ? {
+                  ...img,
+                  compressedFile: compressedVideo,
+                  compressedSize: compressedVideo.size,
+                }
+              : img
+          )
+        );
+      });
+
+      await Promise.all([thumbTask, compressTask]);
+      return;
+    }
+
+    // 画像・動画以外の一般ファイルはサムネイル生成・圧縮を行わずそのまま添付する
+    if (!isImageMimeType(file.type, file.name)) {
       setAttachedImages((prev) =>
         prev.map((img) =>
-          img.id === id
-            ? {
-                ...img,
-                compressedFile: compressedVideo,
-                compressedSize: compressedVideo.size,
-              }
-            : img
+          img.id === id ? { ...img, compressedFile: file, compressedSize: file.size } : img
         )
       );
       return;
@@ -1611,16 +1648,14 @@ export function AppProvider(props: { children: JSX.Element }) {
     }
   };
 
-  // 添付画像の追加（Base64変換ではなくゼロコピーの ObjectURL を使用してCPU・メモリ・バッテリー消費を削減）
+  // 添付ファイル（画像・動画・一般ファイル）の追加（Base64変換ではなくゼロコピーの ObjectURL を使用してCPU・メモリ・バッテリー消費を削減）
   const addAttachedFiles = (fileList: FileList | File[]) => {
-    const incoming = Array.from(fileList).filter(
-      (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
-    );
+    const incoming = Array.from(fileList);
     if (incoming.length === 0) return;
 
     const current = attachedImages();
     if (current.length + incoming.length > 16) {
-      showToast('画像は16枚までです', 'error', '画像選択エラー');
+      showToast('ファイルは16個までです', 'error', 'ファイル選択エラー');
       return;
     }
 
@@ -1651,8 +1686,8 @@ export function AppProvider(props: { children: JSX.Element }) {
         let activeDataUrl = item.dataUrl;
 
         // 設定で署名または透かし付与が有効化されている場合、画像のみ自動で合成
-        const isVideoFile = activeFile.type.startsWith('video/');
-        if (!isVideoFile && ((shouldAutoSignature && signatureText) || (shouldAutoWatermark && watermarkText))) {
+        const isImageFile = isImageMimeType(activeFile.type, activeFile.name);
+        if (isImageFile && ((shouldAutoSignature && signatureText) || (shouldAutoWatermark && watermarkText))) {
           try {
             const processed = await editImageOptimized(activeFile, {
               signature: shouldAutoSignature && signatureText ? {
@@ -1738,22 +1773,24 @@ export function AppProvider(props: { children: JSX.Element }) {
     if (uniqueIncoming.length === 0) return;
 
     if (current.length + uniqueIncoming.length > 16) {
-      showToast('画像は16枚までです', 'error', '画像選択エラー');
+      showToast('ファイルは16個までです', 'error', 'ファイル選択エラー');
       return;
     }
 
     const newItems: AttachedImageItem[] = uniqueIncoming.map((df) => {
       const isVideo = Boolean(df.type?.startsWith('video/'));
-      const placeholderFile = new File([], df.name || (isVideo ? 'drive_video.mp4' : 'drive_image.webp'), {
-        type: df.type || 'image/webp',
+      const isImage = Boolean(df.type?.startsWith('image/'));
+      const fallbackName = isVideo ? 'drive_video.mp4' : isImage ? 'drive_image.webp' : 'drive_file';
+      const placeholderFile = new File([], df.name || fallbackName, {
+        type: df.type || 'application/octet-stream',
       });
       return {
         id: `drive_${df.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: df.name || (isVideo ? 'drive_video.mp4' : 'drive_image.webp'),
+        name: df.name || fallbackName,
         file: placeholderFile,
         rawFile: placeholderFile,
         dataUrl: df.url,
-        thumbUrl: isVideo ? df.thumbnailUrl || undefined : df.thumbnailUrl || df.url,
+        thumbUrl: isImage ? df.thumbnailUrl || df.url : df.thumbnailUrl || undefined,
         originalSize: df.size ?? 0,
         compressedSize: df.size ?? 0,
         driveFileId: df.id,
@@ -1766,6 +1803,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   };
 
   const removeAttachedImage = (id: string) => {
+    clearCompressionProgress(id);
     setAttachedImages((prev) => {
       const target = prev.find((item) => item.id === id);
       if (target) revokeAttachedUrls(target);
@@ -2882,6 +2920,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     blueskyLabels,
     setBlueskyLabels,
     attachedImages,
+    getCompressionProgress,
     addAttachedFiles,
     addAttachedDriveFiles,
     removeAttachedImage,

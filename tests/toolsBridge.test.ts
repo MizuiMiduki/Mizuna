@@ -259,8 +259,8 @@ describe('toolsBridge', () => {
       expect(resolveInitialToolsPath(imageFile, normalized!)).toBe('/image-editor');
     });
 
-    it('handles mizuna:video-result while keeping video edit entry hidden', () => {
-      expect(ENABLE_TOOLS_VIDEO_EDIT).toBe(false);
+    it('handles mizuna:video-result and enables video-editor preset', () => {
+      expect(ENABLE_TOOLS_VIDEO_EDIT).toBe(true);
       const videoFile = new File(['v'], 'clip.mp4', { type: 'video/mp4' });
       expect(filterToolsPresetsForFile(videoFile, BLOSSOMS_TOOLS_PRESETS).map((p) => p.id)).toEqual([
         'video-editor',

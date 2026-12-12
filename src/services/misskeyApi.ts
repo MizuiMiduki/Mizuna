@@ -1,6 +1,7 @@
 import { mizuna_options } from '../config/mizunaOptions';
 import { type AccountRecord } from '../db/database';
 import { compressAndConvertToWebP } from '../utils/image';
+import { isImageMimeType } from '../utils/fileType';
 import { safeLocalStorage, safeSessionStorage } from '../utils/storage';
 
 export interface MiAuthCheckResponse {
@@ -682,17 +683,15 @@ export async function uploadImagesToDrive(
 ): Promise<string[]> {
   const skipCompression = Boolean(options?.skipCompression);
   const imageQuality = options?.imageQuality ?? 0.75;
-  const needsCompression =
-    !skipCompression &&
-    files.some((file) => file.type !== 'image/webp' && !file.type.startsWith('video/'));
+  const shouldCompressImage = (file: File) =>
+    !skipCompression && isImageMimeType(file.type, file.name) && file.type !== 'image/webp';
+  const needsCompression = files.some(shouldCompressImage);
   if (needsCompression) {
     onStatusChange?.('画像圧縮中...');
   }
   const compressedFiles = await Promise.all(
     files.map((file) =>
-      skipCompression || file.type === 'image/webp' || file.type.startsWith('video/')
-        ? Promise.resolve(file)
-        : compressAndConvertToWebP(file, imageQuality)
+      shouldCompressImage(file) ? compressAndConvertToWebP(file, imageQuality) : Promise.resolve(file)
     )
   );
 
@@ -1072,7 +1071,7 @@ export async function fetchDriveImages(
     limit?: number;
     folderId?: string | null;
     includeVideos?: boolean;
-    mediaType?: 'all' | 'image' | 'video';
+    mediaType?: 'all' | 'image' | 'video' | 'audio' | 'other';
   }
 ): Promise<MisskeyFile[]> {
   const limit = options?.limit ?? 24;
@@ -1086,6 +1085,8 @@ export async function fetchDriveImages(
     payload.type = 'image/*';
   } else if (mediaType === 'video') {
     payload.type = 'video/*';
+  } else if (mediaType === 'audio') {
+    payload.type = 'audio/*';
   }
   if (options && 'folderId' in options) {
     payload.folderId = options.folderId ?? null;
