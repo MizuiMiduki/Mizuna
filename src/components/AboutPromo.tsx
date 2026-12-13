@@ -1,7 +1,8 @@
 import { For, Show } from 'solid-js';
 import {
   FANBOX_URL,
-  PROMO_BANNER_ASPECT,
+  PROMO_BANNER_HEIGHT,
+  PROMO_BANNER_WIDTH,
   PROMO_BANNERS,
   RELATED_LINKS,
   type PromoLink,
@@ -26,7 +27,7 @@ function PromoCard(props: { link: PromoLink }) {
   );
 }
 
-/** サークルHP / Tools バナー（画像領域は比率固定で確保。画像未設定時はプレースホルダー表示） */
+/** サークルHP / Tools バナー（画像のみの 200×40 固定サイズ。画像未設定時は同サイズのプレースホルダー） */
 function PromoBanner(props: { link: PromoLink }) {
   return (
     <a
@@ -34,25 +35,27 @@ function PromoBanner(props: { link: PromoLink }) {
       href={props.link.url}
       target="_blank"
       rel="noopener noreferrer"
+      aria-label={props.link.title}
+      title={props.link.title}
       data-promo-id={props.link.id}
+      style={{
+        width: `${PROMO_BANNER_WIDTH}px`,
+        height: `${PROMO_BANNER_HEIGHT}px`,
+      }}
     >
-      <span class="mizuna-promo-banner-media" style={{ 'aspect-ratio': PROMO_BANNER_ASPECT }}>
-        <Show
-          when={props.link.image}
-          fallback={<i class="mizuna-promo-banner-placeholder">{props.link.icon}</i>}
-        >
-          <img
-            src={props.link.image}
-            alt={props.link.title}
-            loading="lazy"
-            decoding="async"
-          />
-        </Show>
-      </span>
-      <span class="mizuna-promo-banner-caption">
-        <span class="mizuna-promo-title">{props.link.title}</span>
-        <span class="mizuna-promo-desc">{props.link.description}</span>
-      </span>
+      <Show
+        when={props.link.image}
+        fallback={<span class="mizuna-promo-banner-placeholder">{props.link.title}</span>}
+      >
+        <img
+          src={props.link.image}
+          alt={props.link.title}
+          width={PROMO_BANNER_WIDTH}
+          height={PROMO_BANNER_HEIGHT}
+          loading="lazy"
+          decoding="async"
+        />
+      </Show>
     </a>
   );
 }

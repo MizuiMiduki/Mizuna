@@ -16,8 +16,9 @@ export const CIRCLE_SITE_URL = 'https://blossomsarchive.com/';
 export const TOOLS_SITE_URL = 'https://tools.blossomsarchive.com/';
 export const FANBOX_URL = 'https://mizui-miduki.fanbox.cc/';
 
-/** バナー画像の推奨サイズ（横:縦 = 3:1、例: 960x320）。表示領域は CSS でこの比率に固定される */
-export const PROMO_BANNER_ASPECT = '3 / 1';
+/** バナー画像のサイズ（昔ながらの 200×40 バナー。表示はこのサイズに固定、高精細対応として 400×80 の画像を推奨） */
+export const PROMO_BANNER_WIDTH = 200;
+export const PROMO_BANNER_HEIGHT = 40;
 
 /** 画面上部に並べるバナー（サークルHP / Tools） */
 export const PROMO_BANNERS: readonly PromoLink[] = [
@@ -47,13 +48,6 @@ export const RELATED_LINKS: readonly PromoLink[] = [
     description: 'BlossomsArchive のグッズ・作品',
     icon: 'storefront',
     url: 'https://blossomsarchive.booth.pm/',
-  },
-  {
-    id: 'blog',
-    title: 'サークルブログ',
-    description: 'Mizuna の更新情報や制作記録',
-    icon: 'article',
-    url: `${CIRCLE_SITE_URL}blog/`,
   },
   {
     id: 'author',

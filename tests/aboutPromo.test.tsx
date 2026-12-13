@@ -16,9 +16,10 @@ describe('AboutPromo 静的案内枠', () => {
     links.forEach((a) => {
       expect(a.target).toBe('_blank');
       expect(a.rel).toContain('noopener');
-      const media = a.querySelector<HTMLElement>('.mizuna-promo-banner-media');
-      expect(media?.style.aspectRatio.replace(/\s/g, '')).toBe('3/1');
-      expect(media?.querySelector('.mizuna-promo-banner-placeholder')).toBeTruthy();
+      expect(a.style.width).toBe('200px');
+      expect(a.style.height).toBe('40px');
+      expect(a.querySelector('.mizuna-promo-banner-placeholder')).toBeTruthy();
+      expect(a.querySelector('.mizuna-promo-desc')).toBeNull();
     });
   });
 
