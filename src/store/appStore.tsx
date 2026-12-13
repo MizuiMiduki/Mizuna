@@ -319,6 +319,7 @@ interface AppContextValue {
   replyTargetNote: Accessor<MisskeyNote | null>;
   setReplyTargetNote: Setter<MisskeyNote | null>;
   startReply: (note: MisskeyNote) => void;
+  copyNoteToComposer: (note: MisskeyNote) => Promise<boolean>;
   cancelReply: () => void;
 
   // セッション内投稿失敗アカウント追跡
@@ -2255,6 +2256,87 @@ export function AppProvider(props: { children: JSX.Element }) {
     showToast(`@${note.user.username} への返信`, 'info');
   };
 
+  const applyCopiedNoteToComposer = (note: MisskeyNote) => {
+    clearNoteForm(false);
+    setNoteText(note.text || '');
+    if (note.cw) {
+      setCwEnabled(true);
+      setCwText(note.cw);
+    } else {
+      setCwEnabled(false);
+      setCwText('');
+    }
+    if (
+      note.visibility === 'followers' ||
+      note.visibility === 'home' ||
+      note.visibility === 'public'
+    ) {
+      setVisibility(note.visibility);
+    }
+    setLocalOnly(Boolean(note.localOnly));
+
+    const user = currentUser();
+    if (
+      user &&
+      !isBlueskyAccount(user) &&
+      !isMastodonAccount(user) &&
+      Array.isArray(note.files) &&
+      note.files.length > 0
+    ) {
+      addAttachedDriveFiles(note.files);
+    }
+
+    setCurrentViewInternal('note');
+    showToast('投稿内容をノート欄にコピーしました', 'success');
+  };
+
+  const copyNoteToComposer = async (note: MisskeyNote): Promise<boolean> => {
+    const hasCurrentContent =
+      noteText().trim().length > 0 ||
+      cwText().trim().length > 0 ||
+      attachedImages().length > 0 ||
+      threadSteps().some(
+        (step) =>
+          step.text.trim().length > 0 ||
+          step.cwText.trim().length > 0 ||
+          step.attachedImages.length > 0
+      );
+
+    if (hasCurrentContent) {
+      return new Promise<boolean>((resolve) => {
+        openDialog({
+          title: '入力中の内容を上書きしますか？',
+          icon: 'content_copy',
+          tone: 'warning',
+          contentText:
+            '現在の入力内容は破棄され、選択した投稿の内容で上書きされます。',
+          buttons: [
+            {
+              label: 'キャンセル',
+              variant: 'text',
+              onClick: () => {
+                closeDialog();
+                resolve(false);
+              },
+            },
+            {
+              label: '上書きしてコピー',
+              variant: 'fill',
+              onClick: () => {
+                closeDialog();
+                applyCopiedNoteToComposer(note);
+                resolve(true);
+              },
+            },
+          ],
+        });
+      });
+    }
+
+    applyCopiedNoteToComposer(note);
+    return true;
+  };
+
   // ----------------------------------------------------
   // 下書き保存・復帰操作
   // ----------------------------------------------------
@@ -3228,6 +3310,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     replyTargetNote,
     setReplyTargetNote,
     startReply,
+    copyNoteToComposer,
     cancelReply,
     failedPostAccountIds,
     setFailedPostAccountIds,
