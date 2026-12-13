@@ -2295,3 +2295,148 @@
   margin-top: 6px;
 }
 
+/* ===== スレッド（連続投稿・ツリー）バー ===== */
+.mizuna-thread-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: var(--mizuna-radius-md);
+  background: color-mix(in srgb, var(--surface-container-high) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  background-clip: padding-box;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.mizuna-thread-bar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mizuna-thread-bar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary);
+  min-width: 0;
+}
+
+.mizuna-thread-bar-title i {
+  font-size: 16px;
+}
+
+.mizuna-thread-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mizuna-thread-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-container) 85%, transparent);
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-thread-action-btn i {
+  font-size: 16px;
+}
+
+.mizuna-thread-action-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.mizuna-thread-action-btn:not(:disabled):hover {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+}
+
+.mizuna-thread-action-btn.is-danger:not(:disabled):hover {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 40%, transparent);
+}
+
+.mizuna-thread-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+  max-width: 100%;
+}
+
+.mizuna-thread-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 148px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
+  background: color-mix(in srgb, var(--surface-container) 88%, transparent);
+  color: var(--on-surface-variant);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.mizuna-thread-pill.is-active {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 65%, transparent);
+  color: var(--primary);
+}
+
+.mizuna-thread-pill.is-over-limit {
+  border-color: color-mix(in srgb, var(--error) 70%, transparent);
+  color: var(--error);
+}
+
+.mizuna-thread-pill.is-add {
+  padding: 0 8px;
+  min-width: 30px;
+  justify-content: center;
+  border-style: dashed;
+}
+
+.mizuna-thread-pill.is-add i,
+.mizuna-thread-pill-media {
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.mizuna-thread-pill-num {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.mizuna-thread-pill-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  opacity: 0.88;
+}
+
