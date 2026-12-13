@@ -11,6 +11,7 @@ import {
   getAccountPlatform,
   isBlueskyAccount,
   isMastodonAccount,
+  type AccountGroupPreset,
   type AccountRecord,
   type BlueskySelfLabel,
 } from '../db/database';
@@ -99,6 +100,7 @@ export function NoteView() {
     accounts,
     currentUser,
     settings,
+    updateSettings,
     switchAccount,
     setCurrentView,
     noteText,
@@ -2092,6 +2094,68 @@ export function NoteView() {
     await closeAccountPicker();
   };
 
+  // アカウントグループ（プリセット）管理
+  const accountGroups = createMemo(() => settings().account_groups ?? []);
+  const [isSavingGroup, setIsSavingGroup] = createSignal(false);
+  const [newGroupName, setNewGroupName] = createSignal('');
+
+  const applyAccountGroup = async (group: AccountGroupPreset) => {
+    const validIds = group.accountIds.filter((id) =>
+      accounts().some((acc) => acc.id === id)
+    );
+    if (validIds.length === 0) {
+      showToast('このグループに含まれる有効なアカウントがありません', 'warning');
+      return;
+    }
+    if (validIds.length === 1) {
+      if (currentUser()?.id !== validIds[0]) {
+        await switchAccount(validIds[0]);
+      }
+      setMultiAccountIds([]);
+      setIsMultiSelectMode(false);
+    } else {
+      setMultiAccountIds(validIds);
+      setIsMultiSelectMode(true);
+    }
+    showToast(`グループ「${group.name}」を選択しました (${validIds.length}件)`, 'info');
+    await closeAccountPicker();
+  };
+
+  const handleSaveAccountGroup = async () => {
+    const trimmed = newGroupName().trim();
+    if (!trimmed) {
+      showToast('グループ名を入力してください', 'warning');
+      return;
+    }
+    const selectedIds =
+      multiAccountIds().length > 0
+        ? multiAccountIds()
+        : currentUser()?.id !== undefined
+        ? [currentUser()!.id!]
+        : [];
+    if (selectedIds.length === 0) {
+      showToast('アカウントを選択してください', 'warning');
+      return;
+    }
+    const nextGroup: AccountGroupPreset = {
+      id: `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmed,
+      accountIds: Array.from(new Set(selectedIds)),
+    };
+    await updateSettings({
+      account_groups: [...accountGroups(), nextGroup],
+    });
+    setNewGroupName('');
+    setIsSavingGroup(false);
+    showToast(`グループ「${trimmed}」を保存しました`, 'success');
+  };
+
+  const handleDeleteAccountGroup = async (groupId: string) => {
+    await updateSettings({
+      account_groups: accountGroups().filter((g) => g.id !== groupId),
+    });
+  };
+
   const radius = 10;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = createMemo(
@@ -3620,6 +3684,96 @@ export function NoteView() {
                   </div>
                 </Show>
               </div>
+
+              <Show when={accountGroups().length > 0 || isMultiSelectMode()}>
+                <div class="mizuna-picker-groups-section">
+                  <div class="mizuna-picker-groups-header">
+                    <span class="mizuna-picker-groups-title">
+                      <i>bookmarks</i>
+                      <span>グループ</span>
+                    </span>
+                    <Show when={isMultiSelectMode() && multiAccountIds().length >= 2 && !isSavingGroup()}>
+                      <button
+                        type="button"
+                        id="save_account_group_open_btn"
+                        class="mizuna-picker-group-save-trigger"
+                        onClick={() => setIsSavingGroup(true)}
+                      >
+                        <i>add</i>
+                        <span>この組み合わせを保存</span>
+                      </button>
+                    </Show>
+                  </div>
+
+                  <Show when={isSavingGroup()}>
+                    <div class="mizuna-picker-group-form">
+                      <input
+                        type="text"
+                        id="account_group_name_input"
+                        class="mizuna-picker-group-input"
+                        maxlength={32}
+                        placeholder="グループ名（例：告知用）"
+                        value={newGroupName()}
+                        onInput={(e) => setNewGroupName(e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleSaveAccountGroup();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        id="save_account_group_confirm_btn"
+                        class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
+                        onClick={() => void handleSaveAccountGroup()}
+                      >
+                        保存
+                      </button>
+                      <button
+                        type="button"
+                        class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                        onClick={() => {
+                          setIsSavingGroup(false);
+                          setNewGroupName('');
+                        }}
+                      >
+                        閉じる
+                      </button>
+                    </div>
+                  </Show>
+
+                  <Show when={accountGroups().length > 0}>
+                    <div class="mizuna-picker-groups-list">
+                      <For each={accountGroups()}>
+                        {(group) => (
+                          <div class="mizuna-picker-group-chip-wrap">
+                            <button
+                              type="button"
+                              class="mizuna-picker-group-chip"
+                              onClick={() => void applyAccountGroup(group)}
+                            >
+                              <span class="mizuna-picker-group-chip-name">{group.name}</span>
+                              <span class="mizuna-picker-group-chip-count">
+                                {group.accountIds.length}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              class="mizuna-picker-group-chip-delete"
+                              onClick={() => void handleDeleteAccountGroup(group.id)}
+                              aria-label={`${group.name} を削除`}
+                              title={`${group.name} を削除`}
+                            >
+                              <i>close</i>
+                            </button>
+                          </div>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                </div>
+              </Show>
             </Show>
 
             <div class="mizuna-picker-list">
