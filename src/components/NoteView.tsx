@@ -3255,6 +3255,38 @@ export function NoteView() {
               </button>
             </HoldHoverTip>
 
+            {/* アンケートトグル */}
+            <Show when={platformCaps().supportsPoll}>
+              <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
+                <button
+                  type="button"
+                  id="poll_toggle_button"
+                  class={`mizuna-tool-icon-action ${pollEnabled() ? 'is-active' : ''}`}
+                  aria-pressed={pollEnabled() ? 'true' : 'false'}
+                  onClick={() => setPollEnabled((prev) => !prev)}
+                  aria-label={t('note.poll_label')}
+                >
+                  <i>poll</i>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
+            {/* CWトグル */}
+            <Show when={platformCaps().supportsCw}>
+              <HoldHoverTip label={t('note.cw_tip')} sublabel={t('note.cw_tip_sub')} placement="top">
+                <button
+                  type="button"
+                  id="cw"
+                  class={`mizuna-tool-icon-action ${cwEnabled() ? 'is-active' : ''}`}
+                  aria-pressed={cwEnabled() ? 'true' : 'false'}
+                  onClick={() => setCwEnabled((prev) => !prev)}
+                  aria-label="閲覧注意 (CW)"
+                >
+                  <i>visibility_off</i>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
             {/* カスタム絵文字選択ボタン */}
             <Show when={platformCaps().supportsCustomEmoji}>
               <HoldHoverTip
@@ -3278,38 +3310,6 @@ export function NoteView() {
                   aria-label={t('note.custom_emoji_label')}
                 >
                   <i>add_reaction</i>
-                </button>
-              </HoldHoverTip>
-            </Show>
-
-            {/* CWトグル */}
-            <Show when={platformCaps().supportsCw}>
-              <HoldHoverTip label={t('note.cw_tip')} sublabel={t('note.cw_tip_sub')} placement="top">
-                <button
-                  type="button"
-                  id="cw"
-                  class={`mizuna-tool-icon-action ${cwEnabled() ? 'is-active' : ''}`}
-                  aria-pressed={cwEnabled() ? 'true' : 'false'}
-                  onClick={() => setCwEnabled((prev) => !prev)}
-                  aria-label="閲覧注意 (CW)"
-                >
-                  <i>visibility_off</i>
-                </button>
-              </HoldHoverTip>
-            </Show>
-
-            {/* アンケートトグル */}
-            <Show when={platformCaps().supportsPoll}>
-              <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
-                <button
-                  type="button"
-                  id="poll_toggle_button"
-                  class={`mizuna-tool-icon-action ${pollEnabled() ? 'is-active' : ''}`}
-                  aria-pressed={pollEnabled() ? 'true' : 'false'}
-                  onClick={() => setPollEnabled((prev) => !prev)}
-                  aria-label={t('note.poll_label')}
-                >
-                  <i>poll</i>
                 </button>
               </HoldHoverTip>
             </Show>
