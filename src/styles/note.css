@@ -2467,6 +2467,13 @@
   line-height: 1;
 }
 
+.mizuna-brand-svg-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
 .mizuna-tool-icon-label {
   font-size: 0.62rem;
   font-weight: 700;
