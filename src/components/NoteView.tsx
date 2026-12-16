@@ -3373,9 +3373,44 @@ export function NoteView() {
                 id="form_clear_button"
                 class="mizuna-tool-icon-action is-danger"
                 onClick={() => {
-                  clearNoteForm(true);
-                  setMultiAccountIds([]);
-                  if (fileInputRef) fileInputRef.value = '';
+                  const executeClear = () => {
+                    clearNoteForm(true);
+                    setMultiAccountIds([]);
+                    if (fileInputRef) fileInputRef.value = '';
+                  };
+                  const hasContent =
+                    noteText().trim().length > 0 ||
+                    cwText().trim().length > 0 ||
+                    attachedImages().length > 0 ||
+                    threadSteps().length > 0 ||
+                    pollEnabled() ||
+                    Boolean(replyTargetNote()) ||
+                    multiAccountIds().length > 0;
+                  if (!hasContent) {
+                    executeClear();
+                    return;
+                  }
+                  openDialog({
+                    title: '入力内容をクリアしますか？',
+                    icon: 'delete_sweep',
+                    tone: 'danger',
+                    contentText: '入力中のテキスト・添付ファイル・スレッド・アンケートがすべて消去されます。',
+                    buttons: [
+                      {
+                        label: 'キャンセル',
+                        variant: 'border',
+                        onClick: closeDialog,
+                      },
+                      {
+                        label: 'クリアする',
+                        variant: 'error',
+                        onClick: () => {
+                          closeDialog();
+                          executeClear();
+                        },
+                      },
+                    ],
+                  });
                 }}
                 aria-label={t('note.clear_form_tip')}
               >
