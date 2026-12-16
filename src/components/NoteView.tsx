@@ -3351,20 +3351,25 @@ export function NoteView() {
               >
                 <svg
                   class="mizuna-brand-svg-icon"
-                  width="18"
-                  height="18"
+                  width="20"
+                  height="20"
                   viewBox="0 0 24 24"
                   fill="none"
                   aria-hidden="true"
                 >
-                  <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8" />
-                  <path
-                    d="M7 15.5V9.8M7 11.4C7 9.7 9.6 9.2 10.9 10.2C11.6 10.8 12 11.7 12 12.9V15.5M12 11.4C12 9.7 14.6 9.2 15.9 10.2C16.6 10.8 17 11.7 17 12.9V15.5"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
+                  <circle cx="12" cy="12" r="10.2" stroke="currentColor" stroke-width="1.6" />
+                  <text
+                    x="12"
+                    y="14"
+                    text-anchor="middle"
+                    fill="currentColor"
+                    font-family="Inter, system-ui, -apple-system, sans-serif"
+                    font-size="5.6"
+                    font-weight="700"
+                    letter-spacing="-0.2"
+                  >
+                    mizuna
+                  </text>
                 </svg>
                 <span class="mizuna-tool-icon-label">Mizuna</span>
               </button>
