@@ -603,31 +603,6 @@ export function NoteView() {
   };
   const [isDraggingOver, setIsDraggingOver] = createSignal(false);
   const [isAccountPickerOpen, setIsAccountPickerOpen] = createSignal(false);
-  const [isMoreMenuOpen, setIsMoreMenuOpen] = createSignal(false);
-  let moreMenuWrapRef: HTMLDivElement | undefined;
-
-  createEffect(
-    () => isMoreMenuOpen(),
-    (open) => {
-      if (!open) return;
-      const handleOutsideClick = (e: MouseEvent) => {
-        if (moreMenuWrapRef && !moreMenuWrapRef.contains(e.target as Node)) {
-          setIsMoreMenuOpen(false);
-        }
-      };
-      const handleEsc = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          setIsMoreMenuOpen(false);
-        }
-      };
-      document.addEventListener('mousedown', handleOutsideClick);
-      window.addEventListener('keydown', handleEsc);
-      return () => {
-        document.removeEventListener('mousedown', handleOutsideClick);
-        window.removeEventListener('keydown', handleEsc);
-      };
-    }
-  );
   const [multiAccountIds, setMultiAccountIds] = createSignal<number[]>([]);
 
   const targetAccounts = createMemo(() => {
@@ -853,15 +828,6 @@ export function NoteView() {
 
   const platformCaps = createMemo(() => getEffectivePlatformCapabilities(targetAccounts()));
   const hasBlueskyTarget = createMemo(() => platformCaps().hasBlueskyTarget);
-
-  const moreActiveCount = createMemo(() => {
-    let count = 0;
-    if (endMizuna()) count++;
-    if (platformCaps().supportsPoll && pollEnabled()) count++;
-    if (threadSteps().length > 0) count++;
-    if (platformCaps().supportsSelfLabels && blueskyLabels().length > 0) count++;
-    return count;
-  });
 
   createEffect(
     () => ({
@@ -3332,127 +3298,90 @@ export function NoteView() {
               </HoldHoverTip>
             </Show>
 
-            {/* その他メニュー（＋） */}
-            <div ref={moreMenuWrapRef} class="mizuna-more-menu-wrap">
-              <HoldHoverTip label="その他の操作" sublabel="スレッド・アンケート・タグ・クリア" placement="top">
+            {/* アンケートトグル */}
+            <Show when={platformCaps().supportsPoll}>
+              <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
                 <button
                   type="button"
-                  id="composer_more_button"
-                  class={`mizuna-tool-icon-action ${isMoreMenuOpen() || moreActiveCount() > 0 ? 'is-active' : ''}`}
-                  aria-expanded={isMoreMenuOpen() ? 'true' : 'false'}
-                  aria-haspopup="menu"
-                  aria-label="その他の操作"
-                  onClick={() => setIsMoreMenuOpen((prev) => !prev)}
+                  id="poll_toggle_button"
+                  class={`mizuna-tool-icon-action ${pollEnabled() ? 'is-active' : ''}`}
+                  aria-pressed={pollEnabled() ? 'true' : 'false'}
+                  onClick={() => setPollEnabled((prev) => !prev)}
+                  aria-label={t('note.poll_label')}
                 >
-                  <i>{isMoreMenuOpen() ? 'close' : 'add'}</i>
-                  <Show when={!isMoreMenuOpen() && moreActiveCount() > 0}>
-                    <span class="mizuna-icon-badge">{moreActiveCount()}</span>
+                  <i>poll</i>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
+            {/* スレッド追加ボタン */}
+            <HoldHoverTip label={t('note.thread_add_tip')} sublabel={t('note.thread_add_tip_sub')} placement="top">
+              <button
+                type="button"
+                id="add_thread_button"
+                class={`mizuna-tool-icon-action ${threadSteps().length > 0 ? 'is-active' : ''}`}
+                disabled={threadSteps().length >= MAX_THREAD_STEPS}
+                onClick={() => {
+                  addThreadStep();
+                  noteInputRef?.focus();
+                }}
+                aria-label={t('note.thread_add_label')}
+              >
+                <i>playlist_add</i>
+                <Show when={threadSteps().length > 0}>
+                  <span class="mizuna-icon-badge">{threadSteps().length}</span>
+                </Show>
+              </button>
+            </HoldHoverTip>
+
+            {/* (from Mizuna) トグル */}
+            <HoldHoverTip label={t('note.mizuna_tip')} sublabel={t('note.mizuna_tip_sub')} placement="top">
+              <button
+                type="button"
+                id="note_end_mizuna_checkbox"
+                class={`mizuna-tool-icon-action ${endMizuna() ? 'is-active' : ''}`}
+                aria-pressed={endMizuna() ? 'true' : 'false'}
+                onClick={() => setEndMizuna((prev) => !prev)}
+                aria-label="(from Mizuna) を付ける"
+              >
+                <i>auto_awesome</i>
+              </button>
+            </HoldHoverTip>
+
+            {/* Bluesky コンテンツラベルボタン */}
+            <Show when={platformCaps().supportsSelfLabels}>
+              <HoldHoverTip label="コンテンツラベル" sublabel="Blueskyの自己申告ラベルを設定" placement="top">
+                <button
+                  type="button"
+                  id="bluesky_labels_button"
+                  class={`mizuna-tool-icon-action ${isBlueskyLabelPanelOpen() || blueskyLabels().length > 0 ? 'is-active' : ''}`}
+                  onClick={() => setIsBlueskyLabelPanelOpen((prev) => !prev)}
+                  aria-label="コンテンツラベル"
+                >
+                  <i>label</i>
+                  <Show when={blueskyLabels().length > 0}>
+                    <span class="mizuna-icon-badge">{blueskyLabels().length}</span>
                   </Show>
                 </button>
               </HoldHoverTip>
+            </Show>
 
-              <div
-                class={`mizuna-more-menu ${isMoreMenuOpen() ? 'is-open' : ''}`}
-                role="menu"
-                aria-label="投稿の追加オプション"
+            {/* フォームクリアボタン */}
+            <HoldHoverTip label={t('note.clear_form_tip')} sublabel={t('note.clear_form_tip_sub')} placement="top">
+              <button
+                type="button"
+                id="form_clear_button"
+                class="mizuna-tool-icon-action is-danger"
+                onClick={() => {
+                  clearNoteForm(true);
+                  setMultiAccountIds([]);
+                  if (fileInputRef) fileInputRef.value = '';
+                }}
+                aria-label={t('note.clear_form_tip')}
               >
-                {/* スレッド追加 */}
-                <button
-                  type="button"
-                  id="add_thread_button"
-                  role="menuitem"
-                  class={`mizuna-more-menu-item ${threadSteps().length > 0 ? 'is-active' : ''}`}
-                  disabled={threadSteps().length >= MAX_THREAD_STEPS}
-                  onClick={() => {
-                    addThreadStep();
-                    setIsMoreMenuOpen(false);
-                    noteInputRef?.focus();
-                  }}
-                >
-                  <i>playlist_add</i>
-                  <span class="mizuna-more-menu-label">{t('note.thread_add_tip')}</span>
-                  <Show when={threadSteps().length > 0}>
-                    <span class="mizuna-chip-count">{threadSteps().length}</span>
-                  </Show>
-                </button>
-
-                {/* アンケート */}
-                <Show when={platformCaps().supportsPoll}>
-                  <button
-                    type="button"
-                    id="poll_toggle_button"
-                    role="menuitemcheckbox"
-                    aria-checked={pollEnabled() ? 'true' : 'false'}
-                    class={`mizuna-more-menu-item ${pollEnabled() ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setPollEnabled((prev) => !prev);
-                      setIsMoreMenuOpen(false);
-                    }}
-                  >
-                    <i>poll</i>
-                    <span class="mizuna-more-menu-label">{t('note.poll_label')}</span>
-                    <Show when={pollEnabled()}>
-                      <i class="mizuna-more-menu-check">check</i>
-                    </Show>
-                  </button>
-                </Show>
-
-                {/* (from Mizuna) トグル */}
-                <button
-                  type="button"
-                  id="note_end_mizuna_checkbox"
-                  role="menuitemcheckbox"
-                  aria-checked={endMizuna() ? 'true' : 'false'}
-                  class={`mizuna-more-menu-item ${endMizuna() ? 'is-active' : ''}`}
-                  onClick={() => setEndMizuna((prev) => !prev)}
-                >
-                  <i>auto_awesome</i>
-                  <span class="mizuna-more-menu-label">(from Mizuna) を付ける</span>
-                  <Show when={endMizuna()}>
-                    <i class="mizuna-more-menu-check">check</i>
-                  </Show>
-                </button>
-
-                {/* Bluesky コンテンツラベル */}
-                <Show when={platformCaps().supportsSelfLabels}>
-                  <button
-                    type="button"
-                    id="bluesky_labels_button"
-                    role="menuitem"
-                    class={`mizuna-more-menu-item ${isBlueskyLabelPanelOpen() || blueskyLabels().length > 0 ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setIsBlueskyLabelPanelOpen((prev) => !prev);
-                      setIsMoreMenuOpen(false);
-                    }}
-                  >
-                    <i>label</i>
-                    <span class="mizuna-more-menu-label">コンテンツラベル</span>
-                    <Show when={blueskyLabels().length > 0}>
-                      <span class="mizuna-chip-count">{blueskyLabels().length}</span>
-                    </Show>
-                  </button>
-                </Show>
-
-                <div class="mizuna-more-menu-divider" />
-
-                {/* フォームクリア */}
-                <button
-                  type="button"
-                  id="form_clear_button"
-                  role="menuitem"
-                  class="mizuna-more-menu-item is-danger"
-                  onClick={() => {
-                    clearNoteForm(true);
-                    setMultiAccountIds([]);
-                    setIsMoreMenuOpen(false);
-                    if (fileInputRef) fileInputRef.value = '';
-                  }}
-                >
-                  <i>delete_sweep</i>
-                  <span class="mizuna-more-menu-label">{t('note.clear_form_tip')}</span>
-                </button>
-              </div>
-            </div>
+                <i>delete_sweep</i>
+              </button>
+            </HoldHoverTip>
           </div>
 
           {/* 右側：文字数リングゲージ ＆ 下書きボタン ＆ 送信ボタン */}
