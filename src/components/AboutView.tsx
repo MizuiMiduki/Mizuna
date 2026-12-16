@@ -189,9 +189,9 @@ export function AboutView() {
         </div>
       </div>
 
-      {/* サークルHP / Tools バナーと支援導線（静的カード） */}
-      <AboutPromoBanners />
+      {/* 支援導線とサークルHP / Tools バナー（静的カード） */}
       <AboutSupportCard />
+      <AboutPromoBanners />
 
       {/* 詳細情報カード */}
       <div class="mizuna-setting-card mizuna-about-details-card">
