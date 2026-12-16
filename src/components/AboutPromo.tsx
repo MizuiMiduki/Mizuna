@@ -10,20 +10,23 @@ import {
 
 function PromoCard(props: { link: PromoLink }) {
   return (
-    <a
-      class="mizuna-promo-card"
-      href={props.link.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      data-promo-id={props.link.id}
-    >
+    <div class="mizuna-promo-card" data-promo-id={props.link.id}>
       <i class="mizuna-promo-icon">{props.link.icon}</i>
       <span class="mizuna-promo-text">
         <span class="mizuna-promo-title">{props.link.title}</span>
         <span class="mizuna-promo-desc">{props.link.description}</span>
       </span>
-      <i class="mizuna-promo-arrow">open_in_new</i>
-    </a>
+      <a
+        class="mizuna-btn mizuna-btn-outline mizuna-btn-sm mizuna-promo-action-btn"
+        href={props.link.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${props.link.title}を開く`}
+      >
+        <span>開く</span>
+        <i>open_in_new</i>
+      </a>
+    </div>
   );
 }
 
@@ -71,22 +74,28 @@ export function AboutPromoBanners() {
 /** 支援導線（FANBOX 月額100円の固定プラン） */
 export function AboutSupportCard() {
   return (
-    <a
-      class="mizuna-support-card"
-      href={FANBOX_URL}
-      target="_blank"
-      rel="noopener noreferrer"
-      data-promo-id="fanbox"
-    >
+    <div class="mizuna-support-card" data-promo-id="fanbox">
       <i class="mizuna-promo-icon">favorite</i>
       <span class="mizuna-promo-text">
-        <span class="mizuna-promo-title">Mizuna を支援する</span>
+        <span class="mizuna-promo-title-row">
+          <span class="mizuna-promo-title">Mizuna を支援する</span>
+          <span class="mizuna-support-price">¥100/月</span>
+        </span>
         <span class="mizuna-promo-desc">
           月額100円のFANBOX支援で、サーバー・ドメイン費用を支えられます
         </span>
       </span>
-      <span class="mizuna-support-price">¥100/月</span>
-    </a>
+      <a
+        class="mizuna-btn mizuna-btn-primary mizuna-btn-sm mizuna-promo-action-btn"
+        href={FANBOX_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="FANBOXでMizunaを支援する"
+      >
+        <span>支援する</span>
+        <i>open_in_new</i>
+      </a>
+    </div>
   );
 }
 

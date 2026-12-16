@@ -23,15 +23,24 @@ describe('AboutPromo 静的案内枠', () => {
     });
   });
 
-  it('FANBOX 支援カードに月100円の表記とリンクがある', () => {
+  it('FANBOX 支援カードに月100円の表記と独立した遷移ボタンがある', () => {
     const { container } = render(() => <AboutSupportCard />);
-    const a = container.querySelector<HTMLAnchorElement>('a.mizuna-support-card');
-    expect(a?.href).toBe(FANBOX_URL);
+    const card = container.querySelector<HTMLDivElement>('div.mizuna-support-card');
+    expect(card).toBeTruthy();
+    const btn = container.querySelector<HTMLAnchorElement>('a.mizuna-promo-action-btn');
+    expect(btn?.href).toBe(FANBOX_URL);
+    expect(btn?.target).toBe('_blank');
     expect(container.textContent).toContain('¥100/月');
   });
 
-  it('関連リンクの静的枠が設定どおり描画される', () => {
+  it('関連リンクの静的枠が設定どおり描画され、遷移ボタンのみリンクになっている', () => {
     const { container } = render(() => <AboutRelatedLinks />);
-    expect(container.querySelectorAll('a.mizuna-promo-card')).toHaveLength(RELATED_LINKS.length);
+    expect(container.querySelectorAll('div.mizuna-promo-card')).toHaveLength(RELATED_LINKS.length);
+    const links = container.querySelectorAll<HTMLAnchorElement>('a.mizuna-promo-action-btn');
+    expect(links).toHaveLength(RELATED_LINKS.length);
+    links.forEach((a) => {
+      expect(a.target).toBe('_blank');
+      expect(a.rel).toContain('noopener');
+    });
   });
 });
