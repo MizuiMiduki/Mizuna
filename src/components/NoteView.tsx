@@ -3249,6 +3249,7 @@ export function NoteView() {
                 aria-label={isImageSupported() ? t('note.attach_image_label') : '画像添付非対応'}
               >
                 <i>image</i>
+                <span class="mizuna-tool-icon-label">{t('note.attach_image_label')}</span>
                 <Show when={attachedImages().length > 0}>
                   <span class="mizuna-icon-badge">{attachedImages().length}</span>
                 </Show>
@@ -3267,6 +3268,7 @@ export function NoteView() {
                   aria-label={t('note.poll_label')}
                 >
                   <i>poll</i>
+                  <span class="mizuna-tool-icon-label">アンケ</span>
                 </button>
               </HoldHoverTip>
             </Show>
@@ -3283,6 +3285,7 @@ export function NoteView() {
                   aria-label="閲覧注意 (CW)"
                 >
                   <i>visibility_off</i>
+                  <span class="mizuna-tool-icon-label">CW</span>
                 </button>
               </HoldHoverTip>
             </Show>
@@ -3310,6 +3313,7 @@ export function NoteView() {
                   aria-label={t('note.custom_emoji_label')}
                 >
                   <i>add_reaction</i>
+                  <span class="mizuna-tool-icon-label">{t('note.custom_emoji_label')}</span>
                 </button>
               </HoldHoverTip>
             </Show>
@@ -3328,6 +3332,7 @@ export function NoteView() {
                 aria-label={t('note.thread_add_label')}
               >
                 <i>playlist_add</i>
+                <span class="mizuna-tool-icon-label">{t('note.thread_add_label')}</span>
                 <Show when={threadSteps().length > 0}>
                   <span class="mizuna-icon-badge">{threadSteps().length}</span>
                 </Show>
@@ -3345,6 +3350,7 @@ export function NoteView() {
                 aria-label="(from Mizuna) を付ける"
               >
                 <i>auto_awesome</i>
+                <span class="mizuna-tool-icon-label">Mizuna</span>
               </button>
             </HoldHoverTip>
 
@@ -3359,6 +3365,7 @@ export function NoteView() {
                   aria-label="コンテンツラベル"
                 >
                   <i>label</i>
+                  <span class="mizuna-tool-icon-label">ラベル</span>
                   <Show when={blueskyLabels().length > 0}>
                     <span class="mizuna-icon-badge">{blueskyLabels().length}</span>
                   </Show>
@@ -3415,6 +3422,7 @@ export function NoteView() {
                 aria-label={t('note.clear_form_tip')}
               >
                 <i>delete_sweep</i>
+                <span class="mizuna-tool-icon-label">クリア</span>
               </button>
             </HoldHoverTip>
           </div>
