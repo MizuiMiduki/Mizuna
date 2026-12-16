@@ -2448,11 +2448,11 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-width: 44px;
-  height: 44px;
-  padding: 4px 5px;
+  min-width: 46px;
+  height: 46px;
+  padding: 3px 8px;
   margin: 0;
-  border-radius: 12px;
+  border-radius: var(--mizuna-radius-pill);
   border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   color: var(--on-surface-variant);
