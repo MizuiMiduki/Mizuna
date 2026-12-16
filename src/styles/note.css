@@ -2440,19 +2440,18 @@
   opacity: 0.88;
 }
 
-/* ===== コンパクトアイコン＋ラベルボタン（Androidアクションボタン風） ===== */
+/* ===== コンパクトアイコンボタン ===== */
 .mizuna-tool-icon-action {
   position: relative;
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  min-width: 46px;
-  height: 46px;
-  padding: 3px 8px;
+  width: var(--mizuna-chip-h, 36px);
+  height: var(--mizuna-chip-h, 36px);
+  min-width: var(--mizuna-chip-h, 36px);
+  padding: 0;
   margin: 0;
-  border-radius: var(--mizuna-radius-pill);
+  border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   color: var(--on-surface-variant);
@@ -2463,7 +2462,7 @@
 }
 
 .mizuna-tool-icon-action i {
-  font-size: 18px;
+  font-size: 19px;
   line-height: 1;
 }
 
@@ -2472,14 +2471,6 @@
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-}
-
-.mizuna-tool-icon-label {
-  font-size: 0.62rem;
-  font-weight: 700;
-  line-height: 1.05;
-  white-space: nowrap;
-  letter-spacing: -0.01em;
 }
 
 .mizuna-tool-icon-action.is-danger {
