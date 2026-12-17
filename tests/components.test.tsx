@@ -1097,7 +1097,7 @@ describe('UI Components', () => {
 
       // カルーセルトラックが指の移動にダイレクト追従して transform がリアルタイム更新されること
       const track = document.querySelector('.mizuna-lightbox-track') as HTMLElement;
-      expect(track.style.transform).toContain('-80px');
+      expect(track.style.transform).toMatch(/-\s*80px/);
 
       // 指を離すとスムーズに次の画像へ切り替わること
       fireEvent.touchEnd(lightboxModal);
