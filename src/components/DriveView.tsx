@@ -183,15 +183,6 @@ export function DriveView() {
   const [lightboxFile, setLightboxFile] = createSignal<MisskeyFile | null>(null);
   const [lightboxRotation, setLightboxRotation] = createSignal(0);
 
-  const lightboxImageList = createMemo(() =>
-    filteredFiles().filter((f) => f.type?.startsWith('image/'))
-  );
-  const lightboxIndex = createMemo(() => {
-    const cur = lightboxFile();
-    if (!cur) return -1;
-    return lightboxImageList().findIndex((f) => f.id === cur.id);
-  });
-
   const openDriveLightbox = (file: MisskeyFile) => {
     setLightboxRotation(0);
     setLightboxFile(file);
@@ -387,6 +378,15 @@ export function DriveView() {
       );
     });
     return sortDriveFiles(list, sortKey());
+  });
+
+  const lightboxImageList = createMemo(() =>
+    filteredFiles().filter((f) => f.type?.startsWith('image/'))
+  );
+  const lightboxIndex = createMemo(() => {
+    const cur = lightboxFile();
+    if (!cur) return -1;
+    return lightboxImageList().findIndex((f) => f.id === cur.id);
   });
 
   const clearSelection = () => {
