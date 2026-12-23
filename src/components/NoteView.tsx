@@ -4098,6 +4098,20 @@ export function NoteView() {
                 <Show when={!isLoadingChannels() && channelLoadError()}>
                   <div class="mizuna-channel-empty is-error">
                     <span>{channelLoadError()}</span>
+                    <Show when={channelLoadError()?.includes('read:channels')}>
+                      <button
+                        type="button"
+                        class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
+                        style={{ 'margin-top': '10px' }}
+                        onClick={() => {
+                          void closeChannelPicker().then(() => {
+                            setCurrentView('add_account');
+                          });
+                        }}
+                      >
+                        アカウントを再認証
+                      </button>
+                    </Show>
                   </div>
                 </Show>
 

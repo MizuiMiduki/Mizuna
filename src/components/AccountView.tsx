@@ -2,7 +2,7 @@ import { createSignal, For, onSettled, Show } from 'solid-js';
 import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { escapeHtml } from '../utils/mfm';
-import { hasDrivePermission, hasHistoryPermission, getMissingPermissions } from '../utils/version';
+import { hasDrivePermission, hasHistoryPermission, hasChannelPermission, getMissingPermissions } from '../utils/version';
 import { getAccountPlatform, isBlueskyAccount, isMastodonAccount, type AccountRecord } from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
 import { EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
@@ -70,6 +70,7 @@ export function AccountView() {
       'write:drive': 'ドライブへの画像アップロード権限',
       'read:notes': '投稿履歴・リプライ閲覧権限',
       'read:notifications': 'メンション一覧取得権限',
+      'read:channels': 'チャンネル一覧閲覧権限',
     };
 
     const safeUser = escapeHtml(account.username);
@@ -431,6 +432,26 @@ export function AccountView() {
                       >
                         <i>lock</i>
                         <span>履歴非対応</span>
+                      </button>
+                    </Show>
+                    <Show
+                      when={
+                        !isBlueskyAccount(account) &&
+                        !isMastodonAccount(account) &&
+                        !hasChannelPermission(account.add_mizuna_versinon)
+                      }
+                    >
+                      <button
+                        type="button"
+                        class="mizuna-perm-warning-badge history"
+                        title="チャンネル一覧閲覧権限が不足しています（タップして詳細を確認）"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          showPermissionNotice(account);
+                        }}
+                      >
+                        <i>tv</i>
+                        <span>チャンネル非対応</span>
                       </button>
                     </Show>
                     <span class="mizuna-ver-tag" title="追加時のMizunaバージョン">

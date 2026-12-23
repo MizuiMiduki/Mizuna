@@ -161,6 +161,7 @@ describe('Misskey API 互換性・フォーク耐性・契約テスト (API Cont
       expect(url.searchParams.get('permission')).toContain('write:notes');
       expect(url.searchParams.get('permission')).toContain('read:account');
       expect(url.searchParams.get('permission')).toContain('write:drive');
+      expect(url.searchParams.get('permission')).toContain('read:channels');
       expect(url.searchParams.get('callback')).toBeTruthy();
       expect(url.searchParams.get('name')).toContain('Mizuna');
     });

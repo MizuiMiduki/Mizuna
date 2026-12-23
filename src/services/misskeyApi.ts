@@ -596,7 +596,7 @@ export function buildMiAuthUrl(address: string, sessionId: string): string {
   const appNameWithVersion = `${mizuna_options.app_name} v${mizuna_options.mizuna_version}`;
   return `https://${cleanAddress}/miauth/${sessionId}?name=${encodeURIComponent(
     appNameWithVersion
-  )}&callback=${encodeURIComponent(callbackOrigin)}&permission=write:notes,read:account,write:drive,read:drive,read:notes,read:notifications`;
+  )}&callback=${encodeURIComponent(callbackOrigin)}&permission=write:notes,read:account,write:drive,read:drive,read:notes,read:notifications,read:channels`;
 }
 
 /**
@@ -1683,7 +1683,20 @@ export async function fetchMisskeyChannels(
         body: JSON.stringify(ep.body),
       });
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+        let errorCode: string | undefined;
+        try {
+          const errJson = (await res.json()) as { error?: { code?: string } };
+          errorCode = errJson?.error?.code;
+        } catch {
+          // ignore JSON parse error
+        }
+        const err = new Error(`HTTP ${res.status}`) as Error & {
+          status?: number;
+          code?: string;
+        };
+        err.status = res.status;
+        err.code = errorCode;
+        throw err;
       }
       const data = await res.json();
       return Array.isArray(data) ? (data as MisskeyChannel[]) : [];
@@ -1694,6 +1707,20 @@ export async function fetchMisskeyChannels(
     (r): r is PromiseFulfilledResult<MisskeyChannel[]> => r.status === 'fulfilled'
   );
   if (succeeded.length === 0) {
+    const hasPermissionError = results.some((r) => {
+      if (r.status !== 'rejected') return false;
+      const reason = r.reason as { status?: number; code?: string } | undefined;
+      return (
+        reason?.status === 401 ||
+        reason?.status === 403 ||
+        reason?.code === 'PERMISSION_DENIED'
+      );
+    });
+    if (hasPermissionError) {
+      throw new Error(
+        'チャンネル一覧の取得権限（read:channels）がありません。アカウント設定から再認証してください。'
+      );
+    }
     throw new Error('チャンネル一覧の取得に失敗しました');
   }
 
