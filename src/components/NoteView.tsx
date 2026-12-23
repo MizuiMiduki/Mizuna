@@ -28,11 +28,14 @@ import {
   type HashtagItem,
   type MisskeyDriveFolder,
   type MisskeyFile,
+  type MisskeyNote,
   type MisskeyPollParam,
 } from '../services/misskeyApi';
 import {
+  MAX_THREAD_STEPS,
   useApp,
   type AttachedImageItem,
+  type ThreadStepItem,
   type VisibilityType,
 } from '../store/appStore';
 import {
@@ -143,6 +146,14 @@ export function NoteView() {
     reorderAttachedImages,
     moveAttachedImage,
     clearNoteForm,
+    threadSteps,
+    activeThreadIndex,
+    getAllThreadSteps,
+    addThreadStep,
+    switchThreadStep,
+    removeThreadStep,
+    moveThreadStep,
+    consumeSentThreadPrefix,
     drafts,
     draftCount,
     saveCurrentAsDraft,
@@ -1272,7 +1283,7 @@ export function NoteView() {
     }
   );
 
-  // ノート送信処理
+  // ノート送信処理（通常投稿・スレッド連続投稿共通）
   const handleSendNote = async () => {
     if (isSending()) return;
     const user = currentUser();
@@ -1287,256 +1298,242 @@ export function NoteView() {
       return;
     }
 
-    const rawNote = noteText();
-    const rawCw = cwText();
+    const steps = getAllThreadSteps();
+    const isThread = steps.length > 1;
+    const caps = platformCaps();
+    const useEndMizuna = endMizuna();
+    const baseMaxChars = caps.maxChars;
 
-    const includeCw = platformCaps().supportsCw && cwEnabled();
+    // 全ステップの事前バリデーション
+    const stepPolls: (MisskeyPollParam | undefined)[] = [];
+    for (let idx = 0; idx < steps.length; idx++) {
+      const step = steps[idx];
+      const includeCw = caps.supportsCw && step.cwEnabled;
+      const includePoll = caps.supportsPoll && step.pollEnabled;
 
-    // CWバリデーション
-    if (includeCw) {
-      const trimmedCw = rawCw.replace(/[\s\u3000]/g, '');
-      if (trimmedCw.length === 0) {
-        showToast(t('note.empty_desc'), 'warning', t('note.cw_empty'));
-        return;
-      }
-      if (trimmedCw.length > 100) {
-        showToast(t('note.cw_limit'), 'warning', t('note.cw_too_long'));
-        return;
-      }
-    }
-
-    // ノート本文バリデーション（アンケート有効時は本文なしでも送信可）
-    const includePoll = platformCaps().supportsPoll && pollEnabled();
-    const trimmedNote = rawNote.replace(/[\s\u3000]/g, '');
-    if (trimmedNote.length === 0 && !includePoll) {
-      showToast(t('note.empty_desc'), 'warning', t('note.empty'));
-      return;
-    }
-
-    // アンケートバリデーション
-    let pollParam: MisskeyPollParam | undefined;
-    if (includePoll) {
-      const validChoices = pollChoices()
-        .map((c) => c.trim())
-        .filter((c) => c.length > 0);
-      if (validChoices.length < 2) {
-        showToast(t('note.poll_min_choices_desc'), 'warning', t('note.poll_min_choices'));
-        return;
-      }
-
-      const mode = pollExpirationMode();
-      if (mode === 'custom_duration') {
-        const days = Math.max(0, Number(pollCustomDays()) || 0);
-        const hours = Math.max(0, Number(pollCustomHours()) || 0);
-        const minutes = Math.max(0, Number(pollCustomMinutes()) || 0);
-        const totalMs = ((days * 24 + hours) * 60 + minutes) * 60_000;
-        if (!Number.isFinite(totalMs) || totalMs < 60_000) {
-          showToast(t('note.poll_invalid_duration_desc'), 'warning', t('note.poll_invalid_expiration'));
+      if (includeCw) {
+        const trimmedCw = step.cwText.replace(/[\s\u3000]/g, '');
+        if (trimmedCw.length === 0) {
+          if (isThread) switchThreadStep(idx);
+          showToast(t('note.empty_desc'), 'warning', t('note.cw_empty'));
           return;
         }
-        pollParam = {
-          choices: validChoices.slice(0, 10),
-          multiple: pollMultiple(),
-          expiredAfter: Math.round(totalMs),
-        };
-      } else if (mode === 'datetime') {
-        const localStr = pollExpiresAtLocal();
-        const ts = localStr ? new Date(localStr).getTime() : NaN;
-        if (!Number.isFinite(ts) || ts <= Date.now()) {
-          showToast(t('note.poll_invalid_datetime_desc'), 'warning', t('note.poll_invalid_expiration'));
-          return;
-        }
-        pollParam = {
-          choices: validChoices.slice(0, 10),
-          multiple: pollMultiple(),
-          expiresAt: ts,
-        };
-      } else {
-        pollParam = {
-          choices: validChoices.slice(0, 10),
-          multiple: pollMultiple(),
-          expiredAfter: pollExpiredAfter(),
-        };
-      }
-    }
-
-    if (noteLength() > maxCharCount()) {
-      showToast(t('note.too_long'), 'warning');
-      return;
-    }
-
-    const images = attachedImages();
-    if (images.length > 0) {
-      const videoCount = images.filter((item) => isVideoMimeType(item.file.type, item.name)).length;
-      if (videoCount > 0 && targets.some((acc) => isBlueskyAccount(acc))) {
-        if (videoCount > 1 || images.length > 1) {
-          showToast(
-            'Bluesky は 1 回の投稿につき動画 1 本のみ（画像との混在不可）対応しています',
-            'warning'
-          );
+        if (trimmedCw.length > 100) {
+          if (isThread) switchThreadStep(idx);
+          showToast(t('note.cw_limit'), 'warning', t('note.cw_too_long'));
           return;
         }
       }
-      const hasAudio = images.some((item) => isAudioMimeType(item.file.type, item.name));
-      if (hasAudio && targets.some((acc) => isBlueskyAccount(acc))) {
-        showToast('Bluesky への音声投稿は現在未対応です', 'warning');
+
+      const trimmedNote = step.text.replace(/[\s\u3000]/g, '');
+      if (trimmedNote.length === 0 && !includePoll && step.attachedImages.length === 0) {
+        if (isThread) switchThreadStep(idx);
+        showToast(t('note.empty_desc'), 'warning', t('note.empty'));
         return;
       }
-      const hasGenericFile = images.some(
-        (item) =>
-          !isImageMimeType(item.file.type, item.name) &&
-          !isVideoMimeType(item.file.type, item.name) &&
-          !isAudioMimeType(item.file.type, item.name)
-      );
-      if (hasGenericFile && targets.some((acc) => isBlueskyAccount(acc) || isMastodonAccount(acc))) {
-        showToast('Bluesky / Mastodon は画像・動画以外のファイル投稿に対応していません', 'warning');
-        return;
-      }
-      if (targets.length === 1) {
-        if (
-          !isBlueskyAccount(targets[0]) &&
-          !isMastodonAccount(targets[0]) &&
-          !hasDrivePermission(targets[0].add_mizuna_versinon)
-        ) {
-          showToast(
-            'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
-            'warning',
-            'このアカウントでは画像付きノートが出来ません'
-          );
+
+      let pollParam: MisskeyPollParam | undefined;
+      if (includePoll) {
+        const validChoices = step.pollChoices
+          .map((c) => c.trim())
+          .filter((c) => c.length > 0);
+        if (validChoices.length < 2) {
+          if (isThread) switchThreadStep(idx);
+          showToast(t('note.poll_min_choices_desc'), 'warning', t('note.poll_min_choices'));
           return;
         }
-      } else {
-        const unsupported = targets.filter(
-          (acc) =>
-            !isBlueskyAccount(acc) &&
-            !isMastodonAccount(acc) &&
-            !hasDrivePermission(acc.add_mizuna_versinon)
+
+        if (step.pollExpirationMode === 'custom_duration') {
+          const days = Math.max(0, Number(step.pollCustomDays) || 0);
+          const hours = Math.max(0, Number(step.pollCustomHours) || 0);
+          const minutes = Math.max(0, Number(step.pollCustomMinutes) || 0);
+          const totalMs = ((days * 24 + hours) * 60 + minutes) * 60_000;
+          if (!Number.isFinite(totalMs) || totalMs < 60_000) {
+            if (isThread) switchThreadStep(idx);
+            showToast(t('note.poll_invalid_duration_desc'), 'warning', t('note.poll_invalid_expiration'));
+            return;
+          }
+          pollParam = {
+            choices: validChoices.slice(0, 10),
+            multiple: step.pollMultiple,
+            expiredAfter: Math.round(totalMs),
+          };
+        } else if (step.pollExpirationMode === 'datetime') {
+          const localStr = step.pollExpiresAtLocal;
+          const ts = localStr ? new Date(localStr).getTime() : NaN;
+          if (!Number.isFinite(ts) || ts <= Date.now()) {
+            if (isThread) switchThreadStep(idx);
+            showToast(t('note.poll_invalid_datetime_desc'), 'warning', t('note.poll_invalid_expiration'));
+            return;
+          }
+          pollParam = {
+            choices: validChoices.slice(0, 10),
+            multiple: step.pollMultiple,
+            expiresAt: ts,
+          };
+        } else {
+          pollParam = {
+            choices: validChoices.slice(0, 10),
+            multiple: step.pollMultiple,
+            expiredAfter: step.pollExpiredAfter,
+          };
+        }
+      }
+      stepPolls.push(pollParam);
+
+      const isLastStep = idx === steps.length - 1;
+      const stepMaxChars = useEndMizuna && isLastStep ? Math.max(1, baseMaxChars - 14) : baseMaxChars;
+      const stepLen = caps.usesGraphemeCount ? countBlueskyGraphemes(step.text) : step.text.length;
+      if (stepLen > stepMaxChars) {
+        if (isThread) switchThreadStep(idx);
+        showToast(t('note.too_long'), 'warning');
+        return;
+      }
+
+      const images = step.attachedImages;
+      if (images.length > 0) {
+        const videoCount = images.filter((item) => isVideoMimeType(item.file.type, item.name)).length;
+        if (videoCount > 0 && targets.some((acc) => isBlueskyAccount(acc))) {
+          if (videoCount > 1 || images.length > 1) {
+            if (isThread) switchThreadStep(idx);
+            showToast(
+              'Bluesky は 1 回の投稿につき動画 1 本のみ（画像との混在不可）対応しています',
+              'warning'
+            );
+            return;
+          }
+        }
+        const hasAudio = images.some((item) => isAudioMimeType(item.file.type, item.name));
+        if (hasAudio && targets.some((acc) => isBlueskyAccount(acc))) {
+          if (isThread) switchThreadStep(idx);
+          showToast('Bluesky への音声投稿は現在未対応です', 'warning');
+          return;
+        }
+        const hasGenericFile = images.some(
+          (item) =>
+            !isImageMimeType(item.file.type, item.name) &&
+            !isVideoMimeType(item.file.type, item.name) &&
+            !isAudioMimeType(item.file.type, item.name)
         );
-        if (unsupported.length > 0) {
-          showToast(
-            t('note.multi_image_unsupported', {
-              accounts: unsupported.map((a) => `@${a.username}`).join(', '),
-            }),
-            'warning'
-          );
+        if (hasGenericFile && targets.some((acc) => isBlueskyAccount(acc) || isMastodonAccount(acc))) {
+          if (isThread) switchThreadStep(idx);
+          showToast('Bluesky / Mastodon は画像・動画以外のファイル投稿に対応していません', 'warning');
           return;
+        }
+        if (targets.length === 1) {
+          if (
+            !isBlueskyAccount(targets[0]) &&
+            !isMastodonAccount(targets[0]) &&
+            !hasDrivePermission(targets[0].add_mizuna_versinon)
+          ) {
+            if (isThread) switchThreadStep(idx);
+            showToast(
+              'Mizuna 3.5.0以上のバージョンでアカウントを追加してください',
+              'warning',
+              'このアカウントでは画像付きノートが出来ません'
+            );
+            return;
+          }
+        } else {
+          const unsupported = targets.filter(
+            (acc) =>
+              !isBlueskyAccount(acc) &&
+              !isMastodonAccount(acc) &&
+              !hasDrivePermission(acc.add_mizuna_versinon)
+          );
+          if (unsupported.length > 0) {
+            if (isThread) switchThreadStep(idx);
+            showToast(
+              t('note.multi_image_unsupported', {
+                accounts: unsupported.map((a) => `@${a.username}`).join(', '),
+              }),
+              'warning'
+            );
+            return;
+          }
         }
       }
     }
 
     setIsSending(true);
     try {
-      const localFiles: File[] = [];
-      const localSensitiveFlags: boolean[] = [];
-      const localFileAlts: string[] = [];
-      const localFolderIds: (string | null)[] = [];
-      for (const item of images) {
-        if (!item.driveFileId) {
-          localFiles.push(item.compressedFile ?? item.file);
-          localSensitiveFlags.push(Boolean(item.isSensitive));
-          localFileAlts.push(item.alt ?? '');
-          localFolderIds.push(item.uploadFolderId ?? uploadFolderId() ?? null);
-        }
-      }
+      const includesBluesky = targets.some((acc) => isBlueskyAccount(acc));
+      const needsOtherAccountDriveFetch = targets.some((acc) => acc.id !== user.id);
 
-      const driveFetchedFiles = new Map<string, File>();
-      const driveItemsToFetch = targets.some((acc) => acc.id !== user.id)
-        ? images.filter((item) => Boolean(item.driveFileId))
-        : [];
-      if (driveItemsToFetch.length > 0) {
-        setSendingStatus('ドライブファイルを取得中...');
-        await Promise.all(
-          driveItemsToFetch.map(async (item) => {
-            const res = await fetch(item.dataUrl);
-            if (!res.ok) {
-              throw new Error(`ドライブファイルの取得に失敗しました (HTTP ${res.status})`);
-            }
-            const blob = await res.blob();
-            driveFetchedFiles.set(
-              item.id,
-              new File([blob], item.name || 'drive_file', {
-                type: blob.type || item.file.type || 'application/octet-stream',
-              })
-            );
-          })
-        );
-      }
-
-      const allTargetFiles: File[] = images.map((item) =>
-        item.driveFileId
-          ? driveFetchedFiles.get(item.id) ?? item.file
-          : item.compressedFile ?? item.file
-      );
-      const allTargetAlts: string[] = images.map((item) => item.alt ?? '');
-
-      const resolveMisskeyFileIds = async (
-        targetAcc: AccountRecord,
-        onStatus?: (status: string) => void
-      ): Promise<string[] | undefined> => {
-        if (images.length === 0) return undefined;
-        const canReuseMainDriveIds = targetAcc.id === user.id;
-        const filesToUpload: File[] = [];
-        const sensitiveToUpload: boolean[] = [];
-        const foldersToUpload: (string | null)[] = [];
-        for (const item of images) {
-          if (canReuseMainDriveIds && item.driveFileId) continue;
-          filesToUpload.push(
-            item.driveFileId
-              ? driveFetchedFiles.get(item.id) ?? item.file
-              : item.compressedFile ?? item.file
-          );
-          sensitiveToUpload.push(Boolean(item.isSensitive));
-          foldersToUpload.push(item.uploadFolderId ?? uploadFolderId() ?? null);
-        }
-
-        let uploadedIds: string[] = [];
-        if (filesToUpload.length > 0) {
-          const imageRate = Math.min(90, Math.max(0, settings().image_compression_rate ?? 25));
-          uploadedIds = await uploadImagesToDrive(
-            filesToUpload,
-            targetAcc,
-            onStatus,
-            sensitiveToUpload,
-            canReuseMainDriveIds ? foldersToUpload : undefined,
-            {
-              skipCompression: settings().image_compression_enabled === false,
-              imageQuality: Math.min(1, Math.max(0.1, (100 - imageRate) / 100)),
-            }
+      // ステップごとにドライブファイルを必要に応じて事前取得するキャッシュ
+      const driveFetchedByStep = new Map<string, Map<string, File>>();
+      const getDriveFetchedFilesForStep = async (step: ThreadStepItem) => {
+        const cached = driveFetchedByStep.get(step.id);
+        if (cached) return cached;
+        const map = new Map<string, File>();
+        const driveItemsToFetch = needsOtherAccountDriveFetch
+          ? step.attachedImages.filter((item) => Boolean(item.driveFileId))
+          : [];
+        if (driveItemsToFetch.length > 0) {
+          setSendingStatus('ドライブファイルを取得中...');
+          await Promise.all(
+            driveItemsToFetch.map(async (item) => {
+              const res = await fetch(item.dataUrl);
+              if (!res.ok) {
+                throw new Error(`ドライブファイルの取得に失敗しました (HTTP ${res.status})`);
+              }
+              const blob = await res.blob();
+              map.set(
+                item.id,
+                new File([blob], item.name || 'drive_file', {
+                  type: blob.type || item.file.type || 'application/octet-stream',
+                })
+              );
+            })
           );
         }
-        if (canReuseMainDriveIds) {
-          const driveSensitiveUpdates = images.filter(
-            (item) =>
-              Boolean(item.driveFileId) &&
-              Boolean(item.isSensitive) !== Boolean(item.initialDriveSensitive)
-          );
-          if (driveSensitiveUpdates.length > 0) {
-            await Promise.all(
-              driveSensitiveUpdates.map((item) =>
-                updateMisskeyDriveFileSensitive(
-                  targetAcc,
-                  item.driveFileId!,
-                  Boolean(item.isSensitive)
-                )
-              )
-            );
-          }
-        }
-        let uploadCursor = 0;
-        return images.map((item) => {
-          if (canReuseMainDriveIds && item.driveFileId) {
-            return item.driveFileId;
-          }
-          return uploadedIds[uploadCursor++];
-        });
+        driveFetchedByStep.set(step.id, map);
+        return map;
       };
 
-      if (targets.length === 1) {
-        const targetAcc = targets[0];
-        let createdNote;
+      const sendSingleStepToAccount = async (
+        targetAcc: AccountRecord,
+        step: ThreadStepItem,
+        stepIdx: number,
+        replyNote: MisskeyNote | null,
+        onStatus?: (status: string) => void
+      ): Promise<MisskeyNote> => {
+        const images = step.attachedImages;
+        const driveFetchedFiles = await getDriveFetchedFilesForStep(step);
+        const isLastStep = stepIdx === steps.length - 1;
+        const stepEndMizuna = useEndMizuna && isLastStep;
+        const pollParam = stepPolls[stepIdx];
 
+        const localFiles: File[] = [];
+        const localFileAlts: string[] = [];
+        for (const item of images) {
+          if (!item.driveFileId) {
+            localFiles.push(item.compressedFile ?? item.file);
+            localFileAlts.push(item.alt ?? '');
+          }
+        }
+        const allTargetFiles: File[] = images.map((item) =>
+          item.driveFileId
+            ? driveFetchedFiles.get(item.id) ?? item.file
+            : item.compressedFile ?? item.file
+        );
+        const allTargetAlts: string[] = images.map((item) => item.alt ?? '');
+
+        const filesToSend = targetAcc.id === user.id && targets.length === 1 ? localFiles : allTargetFiles;
+        const altsToSend = targetAcc.id === user.id && targets.length === 1 ? localFileAlts : allTargetAlts;
+
+        const rawNote = step.text;
+        const rawCw = step.cwText;
+        const misskeyNoteText =
+          targets.length > 1 && includesBluesky ? prependHttpsToSchemelessUrls(rawNote) : rawNote;
+        const misskeyCwText = step.cwEnabled
+          ? targets.length > 1 && includesBluesky && rawCw
+            ? prependHttpsToSchemelessUrls(rawCw)
+            : rawCw
+          : null;
+
+        let createdNote: MisskeyNote;
         if (isBlueskyAccount(targetAcc)) {
-          setSendingStatus(t('note.submitting'));
           const fallbackFiles: MisskeyFile[] = images.map((item) => ({
             id: item.driveFileId || item.id,
             url: item.dataUrl,
@@ -1548,18 +1545,17 @@ export function NoteView() {
           createdNote = await createBlueskyPost(
             targetAcc,
             rawNote,
-            cwEnabled() ? rawCw : null,
-            endMizuna(),
+            step.cwEnabled ? rawCw : null,
+            stepEndMizuna,
             {
-              files: localFiles,
-              fileAlts: localFileAlts,
-              selfLabels: blueskyLabels(),
+              files: filesToSend,
+              fileAlts: altsToSend,
+              selfLabels: step.blueskyLabels,
               fallbackFiles,
-              replyNote: replyTargetNote(),
+              replyNote,
             }
           );
         } else if (isMastodonAccount(targetAcc)) {
-          setSendingStatus(t('note.submitting'));
           const fallbackFiles: MisskeyFile[] = images.map((item) => ({
             id: item.driveFileId || item.id,
             url: item.dataUrl,
@@ -1570,24 +1566,78 @@ export function NoteView() {
           }));
           createdNote = await createMastodonStatus(
             targetAcc,
-            rawNote,
-            cwEnabled() ? rawCw : null,
+            misskeyNoteText,
+            misskeyCwText,
             visibility(),
-            endMizuna(),
+            stepEndMizuna,
             {
-              files: localFiles,
-              fileAlts: localFileAlts,
+              files: filesToSend,
+              fileAlts: altsToSend,
               fallbackFiles,
-              replyNote: replyTargetNote(),
+              replyNote,
               poll: pollParam,
             }
           );
         } else {
-          const fileIds = await resolveMisskeyFileIds(targetAcc, (status) =>
-            setSendingStatus(status)
-          );
+          let fileIds: string[] | undefined;
+          if (images.length > 0) {
+            const canReuseMainDriveIds = targetAcc.id === user.id;
+            const filesToUpload: File[] = [];
+            const sensitiveToUpload: boolean[] = [];
+            const foldersToUpload: (string | null)[] = [];
+            for (const item of images) {
+              if (canReuseMainDriveIds && item.driveFileId) continue;
+              filesToUpload.push(
+                item.driveFileId
+                  ? driveFetchedFiles.get(item.id) ?? item.file
+                  : item.compressedFile ?? item.file
+              );
+              sensitiveToUpload.push(Boolean(item.isSensitive));
+              foldersToUpload.push(item.uploadFolderId ?? uploadFolderId() ?? null);
+            }
 
-          setSendingStatus(t('note.submitting'));
+            let uploadedIds: string[] = [];
+            if (filesToUpload.length > 0) {
+              const imageRate = Math.min(90, Math.max(0, settings().image_compression_rate ?? 25));
+              uploadedIds = await uploadImagesToDrive(
+                filesToUpload,
+                targetAcc,
+                onStatus,
+                sensitiveToUpload,
+                canReuseMainDriveIds ? foldersToUpload : undefined,
+                {
+                  skipCompression: settings().image_compression_enabled === false,
+                  imageQuality: Math.min(1, Math.max(0.1, (100 - imageRate) / 100)),
+                }
+              );
+            }
+            if (canReuseMainDriveIds) {
+              const driveSensitiveUpdates = images.filter(
+                (item) =>
+                  Boolean(item.driveFileId) &&
+                  Boolean(item.isSensitive) !== Boolean(item.initialDriveSensitive)
+              );
+              if (driveSensitiveUpdates.length > 0) {
+                await Promise.all(
+                  driveSensitiveUpdates.map((item) =>
+                    updateMisskeyDriveFileSensitive(
+                      targetAcc,
+                      item.driveFileId!,
+                      Boolean(item.isSensitive)
+                    )
+                  )
+                );
+              }
+            }
+            let uploadCursor = 0;
+            fileIds = images.map((item) => {
+              if (canReuseMainDriveIds && item.driveFileId) {
+                return item.driveFileId;
+              }
+              return uploadedIds[uploadCursor++];
+            });
+          }
+
           const fallbackFiles: MisskeyFile[] = images.map((item, idx) => ({
             id: fileIds?.[idx] || item.driveFileId || item.id,
             url: item.dataUrl,
@@ -1600,14 +1650,14 @@ export function NoteView() {
 
           createdNote = await createMisskeyNote(
             targetAcc,
-            rawNote,
-            cwEnabled() ? rawCw : null,
+            misskeyNoteText,
+            misskeyCwText,
             visibility(),
-            endMizuna(),
+            stepEndMizuna,
             fileIds,
-            replyTargetNote()?.id,
+            replyNote?.id,
             {
-              replyNote: replyTargetNote(),
+              replyNote,
               files: fallbackFiles,
               localOnly: localOnly(),
               poll: pollParam,
@@ -1615,14 +1665,51 @@ export function NoteView() {
           );
         }
 
-        // fetch を行わずに投稿履歴の先頭にそのまま反映する
         prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
-        recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+        recordUsedHashtags(targetAcc.address, rawNote, step.cwEnabled ? rawCw : null);
         if (!isBlueskyAccount(targetAcc)) {
-          recordUsedCustomEmojis(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
+          recordUsedCustomEmojis(targetAcc.address, misskeyNoteText, misskeyCwText);
+        }
+        return createdNote;
+      };
+
+      if (targets.length === 1) {
+        const targetAcc = targets[0];
+        let currentReplyNote: MisskeyNote | null = replyTargetNote();
+        let sentCount = 0;
+
+        try {
+          for (let i = 0; i < steps.length; i++) {
+            setSendingStatus(
+              isThread ? `${t('note.submitting')} (${i + 1}/${steps.length})` : t('note.submitting')
+            );
+            const created = await sendSingleStepToAccount(
+              targetAcc,
+              steps[i],
+              i,
+              currentReplyNote,
+              (status) => setSendingStatus(isThread ? `${status} (${i + 1}/${steps.length})` : status)
+            );
+            currentReplyNote = created;
+            sentCount++;
+          }
+        } catch (err) {
+          if (isThread && sentCount > 0) {
+            console.error('Thread partial failure:', err);
+            consumeSentThreadPrefix(sentCount);
+            showToast(
+              t('note.thread_partial_failed', { sent: sentCount, failedIndex: sentCount + 1 }),
+              'warning'
+            );
+            return;
+          }
+          throw err;
         }
 
-        showToast(t('note.sent'), 'success');
+        showToast(
+          isThread ? t('note.thread_sent', { count: steps.length }) : t('note.sent'),
+          'success'
+        );
         setFailedPostAccountIds([]);
         clearNoteForm(false);
         setUploadFolderId(null);
@@ -1636,101 +1723,20 @@ export function NoteView() {
         let completedTargets = 0;
         const totalTargets = targets.length;
         setSendingStatus(`${t('note.submitting')} (0/${totalTargets})`);
-        const includesBluesky = targets.some((acc) => isBlueskyAccount(acc));
-        const misskeyNoteText = includesBluesky
-          ? prependHttpsToSchemelessUrls(rawNote)
-          : rawNote;
-        const misskeyCwText = cwEnabled()
-          ? includesBluesky && rawCw
-            ? prependHttpsToSchemelessUrls(rawCw)
-            : rawCw
-          : null;
+
         const results = await Promise.allSettled(
           targets.map(async (targetAcc) => {
             try {
-            if (isBlueskyAccount(targetAcc)) {
-              const accFallbackFiles: MisskeyFile[] = images.map((item) => ({
-                id: item.driveFileId || item.id,
-                url: item.dataUrl,
-                thumbnailUrl: item.thumbUrl || item.dataUrl,
-                name: item.name,
-                type: item.file.type || 'image/webp',
-                size: item.compressedSize ?? item.originalSize,
-              }));
-              const createdNote = await createBlueskyPost(
-                targetAcc,
-                rawNote,
-                cwEnabled() ? rawCw : null,
-                endMizuna(),
-                {
-                  files: allTargetFiles,
-                  fileAlts: allTargetAlts,
-                  selfLabels: blueskyLabels(),
-                  fallbackFiles: accFallbackFiles,
-                }
-              );
-              prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
-              return targetAcc;
-            }
-
-            if (isMastodonAccount(targetAcc)) {
-              const accFallbackFiles: MisskeyFile[] = images.map((item) => ({
-                id: item.driveFileId || item.id,
-                url: item.dataUrl,
-                thumbnailUrl: item.thumbUrl || item.dataUrl,
-                name: item.name,
-                type: item.file.type || 'image/webp',
-                size: item.compressedSize ?? item.originalSize,
-              }));
-              const createdNote = await createMastodonStatus(
-                targetAcc,
-                misskeyNoteText,
-                misskeyCwText,
-                visibility(),
-                endMizuna(),
-                {
-                  files: allTargetFiles,
-                  fileAlts: allTargetAlts,
-                  fallbackFiles: accFallbackFiles,
-                  poll: pollParam,
-                }
-              );
-              prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
-              recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
-              recordUsedCustomEmojis(targetAcc.address, misskeyNoteText, misskeyCwText);
-              return targetAcc;
-            }
-
-            const accFileIds = await resolveMisskeyFileIds(targetAcc);
-
-            const accFallbackFiles: MisskeyFile[] = images.map((item, idx) => ({
-              id: accFileIds?.[idx] || item.driveFileId || item.id,
-              url: item.dataUrl,
-              thumbnailUrl: item.thumbUrl || item.dataUrl,
-              name: item.name,
-              type: item.file.type || 'image/webp',
-              size: item.compressedSize ?? item.originalSize,
-              ...(item.isSensitive ? { isSensitive: true } : {}),
-            }));
-
-            const createdNote = await createMisskeyNote(
-              targetAcc,
-              misskeyNoteText,
-              misskeyCwText,
-              visibility(),
-              endMizuna(),
-              accFileIds,
-              undefined,
-              {
-                files: accFallbackFiles,
-                localOnly: localOnly(),
-                poll: pollParam,
+              let currentReplyNote: MisskeyNote | null = null;
+              for (let i = 0; i < steps.length; i++) {
+                currentReplyNote = await sendSingleStepToAccount(
+                  targetAcc,
+                  steps[i],
+                  i,
+                  currentReplyNote
+                );
               }
-            );
-            prependNoteToHistoryCache(getAccountCacheKey(targetAcc), createdNote);
-            recordUsedHashtags(targetAcc.address, rawNote, cwEnabled() ? rawCw : null);
-            recordUsedCustomEmojis(targetAcc.address, misskeyNoteText, misskeyCwText);
-            return targetAcc;
+              return targetAcc;
             } finally {
               completedTargets++;
               setSendingStatus(`${t('note.submitting')} (${completedTargets}/${totalTargets})`);
@@ -2439,6 +2445,105 @@ export function NoteView() {
           )}
         </Show>
 
+        {/* スレッドステップバー（2件以上の連続投稿時のみ表示） */}
+        <Show when={threadSteps().length > 0}>
+          <div class="mizuna-thread-bar" role="region" aria-label={t('note.thread_label')}>
+            <div class="mizuna-thread-bar-header">
+              <div class="mizuna-thread-bar-title">
+                <i>format_list_numbered</i>
+                <span>
+                  {t('note.thread_label')} ({activeThreadIndex() + 1}/{threadSteps().length})
+                </span>
+              </div>
+              <div class="mizuna-thread-bar-actions">
+                <button
+                  type="button"
+                  class="mizuna-thread-action-btn"
+                  disabled={activeThreadIndex() <= 0}
+                  onClick={() => moveThreadStep(activeThreadIndex(), -1)}
+                  title={t('note.thread_move_prev')}
+                  aria-label={t('note.thread_move_prev')}
+                >
+                  <i>chevron_left</i>
+                </button>
+                <button
+                  type="button"
+                  class="mizuna-thread-action-btn"
+                  disabled={activeThreadIndex() >= threadSteps().length - 1}
+                  onClick={() => moveThreadStep(activeThreadIndex(), 1)}
+                  title={t('note.thread_move_next')}
+                  aria-label={t('note.thread_move_next')}
+                >
+                  <i>chevron_right</i>
+                </button>
+                <button
+                  type="button"
+                  class="mizuna-thread-action-btn is-danger"
+                  onClick={() => removeThreadStep(activeThreadIndex())}
+                  title={t('note.thread_remove_step')}
+                  aria-label={t('note.thread_remove_step')}
+                >
+                  <i>delete_outline</i>
+                </button>
+              </div>
+            </div>
+            <div class="mizuna-thread-pills" role="tablist" aria-label={t('note.thread_label')}>
+              <For each={threadSteps()}>
+                {(step, idx) => {
+                  const isActive = () => activeThreadIndex() === idx();
+                  const stepText = () => (isActive() ? noteText() : step.text);
+                  const stepMediaCount = () =>
+                    isActive() ? attachedImages().length : step.attachedImages.length;
+                  const stepCharLen = () =>
+                    platformCaps().usesGraphemeCount
+                      ? countBlueskyGraphemes(stepText())
+                      : stepText().length;
+                  const isLast = () => idx() === threadSteps().length - 1;
+                  const stepLimit = () =>
+                    endMizuna() && isLast()
+                      ? Math.max(1, platformCaps().maxChars - 14)
+                      : platformCaps().maxChars;
+                  const isOverLimit = () => stepCharLen() > stepLimit();
+                  return (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive() ? 'true' : 'false'}
+                      class={`mizuna-thread-pill ${isActive() ? 'is-active' : ''} ${isOverLimit() ? 'is-over-limit' : ''}`}
+                      onClick={() => {
+                        switchThreadStep(idx());
+                        noteInputRef?.focus();
+                      }}
+                    >
+                      <span class="mizuna-thread-pill-num">{idx() + 1}</span>
+                      <Show when={stepMediaCount() > 0}>
+                        <i class="mizuna-thread-pill-media">image</i>
+                      </Show>
+                      <Show when={stepText().trim().length > 0}>
+                        <span class="mizuna-thread-pill-preview">{stepText().trim()}</span>
+                      </Show>
+                    </button>
+                  );
+                }}
+              </For>
+              <Show when={threadSteps().length < MAX_THREAD_STEPS}>
+                <button
+                  type="button"
+                  class="mizuna-thread-pill is-add"
+                  onClick={() => {
+                    addThreadStep();
+                    noteInputRef?.focus();
+                  }}
+                  title={t('note.thread_add_tip')}
+                  aria-label={t('note.thread_add_tip')}
+                >
+                  <i>add</i>
+                </button>
+              </Show>
+            </div>
+          </div>
+        </Show>
+
         {/* MFM ツールバー */}
         <Show when={platformCaps().supportsMfm}>
         <div class="mizuna-composer-subbar">
@@ -3111,34 +3216,6 @@ export function NoteView() {
         {/* コンポーザー下部ツールバー */}
         <div class="mizuna-composer-footer">
           <div class="mizuna-tool-group">
-            {/* CWトグル */}
-            <Show when={platformCaps().supportsCw}>
-            <HoldHoverTip label={t('note.cw_tip')} sublabel={t('note.cw_tip_sub')} placement="top">
-              <button
-                type="button"
-                id="cw"
-                class={`mizuna-tool-chip ${cwEnabled() ? 'is-active' : ''}`}
-                onClick={() => setCwEnabled((prev) => !prev)}
-              >
-                <i>visibility_off</i>
-                <span>CW</span>
-              </button>
-            </HoldHoverTip>
-            </Show>
-
-            {/* (from Mizuna) トグル */}
-            <HoldHoverTip label={t('note.mizuna_tip')} sublabel={t('note.mizuna_tip_sub')} placement="top">
-              <button
-                type="button"
-                id="note_end_mizuna_checkbox"
-                class={`mizuna-tool-chip ${endMizuna() ? 'is-active' : ''}`}
-                onClick={() => setEndMizuna((prev) => !prev)}
-              >
-                <i>auto_awesome</i>
-                <span>Mizuna</span>
-              </button>
-            </HoldHoverTip>
-
             {/* 画像選択ボタン */}
             <HoldHoverTip
               label={isImageSupported() ? t('note.attach_image_tip') : '画像添付非対応'}
@@ -3152,7 +3229,7 @@ export function NoteView() {
               <button
                 type="button"
                 id="select_picture_button"
-                class={`mizuna-tool-chip ${attachedImages().length > 0 ? 'has-badge' : ''} ${!isImageSupported() ? 'is-disabled' : ''}`}
+                class={`mizuna-tool-icon-action ${attachedImages().length > 0 ? 'has-badge is-active' : ''} ${!isImageSupported() ? 'is-disabled' : ''}`}
                 disabled={!isImageSupported()}
                 onClick={() => {
                   if (!isImageSupported()) {
@@ -3172,10 +3249,123 @@ export function NoteView() {
                 aria-label={isImageSupported() ? t('note.attach_image_label') : '画像添付非対応'}
               >
                 <i>image</i>
-                <span>{t('note.attach_image_label')}</span>
                 <Show when={attachedImages().length > 0}>
-                  <span class="mizuna-chip-count">{attachedImages().length}</span>
+                  <span class="mizuna-icon-badge">{attachedImages().length}</span>
                 </Show>
+              </button>
+            </HoldHoverTip>
+
+            {/* アンケートトグル */}
+            <Show when={platformCaps().supportsPoll}>
+              <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
+                <button
+                  type="button"
+                  id="poll_toggle_button"
+                  class={`mizuna-tool-icon-action ${pollEnabled() ? 'is-active' : ''}`}
+                  aria-pressed={pollEnabled() ? 'true' : 'false'}
+                  onClick={() => setPollEnabled((prev) => !prev)}
+                  aria-label={t('note.poll_label')}
+                >
+                  <i>poll</i>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
+            {/* CWトグル */}
+            <Show when={platformCaps().supportsCw}>
+              <HoldHoverTip label={t('note.cw_tip')} sublabel={t('note.cw_tip_sub')} placement="top">
+                <button
+                  type="button"
+                  id="cw"
+                  class={`mizuna-tool-icon-action ${cwEnabled() ? 'is-active' : ''}`}
+                  aria-pressed={cwEnabled() ? 'true' : 'false'}
+                  onClick={() => setCwEnabled((prev) => !prev)}
+                  aria-label="閲覧注意 (CW)"
+                >
+                  <i>visibility_off</i>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
+            {/* カスタム絵文字選択ボタン */}
+            <Show when={platformCaps().supportsCustomEmoji}>
+              <HoldHoverTip
+                label={
+                  settings().is_enable_custom_emoji
+                    ? t('note.custom_emoji_tip')
+                    : t('note.custom_emoji_disabled_tip')
+                }
+                sublabel={
+                  settings().is_enable_custom_emoji
+                    ? t('note.custom_emoji_tip_sub')
+                    : t('note.custom_emoji_disabled_tip_sub')
+                }
+                placement="top"
+              >
+                <button
+                  type="button"
+                  id="select_custom_emoji_button"
+                  class={`mizuna-tool-icon-action ${isCustomEmojiPickerOpen() ? 'is-active' : ''}`}
+                  onClick={handleOpenCustomEmoji}
+                  aria-label={t('note.custom_emoji_label')}
+                >
+                  <i>add_reaction</i>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
+            {/* スレッド追加ボタン */}
+            <HoldHoverTip label={t('note.thread_add_tip')} sublabel={t('note.thread_add_tip_sub')} placement="top">
+              <button
+                type="button"
+                id="add_thread_button"
+                class={`mizuna-tool-icon-action ${threadSteps().length > 0 ? 'is-active' : ''}`}
+                disabled={threadSteps().length >= MAX_THREAD_STEPS}
+                onClick={() => {
+                  addThreadStep();
+                  noteInputRef?.focus();
+                }}
+                aria-label={t('note.thread_add_label')}
+              >
+                <i>playlist_add</i>
+                <Show when={threadSteps().length > 0}>
+                  <span class="mizuna-icon-badge">{threadSteps().length}</span>
+                </Show>
+              </button>
+            </HoldHoverTip>
+
+            {/* (from Mizuna) トグル */}
+            <HoldHoverTip label={t('note.mizuna_tip')} sublabel={t('note.mizuna_tip_sub')} placement="top">
+              <button
+                type="button"
+                id="note_end_mizuna_checkbox"
+                class={`mizuna-tool-icon-action ${endMizuna() ? 'is-active' : ''}`}
+                aria-pressed={endMizuna() ? 'true' : 'false'}
+                onClick={() => setEndMizuna((prev) => !prev)}
+                aria-label="(from Mizuna) を付ける"
+              >
+                <svg
+                  class="mizuna-brand-svg-icon"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="10.2" stroke="currentColor" stroke-width="1.6" />
+                  <text
+                    x="12"
+                    y="14"
+                    text-anchor="middle"
+                    fill="currentColor"
+                    font-family="Inter, system-ui, -apple-system, sans-serif"
+                    font-size="5.6"
+                    font-weight="700"
+                    letter-spacing="-0.2"
+                  >
+                    mizuna
+                  </text>
+                </svg>
               </button>
             </HoldHoverTip>
 
@@ -3185,61 +3375,16 @@ export function NoteView() {
                 <button
                   type="button"
                   id="bluesky_labels_button"
-                  class={`mizuna-tool-chip ${isBlueskyLabelPanelOpen() || blueskyLabels().length > 0 ? 'is-active' : ''}`}
+                  class={`mizuna-tool-icon-action ${isBlueskyLabelPanelOpen() || blueskyLabels().length > 0 ? 'is-active' : ''}`}
                   onClick={() => setIsBlueskyLabelPanelOpen((prev) => !prev)}
                   aria-label="コンテンツラベル"
                 >
                   <i>label</i>
-                  <span>ラベル</span>
                   <Show when={blueskyLabels().length > 0}>
-                    <span class="mizuna-chip-count">{blueskyLabels().length}</span>
+                    <span class="mizuna-icon-badge">{blueskyLabels().length}</span>
                   </Show>
                 </button>
               </HoldHoverTip>
-            </Show>
-
-            {/* カスタム絵文字選択ボタン */}
-            <Show when={platformCaps().supportsCustomEmoji}>
-            <HoldHoverTip
-              label={
-                settings().is_enable_custom_emoji
-                  ? t('note.custom_emoji_tip')
-                  : t('note.custom_emoji_disabled_tip')
-              }
-              sublabel={
-                settings().is_enable_custom_emoji
-                  ? t('note.custom_emoji_tip_sub')
-                  : t('note.custom_emoji_disabled_tip_sub')
-              }
-              placement="top"
-            >
-              <button
-                type="button"
-                id="select_custom_emoji_button"
-                class={`mizuna-tool-chip ${isCustomEmojiPickerOpen() ? 'is-active' : ''}`}
-                onClick={handleOpenCustomEmoji}
-                aria-label={t('note.custom_emoji_label')}
-              >
-                <i>add_reaction</i>
-                <span>{t('note.custom_emoji_label')}</span>
-              </button>
-            </HoldHoverTip>
-            </Show>
-
-            {/* アンケートトグル */}
-            <Show when={platformCaps().supportsPoll}>
-            <HoldHoverTip label={t('note.poll_tip')} sublabel={t('note.poll_tip_sub')} placement="top">
-              <button
-                type="button"
-                id="poll_toggle_button"
-                class={`mizuna-tool-chip ${pollEnabled() ? 'is-active' : ''}`}
-                onClick={() => setPollEnabled((prev) => !prev)}
-                aria-label={t('note.poll_label')}
-              >
-                <i>poll</i>
-                <span>{t('note.poll_label')}</span>
-              </button>
-            </HoldHoverTip>
             </Show>
 
             {/* フォームクリアボタン */}
@@ -3247,11 +3392,46 @@ export function NoteView() {
               <button
                 type="button"
                 id="form_clear_button"
-                class="mizuna-tool-icon-btn"
+                class="mizuna-tool-icon-action is-danger"
                 onClick={() => {
-                  clearNoteForm(true);
-                  setMultiAccountIds([]);
-                  if (fileInputRef) fileInputRef.value = '';
+                  const executeClear = () => {
+                    clearNoteForm(true);
+                    setMultiAccountIds([]);
+                    if (fileInputRef) fileInputRef.value = '';
+                  };
+                  const hasContent =
+                    noteText().trim().length > 0 ||
+                    cwText().trim().length > 0 ||
+                    attachedImages().length > 0 ||
+                    threadSteps().length > 0 ||
+                    pollEnabled() ||
+                    Boolean(replyTargetNote()) ||
+                    multiAccountIds().length > 0;
+                  if (!hasContent) {
+                    executeClear();
+                    return;
+                  }
+                  openDialog({
+                    title: '入力内容をクリアしますか？',
+                    icon: 'delete_sweep',
+                    tone: 'danger',
+                    contentText: '入力中のテキスト・添付ファイル・スレッド・アンケートがすべて消去されます。',
+                    buttons: [
+                      {
+                        label: 'キャンセル',
+                        variant: 'border',
+                        onClick: closeDialog,
+                      },
+                      {
+                        label: 'クリアする',
+                        variant: 'error',
+                        onClick: () => {
+                          closeDialog();
+                          executeClear();
+                        },
+                      },
+                    ],
+                  });
                 }}
                 aria-label={t('note.clear_form_tip')}
               >
@@ -3353,7 +3533,11 @@ export function NoteView() {
                   </>
                 }
               >
-                <span>{t('note.submit')}</span>
+                <span>
+                  {threadSteps().length > 1
+                    ? t('note.submit_thread', { count: threadSteps().length })
+                    : t('note.submit')}
+                </span>
                 <i>send</i>
               </Show>
             </button>

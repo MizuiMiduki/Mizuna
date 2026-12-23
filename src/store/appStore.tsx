@@ -82,6 +82,26 @@ export type ViewType =
 export type VisibilityType = 'public' | 'home' | 'followers';
 export type ToastType = 'success' | 'info' | 'warning' | 'error';
 
+export interface ThreadStepItem {
+  id: string;
+  text: string;
+  cwEnabled: boolean;
+  cwText: string;
+  attachedImages: AttachedImageItem[];
+  blueskyLabels: BlueskySelfLabel[];
+  pollEnabled: boolean;
+  pollChoices: string[];
+  pollMultiple: boolean;
+  pollExpiredAfter: number | null;
+  pollExpirationMode: PollExpirationMode;
+  pollCustomDays: number;
+  pollCustomHours: number;
+  pollCustomMinutes: number;
+  pollExpiresAtLocal: string;
+}
+
+export const MAX_THREAD_STEPS = 15;
+
 export interface ToastItem {
   id: string;
   type: ToastType;
@@ -234,6 +254,16 @@ interface AppContextValue {
   moveAttachedImage: (id: string, direction: -1 | 1) => void;
   clearNoteForm: (showNotification?: boolean) => void;
 
+  // スレッド投稿状態
+  threadSteps: Accessor<ThreadStepItem[]>;
+  activeThreadIndex: Accessor<number>;
+  getAllThreadSteps: () => ThreadStepItem[];
+  addThreadStep: () => void;
+  switchThreadStep: (index: number) => void;
+  removeThreadStep: (index: number) => void;
+  moveThreadStep: (index: number, direction: -1 | 1) => void;
+  consumeSentThreadPrefix: (sentCount: number) => void;
+
   // 下書き保存・復帰
   drafts: Accessor<DraftRecord[]>;
   draftCount: Accessor<number>;
@@ -370,6 +400,8 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [localOnly, setLocalOnly] = createSignal(false);
   const [endMizuna, setEndMizuna] = createSignal(false);
   const [attachedImages, setAttachedImages] = createSignal<AttachedImageItem[]>([]);
+  const [threadSteps, setThreadSteps] = createSignal<ThreadStepItem[]>([]);
+  const [activeThreadIndex, setActiveThreadIndex] = createSignal(0);
   const [compressionProgressMap, setCompressionProgressMap] = createSignal<Record<string, number>>({});
   const getCompressionProgress = (id: string): number | undefined => compressionProgressMap()[id];
   const clearCompressionProgress = (id: string) => {
@@ -1540,18 +1572,32 @@ export function AppProvider(props: { children: JSX.Element }) {
       const compressionEnabled = settings().video_compression_enabled !== false;
       const videoRate = Math.min(90, Math.max(0, settings().video_compression_rate ?? 25));
 
+      const updateAttachedItemEverywhere = (
+        targetId: string,
+        updater: (img: AttachedImageItem) => AttachedImageItem
+      ) => {
+        setAttachedImages((prev) => prev.map((img) => (img.id === targetId ? updater(img) : img)));
+        setThreadSteps((prev) =>
+          prev.length === 0
+            ? prev
+            : prev.map((step) => ({
+                ...step,
+                attachedImages: step.attachedImages.map((img) =>
+                  img.id === targetId ? updater(img) : img
+                ),
+              }))
+        );
+      };
+
       const thumbTask = createVideoThumbnailUrl(fallbackUrl).then((videoThumb) => {
         let alive = false;
-        setAttachedImages((prev) =>
-          prev.map((img) => {
-            if (img.id !== id) return img;
-            alive = true;
-            return {
-              ...img,
-              thumbUrl: videoThumb,
-            };
-          })
-        );
+        updateAttachedItemEverywhere(id, (img) => {
+          alive = true;
+          return {
+            ...img,
+            thumbUrl: videoThumb,
+          };
+        });
         if (!alive && videoThumb) {
           URL.revokeObjectURL(videoThumb);
         }
@@ -1560,11 +1606,11 @@ export function AppProvider(props: { children: JSX.Element }) {
 
       if (!compressionEnabled) {
         await thumbTask;
-        setAttachedImages((prev) =>
-          prev.map((img) =>
-            img.id === id ? { ...img, compressedFile: file, compressedSize: file.size } : img
-          )
-        );
+        updateAttachedItemEverywhere(id, (img) => ({
+          ...img,
+          compressedFile: file,
+          compressedSize: file.size,
+        }));
         return;
       }
 
@@ -1580,17 +1626,11 @@ export function AppProvider(props: { children: JSX.Element }) {
         },
       }).then((compressedVideo) => {
         clearCompressionProgress(id);
-        setAttachedImages((prev) =>
-          prev.map((img) =>
-            img.id === id
-              ? {
-                  ...img,
-                  compressedFile: compressedVideo,
-                  compressedSize: compressedVideo.size,
-                }
-              : img
-          )
-        );
+        updateAttachedItemEverywhere(id, (img) => ({
+          ...img,
+          compressedFile: compressedVideo,
+          compressedSize: compressedVideo.size,
+        }));
       });
 
       await Promise.all([thumbTask, compressTask]);
@@ -1599,10 +1639,21 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     // 画像・動画以外の一般ファイルはサムネイル生成・圧縮を行わずそのまま添付する
     if (!isImageMimeType(file.type, file.name)) {
-      setAttachedImages((prev) =>
-        prev.map((img) =>
-          img.id === id ? { ...img, compressedFile: file, compressedSize: file.size } : img
-        )
+      const targetUpdater = (img: AttachedImageItem): AttachedImageItem => ({
+        ...img,
+        compressedFile: file,
+        compressedSize: file.size,
+      });
+      setAttachedImages((prev) => prev.map((img) => (img.id === id ? targetUpdater(img) : img)));
+      setThreadSteps((prev) =>
+        prev.length === 0
+          ? prev
+          : prev.map((step) => ({
+              ...step,
+              attachedImages: step.attachedImages.map((img) =>
+                img.id === id ? targetUpdater(img) : img
+              ),
+            }))
       );
       return;
     }
@@ -1617,17 +1668,40 @@ export function AppProvider(props: { children: JSX.Element }) {
       })
     );
     if (!alive) {
+      setThreadSteps((prev) =>
+        prev.length === 0
+          ? prev
+          : prev.map((step) => ({
+              ...step,
+              attachedImages: step.attachedImages.map((img) => {
+                if (img.id !== id) return img;
+                alive = true;
+                return { ...img, thumbUrl };
+              }),
+            }))
+      );
+    }
+    if (!alive) {
       if (thumbUrl !== fallbackUrl) URL.revokeObjectURL(thumbUrl);
       return;
     }
 
     if (settings().image_compression_enabled === false || file.type === 'image/webp') {
-      setAttachedImages((prev) =>
-        prev.map((img) =>
-          img.id === id
-            ? { ...img, compressedFile: file, compressedSize: file.size }
-            : img
-        )
+      const doneUpdater = (img: AttachedImageItem): AttachedImageItem => ({
+        ...img,
+        compressedFile: file,
+        compressedSize: file.size,
+      });
+      setAttachedImages((prev) => prev.map((img) => (img.id === id ? doneUpdater(img) : img)));
+      setThreadSteps((prev) =>
+        prev.length === 0
+          ? prev
+          : prev.map((step) => ({
+              ...step,
+              attachedImages: step.attachedImages.map((img) =>
+                img.id === id ? doneUpdater(img) : img
+              ),
+            }))
       );
       return;
     }
@@ -1636,12 +1710,21 @@ export function AppProvider(props: { children: JSX.Element }) {
       const imageRate = Math.min(90, Math.max(0, settings().image_compression_rate ?? 25));
       const imageQuality = Math.min(1, Math.max(0.1, (100 - imageRate) / 100));
       const compressed = await compressAndConvertToWebP(file, imageQuality);
-      setAttachedImages((prev) =>
-        prev.map((img) =>
-          img.id === id
-            ? { ...img, compressedFile: compressed, compressedSize: compressed.size }
-            : img
-        )
+      const doneUpdater = (img: AttachedImageItem): AttachedImageItem => ({
+        ...img,
+        compressedFile: compressed,
+        compressedSize: compressed.size,
+      });
+      setAttachedImages((prev) => prev.map((img) => (img.id === id ? doneUpdater(img) : img)));
+      setThreadSteps((prev) =>
+        prev.length === 0
+          ? prev
+          : prev.map((step) => ({
+              ...step,
+              attachedImages: step.attachedImages.map((img) =>
+                img.id === id ? doneUpdater(img) : img
+              ),
+            }))
       );
     } catch (err) {
       console.warn('Pre-compression failed:', err);
@@ -1972,6 +2055,146 @@ export function AppProvider(props: { children: JSX.Element }) {
     });
   };
 
+  const createEmptyThreadStep = (): ThreadStepItem => ({
+    id: `thread-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    text: '',
+    cwEnabled: false,
+    cwText: '',
+    attachedImages: [],
+    blueskyLabels: [],
+    pollEnabled: false,
+    pollChoices: ['', ''],
+    pollMultiple: false,
+    pollExpiredAfter: 86400000,
+    pollExpirationMode: 'preset',
+    pollCustomDays: 0,
+    pollCustomHours: 1,
+    pollCustomMinutes: 0,
+    pollExpiresAtLocal: '',
+  });
+
+  const captureCurrentThreadStep = (existingId?: string): ThreadStepItem => ({
+    id: existingId || `thread-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    text: noteText(),
+    cwEnabled: cwEnabled(),
+    cwText: cwText(),
+    attachedImages: attachedImages(),
+    blueskyLabels: blueskyLabels(),
+    pollEnabled: pollEnabled(),
+    pollChoices: [...pollChoices()],
+    pollMultiple: pollMultiple(),
+    pollExpiredAfter: pollExpiredAfter(),
+    pollExpirationMode: pollExpirationMode(),
+    pollCustomDays: pollCustomDays(),
+    pollCustomHours: pollCustomHours(),
+    pollCustomMinutes: pollCustomMinutes(),
+    pollExpiresAtLocal: pollExpiresAtLocal(),
+  });
+
+  const applyThreadStepToForm = (step: ThreadStepItem) => {
+    setNoteText(step.text);
+    setCwEnabled(step.cwEnabled);
+    setCwText(step.cwText);
+    setAttachedImages(step.attachedImages);
+    setBlueskyLabels(step.blueskyLabels);
+    setPollEnabled(step.pollEnabled);
+    setPollChoices(step.pollChoices.length >= 2 ? [...step.pollChoices] : ['', '']);
+    setPollMultiple(step.pollMultiple);
+    setPollExpiredAfter(step.pollExpiredAfter);
+    setPollExpirationMode(step.pollExpirationMode);
+    setPollCustomDays(step.pollCustomDays);
+    setPollCustomHours(step.pollCustomHours);
+    setPollCustomMinutes(step.pollCustomMinutes);
+    setPollExpiresAtLocal(step.pollExpiresAtLocal);
+  };
+
+  const getAllThreadSteps = (): ThreadStepItem[] => {
+    const steps = threadSteps();
+    if (steps.length === 0) {
+      return [captureCurrentThreadStep()];
+    }
+    const idx = Math.min(Math.max(0, activeThreadIndex()), steps.length - 1);
+    return steps.map((step, i) => (i === idx ? captureCurrentThreadStep(step.id) : step));
+  };
+
+  const addThreadStep = () => {
+    const currentList = getAllThreadSteps();
+    if (currentList.length >= MAX_THREAD_STEPS) {
+      showToast(t('note.thread_limit_reached', { max: MAX_THREAD_STEPS }), 'warning');
+      return;
+    }
+    const nextStep = createEmptyThreadStep();
+    const updated = [...currentList, nextStep];
+    setThreadSteps(updated);
+    setActiveThreadIndex(updated.length - 1);
+    applyThreadStepToForm(nextStep);
+  };
+
+  const switchThreadStep = (index: number) => {
+    const currentList = getAllThreadSteps();
+    if (index < 0 || index >= currentList.length || index === activeThreadIndex()) return;
+    setThreadSteps(currentList);
+    setActiveThreadIndex(index);
+    applyThreadStepToForm(currentList[index]);
+  };
+
+  const removeThreadStep = (index: number) => {
+    const currentList = getAllThreadSteps();
+    if (currentList.length <= 1 || index < 0 || index >= currentList.length) return;
+    currentList[index].attachedImages.forEach(revokeAttachedUrls);
+    const remaining = currentList.filter((_, i) => i !== index);
+    if (remaining.length === 1) {
+      applyThreadStepToForm(remaining[0]);
+      setThreadSteps([]);
+      setActiveThreadIndex(0);
+      return;
+    }
+    const nextIdx = Math.min(index, remaining.length - 1);
+    setThreadSteps(remaining);
+    setActiveThreadIndex(nextIdx);
+    applyThreadStepToForm(remaining[nextIdx]);
+  };
+
+  const moveThreadStep = (index: number, direction: -1 | 1) => {
+    const currentList = getAllThreadSteps();
+    const target = index + direction;
+    if (index < 0 || index >= currentList.length || target < 0 || target >= currentList.length) {
+      return;
+    }
+    const nextList = [...currentList];
+    const [moved] = nextList.splice(index, 1);
+    nextList.splice(target, 0, moved);
+    const currentActive = activeThreadIndex();
+    if (currentActive === index) {
+      setActiveThreadIndex(target);
+    } else if (currentActive === target) {
+      setActiveThreadIndex(index);
+    }
+    setThreadSteps(nextList);
+  };
+
+  const consumeSentThreadPrefix = (sentCount: number) => {
+    if (sentCount <= 0) return;
+    const currentList = getAllThreadSteps();
+    if (sentCount >= currentList.length) {
+      clearNoteForm(false);
+      return;
+    }
+    for (let i = 0; i < sentCount; i++) {
+      currentList[i].attachedImages.forEach(revokeAttachedUrls);
+    }
+    const remaining = currentList.slice(sentCount);
+    if (remaining.length === 1) {
+      applyThreadStepToForm(remaining[0]);
+      setThreadSteps([]);
+      setActiveThreadIndex(0);
+    } else {
+      setThreadSteps(remaining);
+      setActiveThreadIndex(0);
+      applyThreadStepToForm(remaining[0]);
+    }
+  };
+
   const clearNoteForm = (showNotification = true) => {
     clearWebShareTargetStorage();
     setCwText('');
@@ -1979,6 +2202,11 @@ export function AppProvider(props: { children: JSX.Element }) {
     setReplyTargetNote(null);
     setBlueskyLabels([]);
     resetPollState();
+    setThreadSteps((prev) => {
+      prev.forEach((step) => step.attachedImages.forEach(revokeAttachedUrls));
+      return [];
+    });
+    setActiveThreadIndex(0);
     setAttachedImages((prev) => {
       prev.forEach(revokeAttachedUrls);
       return [];
@@ -2215,7 +2443,13 @@ export function AppProvider(props: { children: JSX.Element }) {
     const hasCurrentContent =
       noteText().trim().length > 0 ||
       cwText().trim().length > 0 ||
-      attachedImages().length > 0;
+      attachedImages().length > 0 ||
+      threadSteps().some(
+        (step) =>
+          step.text.trim().length > 0 ||
+          step.cwText.trim().length > 0 ||
+          step.attachedImages.length > 0
+      );
 
     if (hasCurrentContent) {
       return new Promise<boolean>((resolve) => {
@@ -2933,6 +3167,14 @@ export function AppProvider(props: { children: JSX.Element }) {
     reorderAttachedImages,
     moveAttachedImage,
     clearNoteForm,
+    threadSteps,
+    activeThreadIndex,
+    getAllThreadSteps,
+    addThreadStep,
+    switchThreadStep,
+    removeThreadStep,
+    moveThreadStep,
+    consumeSentThreadPrefix,
     drafts,
     draftCount,
     loadDrafts,
