@@ -47,7 +47,7 @@ import {
 } from '../store/historyStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { type ImageEditState } from '../utils/imageEditor';
-import { comparisonVersion, hasDrivePermission } from '../utils/version';
+import { comparisonVersion, hasDrivePermission, hasChannelPermission } from '../utils/version';
 import { renderMfm, insertMfmTag } from '../utils/mfm';
 import { prependHttpsToSchemelessUrls } from '../utils/urlLinks';
 import {
@@ -2053,6 +2053,14 @@ export function NoteView() {
   const loadChannelsForCurrentUser = async (forceRefresh = false) => {
     const user = currentUser();
     if (!user || isBlueskyAccount(user) || isMastodonAccount(user)) return;
+    if (!hasChannelPermission(user.add_mizuna_versinon)) {
+      const ver = user.add_mizuna_versinon || '?';
+      setChannelList([]);
+      setChannelLoadError(
+        `このアカウントは v6.6.0 以前（v${ver}）で追加されたため、チャンネル一覧の取得権限（read:channels）が付与されていません。アカウントを再認証してください。`
+      );
+      return;
+    }
     setIsLoadingChannels(true);
     setChannelLoadError(null);
     try {

@@ -160,6 +160,48 @@ describe('Misskey Channel Posting (v6.7.0)', () => {
     expect(container.querySelector('#channel_select_button')).toBeNull();
   });
 
+  it('shows guidance immediately without API call for accounts added in v6.6.0 or earlier', async () => {
+    const accId = Number(
+      await db.account.add({
+        platform: 'misskey',
+        token: 'legacy_tok',
+        name: 'Legacy User',
+        username: 'legacyuser',
+        address: 'misskey.legacy.test',
+        avatarurl: '',
+        add_mizuna_versinon: '6.6.0',
+      })
+    );
+    await db.setting.update(1, { select_user: accId });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const { container } = render(() => (
+      <AppProvider>
+        <NoteView />
+      </AppProvider>
+    ));
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('#channel_select_button')).not.toBeNull();
+    });
+
+    fireEvent.click(container.querySelector('#channel_select_button')!);
+
+    await vi.waitFor(() => {
+      const errEl = document.body.querySelector('.mizuna-channel-empty.is-error');
+      expect(errEl?.textContent).toContain('v6.6.0 以前（v6.6.0）');
+      expect(errEl?.textContent).toContain('read:channels');
+      expect(errEl?.textContent).toContain('アカウントを再認証');
+    });
+
+    const channelCalls = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).includes('/api/channels/')
+    );
+    expect(channelCalls).toHaveLength(0);
+    fetchSpy.mockRestore();
+  });
+
   it('shows permission guidance and re-auth button when channel endpoints return 403', async () => {
     const accId = Number(
       await db.account.add({
@@ -169,7 +211,7 @@ describe('Misskey Channel Posting (v6.7.0)', () => {
         username: 'olduser',
         address: 'misskey.perm.test',
         avatarurl: '',
-        add_mizuna_versinon: '6.6.0',
+        add_mizuna_versinon: '6.7.0',
       })
     );
     await db.setting.update(1, { select_user: accId });
