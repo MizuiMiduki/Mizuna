@@ -23,10 +23,12 @@ import {
   createDriveFolder,
   createMisskeyNote,
   fetchDriveFolders,
+  fetchMisskeyChannels,
   fetchServerHashtagList,
   updateMisskeyDriveFileSensitive,
   uploadImagesToDrive,
   type HashtagItem,
+  type MisskeyChannel,
   type MisskeyDriveFolder,
   type MisskeyFile,
   type MisskeyNote,
@@ -133,6 +135,8 @@ export function NoteView() {
     setLocalOnly,
     endMizuna,
     setEndMizuna,
+    selectedChannel,
+    setSelectedChannel,
     blueskyLabels,
     setBlueskyLabels,
     attachedImages,
@@ -1650,6 +1654,11 @@ export function NoteView() {
             ...(item.isSensitive ? { isSensitive: true } : {}),
           }));
 
+          const activeChannelTarget =
+            targets.length === 1 && stepIdx === 0 && !replyNote && caps.supportsChannels
+              ? selectedChannel()
+              : null;
+
           createdNote = await createMisskeyNote(
             targetAcc,
             misskeyNoteText,
@@ -1663,6 +1672,8 @@ export function NoteView() {
               files: fallbackFiles,
               localOnly: localOnly(),
               poll: pollParam,
+              channelId: activeChannelTarget?.id ?? null,
+              channel: activeChannelTarget,
             }
           );
         }
@@ -2018,6 +2029,64 @@ export function NoteView() {
     }
     setIsAccountPickerOpen(false);
   };
+
+  // Misskey チャンネル選択モーダル管理
+  const [isChannelPickerOpen, setIsChannelPickerOpen] = createSignal(false);
+  const [channelList, setChannelList] = createSignal<MisskeyChannel[]>([]);
+  const [isLoadingChannels, setIsLoadingChannels] = createSignal(false);
+  const [channelLoadError, setChannelLoadError] = createSignal<string | null>(null);
+  const [channelSearchQuery, setChannelSearchQuery] = createSignal('');
+  let channelPickerCardRef: HTMLDivElement | undefined;
+  let channelPickerBackdropRef: HTMLDivElement | undefined;
+
+  const filteredChannels = createMemo(() => {
+    const q = channelSearchQuery().trim().toLowerCase();
+    const list = channelList();
+    if (!q) return list;
+    return list.filter(
+      (ch) =>
+        ch.name.toLowerCase().includes(q) ||
+        (ch.description && ch.description.toLowerCase().includes(q))
+    );
+  });
+
+  const loadChannelsForCurrentUser = async (forceRefresh = false) => {
+    const user = currentUser();
+    if (!user || isBlueskyAccount(user) || isMastodonAccount(user)) return;
+    setIsLoadingChannels(true);
+    setChannelLoadError(null);
+    try {
+      const channels = await fetchMisskeyChannels(user, forceRefresh);
+      setChannelList(channels);
+    } catch (err) {
+      setChannelLoadError(err instanceof Error ? err.message : 'チャンネル一覧の取得に失敗しました');
+    } finally {
+      setIsLoadingChannels(false);
+    }
+  };
+
+  const openChannelPicker = () => {
+    setChannelSearchQuery('');
+    setIsChannelPickerOpen(true);
+    void loadChannelsForCurrentUser(false);
+  };
+
+  const closeChannelPicker = async () => {
+    if (channelPickerCardRef && channelPickerBackdropRef) {
+      await animateModalLeave(channelPickerCardRef, channelPickerBackdropRef);
+    }
+    setIsChannelPickerOpen(false);
+  };
+
+  createEffect(
+    () => isChannelPickerOpen(),
+    (open) => {
+      if (!open) return;
+      return pushModalBackHandler(() => {
+        void closeChannelPicker();
+      });
+    }
+  );
 
   const isAccountSelectedForMulti = (accountId: number | undefined): boolean => {
     if (accountId === undefined) return false;
@@ -2502,6 +2571,30 @@ export function NoteView() {
                 onClick={cancelReply}
                 title={t('history.cancel_reply')}
                 aria-label={t('history.cancel_reply')}
+              >
+                <i>close</i>
+              </button>
+            </div>
+          )}
+        </Show>
+
+        {/* チャンネル投稿先バナー (Misskey チャンネル選択時のみ表示) */}
+        <Show when={platformCaps().supportsChannels && !replyTargetNote() && selectedChannel()} keyed>
+          {(ch) => (
+            <div class="mizuna-channel-banner">
+              <div class="mizuna-channel-banner-main">
+                <i class="mizuna-channel-banner-icon">tv</i>
+                <div class="mizuna-channel-banner-content">
+                  <span class="mizuna-channel-banner-label">チャンネル投稿</span>
+                  <span class="mizuna-channel-banner-name">{ch.name}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="mizuna-reply-cancel-btn"
+                onClick={() => setSelectedChannel(null)}
+                title="チャンネル選択を解除"
+                aria-label="チャンネル選択を解除"
               >
                 <i>close</i>
               </button>
@@ -3398,6 +3491,26 @@ export function NoteView() {
               </button>
             </HoldHoverTip>
 
+            {/* Misskey チャンネル選択ボタン */}
+            <Show when={platformCaps().supportsChannels && !replyTargetNote()}>
+              <HoldHoverTip
+                label="チャンネル投稿"
+                sublabel={selectedChannel() ? `選択中: ${selectedChannel()!.name}` : '投稿先のMisskeyチャンネルを選択'}
+                placement="top"
+              >
+                <button
+                  type="button"
+                  id="channel_select_button"
+                  class={`mizuna-tool-icon-action ${selectedChannel() ? 'is-active' : ''}`}
+                  aria-pressed={selectedChannel() ? 'true' : 'false'}
+                  onClick={openChannelPicker}
+                  aria-label="チャンネル投稿"
+                >
+                  <i>tv</i>
+                </button>
+              </HoldHoverTip>
+            </Show>
+
             {/* (from Mizuna) トグル */}
             <HoldHoverTip label={t('note.mizuna_tip')} sublabel={t('note.mizuna_tip_sub')} placement="top">
               <button
@@ -3891,6 +4004,147 @@ export function NoteView() {
             </Show>
           </div>
         </div>
+        </Portal>
+      </Show>
+
+      {/* Misskey チャンネル選択モーダル */}
+      <Show when={isChannelPickerOpen()}>
+        <Portal>
+          <div class="mizuna-modal-portal" role="dialog" aria-modal="true" aria-label="チャンネルを選択">
+            <div
+              ref={(el) => {
+                channelPickerBackdropRef = el;
+              }}
+              class="mizuna-modal-backdrop"
+              onClick={() => void closeChannelPicker()}
+            />
+
+            <div
+              ref={(el) => {
+                channelPickerCardRef = el;
+                if (el) {
+                  requestAnimationFrame(() => {
+                    animateModalEnter(channelPickerCardRef, channelPickerBackdropRef);
+                  });
+                }
+              }}
+              class="mizuna-picker-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div class="mizuna-picker-header">
+                <div class="mizuna-picker-title-wrap">
+                  <div class="mizuna-picker-icon">
+                    <i>tv</i>
+                  </div>
+                  <div>
+                    <h3 class="mizuna-picker-title">チャンネルを選択</h3>
+                    <p class="mizuna-picker-sub">投稿先の Misskey チャンネルを選びます</p>
+                  </div>
+                </div>
+                <div class="mizuna-channel-header-actions">
+                  <button
+                    type="button"
+                    class="mizuna-icon-btn-sm"
+                    disabled={isLoadingChannels()}
+                    onClick={() => void loadChannelsForCurrentUser(true)}
+                    title="チャンネル一覧を再読み込み"
+                    aria-label="チャンネル一覧を再読み込み"
+                  >
+                    <i>refresh</i>
+                  </button>
+                  <button
+                    type="button"
+                    class="mizuna-icon-btn-sm"
+                    onClick={() => void closeChannelPicker()}
+                    aria-label="閉じる"
+                  >
+                    <i>close</i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="mizuna-channel-search-row">
+                <i class="mizuna-channel-search-icon">search</i>
+                <input
+                  type="text"
+                  id="channel_search_input"
+                  class="mizuna-channel-search-input"
+                  placeholder="チャンネル名で絞り込み..."
+                  value={channelSearchQuery()}
+                  onInput={(e) => setChannelSearchQuery(e.currentTarget.value)}
+                />
+                <Show when={selectedChannel()}>
+                  <button
+                    type="button"
+                    class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                    onClick={() => {
+                      setSelectedChannel(null);
+                      void closeChannelPicker();
+                    }}
+                  >
+                    解除
+                  </button>
+                </Show>
+              </div>
+
+              <div class="mizuna-picker-list">
+                <Show when={isLoadingChannels() && channelList().length === 0}>
+                  <div class="mizuna-channel-empty">
+                    <div class="mizuna-spinner small" />
+                    <span>チャンネル一覧を取得中...</span>
+                  </div>
+                </Show>
+
+                <Show when={!isLoadingChannels() && channelLoadError()}>
+                  <div class="mizuna-channel-empty is-error">
+                    <span>{channelLoadError()}</span>
+                  </div>
+                </Show>
+
+                <Show when={!isLoadingChannels() && !channelLoadError() && filteredChannels().length === 0}>
+                  <div class="mizuna-channel-empty">
+                    <span>参加中・お気に入りのチャンネルが見つかりませんでした</span>
+                  </div>
+                </Show>
+
+                <For each={filteredChannels()}>
+                  {(ch) => {
+                    const isSelected = () => selectedChannel()?.id === ch.id;
+                    return (
+                      <div class={`mizuna-picker-item ${isSelected() ? 'is-active' : ''}`}>
+                        <button
+                          type="button"
+                          class="mizuna-picker-item-main"
+                          onClick={() => {
+                            setSelectedChannel(ch);
+                            void closeChannelPicker();
+                          }}
+                        >
+                          <div
+                            class="mizuna-channel-item-badge"
+                            style={ch.color ? { 'background-color': ch.color } : undefined}
+                          >
+                            <i>tv</i>
+                          </div>
+                          <div class="mizuna-picker-user">
+                            <div class="mizuna-picker-name-row">
+                              <span class="mizuna-picker-name">{ch.name}</span>
+                            </div>
+                            <Show when={ch.description}>
+                              <span class="mizuna-picker-handle">{ch.description}</span>
+                            </Show>
+                          </div>
+                        </button>
+                        <Show when={isSelected()}>
+                          <span class="mizuna-picker-current-badge">選択中</span>
+                        </Show>
+                      </div>
+                    );
+                  }}
+                </For>
+              </div>
+            </div>
+          </div>
         </Portal>
       </Show>
 

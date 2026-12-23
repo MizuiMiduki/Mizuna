@@ -2679,3 +2679,123 @@
   background: color-mix(in srgb, var(--error) 12%, transparent);
   color: var(--error);
 }
+
+/* ===== Misskey チャンネル選択バナー ＆ モーダル内要素 ===== */
+.mizuna-channel-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: var(--mizuna-radius-md);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  background-clip: padding-box;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.mizuna-channel-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mizuna-channel-banner-icon {
+  font-size: 18px;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mizuna-channel-banner-content {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.mizuna-channel-banner-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mizuna-channel-banner-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.mizuna-channel-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mizuna-channel-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  box-sizing: border-box;
+}
+
+.mizuna-channel-search-icon {
+  font-size: 18px;
+  color: var(--on-surface-variant);
+  flex-shrink: 0;
+}
+
+.mizuna-channel-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--on-surface);
+  font-size: 0.85rem;
+  outline: none;
+}
+
+.mizuna-channel-item-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mizuna-channel-item-badge i {
+  font-size: 18px;
+}
+
+.mizuna-channel-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 16px;
+  color: var(--on-surface-variant);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.mizuna-channel-empty.is-error {
+  color: var(--error);
+}

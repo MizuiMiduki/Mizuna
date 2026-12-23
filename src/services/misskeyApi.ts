@@ -60,6 +60,16 @@ export interface MisskeyPollParam {
   expiresAt?: number | null;
 }
 
+export interface MisskeyChannel {
+  id: string;
+  name: string;
+  description?: string | null;
+  bannerUrl?: string | null;
+  color?: string;
+  isSensitive?: boolean;
+  allowRenoteToExternal?: boolean;
+}
+
 export interface NoteParam {
   i: string;
   text?: string;
@@ -68,6 +78,7 @@ export interface NoteParam {
   cw?: string;
   fileIds?: string[];
   replyId?: string;
+  channelId?: string;
   poll?: MisskeyPollParam;
 }
 
@@ -152,6 +163,12 @@ export interface MisskeyNote {
   renote?: MisskeyNote | null;
   visibility: 'public' | 'home' | 'followers' | 'specified';
   localOnly?: boolean;
+  channelId?: string | null;
+  channel?: {
+    id: string;
+    name: string;
+    color?: string;
+  } | null;
   files?: MisskeyFile[];
   repliesCount?: number;
   renoteCount?: number;
@@ -769,6 +786,8 @@ export async function createMisskeyNote(
     files?: MisskeyFile[];
     localOnly?: boolean;
     poll?: MisskeyPollParam;
+    channelId?: string | null;
+    channel?: MisskeyChannel | null;
   }
 ): Promise<MisskeyNote> {
   const suffix = appendFromMizuna ? '\n(from Mizuna)' : '';
@@ -796,6 +815,10 @@ export async function createMisskeyNote(
 
   if (replyId && replyId.length > 0) {
     param.replyId = replyId;
+  }
+
+  if (extra?.channelId && extra.channelId.length > 0) {
+    param.channelId = extra.channelId;
   }
 
   if (extra?.poll && extra.poll.choices.length >= 2) {
@@ -841,6 +864,16 @@ export async function createMisskeyNote(
         },
     visibility: rawCreated.visibility || visibility,
     localOnly: rawCreated.localOnly !== undefined ? rawCreated.localOnly : extra?.localOnly,
+    channelId:
+      rawCreated.channelId !== undefined
+        ? rawCreated.channelId
+        : extra?.channelId || null,
+    channel:
+      rawCreated.channel !== undefined
+        ? rawCreated.channel
+        : extra?.channel
+        ? { id: extra.channel.id, name: extra.channel.name, color: extra.channel.color }
+        : null,
     replyId: rawCreated.replyId !== undefined ? rawCreated.replyId : replyId || null,
     reply: rawCreated.reply !== undefined ? rawCreated.reply : extra?.replyNote ?? null,
     files:
@@ -1620,4 +1653,60 @@ export async function deleteDriveFolder(account: AccountRecord, folderId: string
     { folderId },
     'フォルダの削除に失敗しました'
   );
+}
+
+const channelListCache = new Map<string, MisskeyChannel[]>();
+
+/**
+ * 参加中・所有・お気に入りの Misskey チャンネル一覧を取得する（オンデマンド・キャッシュ付き）
+ */
+export async function fetchMisskeyChannels(
+  account: AccountRecord,
+  forceRefresh = false
+): Promise<MisskeyChannel[]> {
+  const cacheKey = `${account.address}:${account.username}`;
+  if (!forceRefresh && channelListCache.has(cacheKey)) {
+    return channelListCache.get(cacheKey)!;
+  }
+
+  const endpoints = [
+    { path: 'channels/followed', body: { i: account.token, limit: 100 } },
+    { path: 'channels/owned', body: { i: account.token, limit: 100 } },
+    { path: 'channels/my-favorites', body: { i: account.token } },
+  ];
+
+  const results = await Promise.allSettled(
+    endpoints.map(async (ep) => {
+      const res = await fetch(`https://${account.address}/api/${ep.path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ep.body),
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      return Array.isArray(data) ? (data as MisskeyChannel[]) : [];
+    })
+  );
+
+  const succeeded = results.filter(
+    (r): r is PromiseFulfilledResult<MisskeyChannel[]> => r.status === 'fulfilled'
+  );
+  if (succeeded.length === 0) {
+    throw new Error('チャンネル一覧の取得に失敗しました');
+  }
+
+  const seen = new Set<string>();
+  const merged: MisskeyChannel[] = [];
+  for (const res of succeeded) {
+    for (const ch of res.value) {
+      if (!ch?.id || seen.has(ch.id)) continue;
+      seen.add(ch.id);
+      merged.push(ch);
+    }
+  }
+
+  channelListCache.set(cacheKey, merged);
+  return merged;
 }
