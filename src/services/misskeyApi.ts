@@ -1664,7 +1664,7 @@ export async function fetchMisskeyChannels(
   account: AccountRecord,
   forceRefresh = false
 ): Promise<MisskeyChannel[]> {
-  const cacheKey = `${account.address}:${account.username}`;
+  const cacheKey = `${account.address}:${account.username}:${account.token}`;
   if (!forceRefresh && channelListCache.has(cacheKey)) {
     return channelListCache.get(cacheKey)!;
   }
@@ -1706,23 +1706,15 @@ export async function fetchMisskeyChannels(
   const succeeded = results.filter(
     (r): r is PromiseFulfilledResult<MisskeyChannel[]> => r.status === 'fulfilled'
   );
-  if (succeeded.length === 0) {
-    const hasPermissionError = results.some((r) => {
-      if (r.status !== 'rejected') return false;
-      const reason = r.reason as { status?: number; code?: string } | undefined;
-      return (
-        reason?.status === 401 ||
-        reason?.status === 403 ||
-        reason?.code === 'PERMISSION_DENIED'
-      );
-    });
-    if (hasPermissionError) {
-      throw new Error(
-        'チャンネル一覧の取得権限（read:channels）がありません。アカウント設定から再認証してください。'
-      );
-    }
-    throw new Error('チャンネル一覧の取得に失敗しました');
-  }
+  const hasPermissionError = results.some((r) => {
+    if (r.status !== 'rejected') return false;
+    const reason = r.reason as { status?: number; code?: string } | undefined;
+    return (
+      reason?.status === 401 ||
+      reason?.status === 403 ||
+      reason?.code === 'PERMISSION_DENIED'
+    );
+  });
 
   const seen = new Set<string>();
   const merged: MisskeyChannel[] = [];
@@ -1732,6 +1724,15 @@ export async function fetchMisskeyChannels(
       seen.add(ch.id);
       merged.push(ch);
     }
+  }
+
+  if (succeeded.length === 0 || (merged.length === 0 && hasPermissionError)) {
+    if (hasPermissionError) {
+      throw new Error(
+        'チャンネル一覧の取得権限（read:channels）がありません。アカウント設定から再認証してください。'
+      );
+    }
+    throw new Error('チャンネル一覧の取得に失敗しました');
   }
 
   channelListCache.set(cacheKey, merged);

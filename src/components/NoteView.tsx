@@ -2050,9 +2050,31 @@ export function NoteView() {
     );
   });
 
+  const singleChannelTargetKey = createMemo(() => {
+    const targets = targetAccounts();
+    if (targets.length !== 1) return null;
+    const target = targets[0];
+    if (!target || isBlueskyAccount(target) || isMastodonAccount(target)) return null;
+    return `${target.id ?? ''}:${target.address}:${target.username}:${target.token}`;
+  });
+
+  createEffect(
+    () => singleChannelTargetKey(),
+    (next, prev) => {
+      if (prev !== undefined && next !== prev) {
+        setSelectedChannel(null);
+        setChannelList([]);
+        setChannelLoadError(null);
+      }
+    }
+  );
+
   const loadChannelsForCurrentUser = async (forceRefresh = false) => {
-    const user = currentUser();
+    const targets = targetAccounts();
+    if (targets.length !== 1) return;
+    const user = targets[0];
     if (!user || isBlueskyAccount(user) || isMastodonAccount(user)) return;
+    const requestKey = `${user.id ?? ''}:${user.address}:${user.username}:${user.token}`;
     if (!hasChannelPermission(user.add_mizuna_versinon)) {
       const ver = user.add_mizuna_versinon || '?';
       setChannelList([]);
@@ -2065,11 +2087,15 @@ export function NoteView() {
     setChannelLoadError(null);
     try {
       const channels = await fetchMisskeyChannels(user, forceRefresh);
+      if (singleChannelTargetKey() !== requestKey) return;
       setChannelList(channels);
     } catch (err) {
+      if (singleChannelTargetKey() !== requestKey) return;
       setChannelLoadError(err instanceof Error ? err.message : 'チャンネル一覧の取得に失敗しました');
     } finally {
-      setIsLoadingChannels(false);
+      if (singleChannelTargetKey() === requestKey) {
+        setIsLoadingChannels(false);
+      }
     }
   };
 

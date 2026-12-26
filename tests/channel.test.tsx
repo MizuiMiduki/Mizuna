@@ -4,6 +4,7 @@ import { flush } from 'solid-js';
 import { AppProvider } from '../src/store/appStore';
 import { NoteView } from '../src/components/NoteView';
 import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
+import { fetchMisskeyChannels } from '../src/services/misskeyApi';
 import { clearHistoryCache } from '../src/store/historyStore';
 
 describe('Misskey Channel Posting (v6.7.0)', () => {
@@ -240,6 +241,69 @@ describe('Misskey Channel Posting (v6.7.0)', () => {
       expect(errEl?.textContent).toContain('read:channels');
       expect(errEl?.textContent).toContain('アカウントを再認証');
     });
+
+    fetchSpy.mockRestore();
+  });
+
+  it('throws permission error when one endpoint returns empty array and others return 403', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/channels/followed')) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ error: { code: 'PERMISSION_DENIED' } }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    await expect(
+      fetchMisskeyChannels({
+        platform: 'misskey',
+        token: 'partial_403_tok',
+        name: 'Partial User',
+        username: 'partial',
+        address: 'misskey.partial.test',
+        avatarurl: '',
+        add_mizuna_versinon: '6.7.0',
+      })
+    ).rejects.toThrow('read:channels');
+
+    fetchSpy.mockRestore();
+  });
+
+  it('uses separate channel cache entries when account token changes after re-authentication', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      if (body.i === 'tok_v1') {
+        return new Response(JSON.stringify([{ id: 'c1', name: 'Old Channel' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify([{ id: 'c2', name: 'New Channel' }]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const baseAccount = {
+      platform: 'misskey' as const,
+      name: 'Cache User',
+      username: 'cacheuser',
+      address: 'misskey.cache.test',
+      avatarurl: '',
+      add_mizuna_versinon: '6.7.0',
+    };
+
+    const first = await fetchMisskeyChannels({ ...baseAccount, token: 'tok_v1' });
+    const second = await fetchMisskeyChannels({ ...baseAccount, token: 'tok_v2' });
+
+    expect(first.map((c) => c.id)).toEqual(['c1']);
+    expect(second.map((c) => c.id)).toEqual(['c2']);
 
     fetchSpy.mockRestore();
   });
