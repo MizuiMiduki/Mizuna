@@ -181,6 +181,14 @@ export interface SettingRecord {
   image_compression_rate?: number;
   /** 動画の圧縮率 (0〜90、デフォルト: 25 = 画質75%) */
   video_compression_rate?: number;
+  /** 保存済みの投稿先アカウントグループ（プリセット） */
+  account_groups?: AccountGroupPreset[];
+}
+
+export interface AccountGroupPreset {
+  id: string;
+  name: string;
+  accountIds: number[];
 }
 
 export const DEFAULT_USER_SETTINGS: Omit<SettingRecord, 'id'> = {
@@ -212,6 +220,7 @@ export const DEFAULT_USER_SETTINGS: Omit<SettingRecord, 'id'> = {
   video_compression_enabled: true,
   image_compression_rate: 25,
   video_compression_rate: 25,
+  account_groups: [],
 };
 
 export class MizunaDatabase extends Dexie {
