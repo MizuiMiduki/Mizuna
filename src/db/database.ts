@@ -30,6 +30,8 @@ export interface AccountRecord {
   address: string;
   avatarurl: string;
   add_mizuna_versinon: string;
+  /** アカウント個別の手動テーマカラー (#RRGGBB) */
+  themeColor?: string;
 }
 
 export function getAccountPlatform(account?: Pick<AccountRecord, 'platform'> | null): AccountPlatform {
@@ -47,6 +49,7 @@ export function isMastodonAccount(account?: Pick<AccountRecord, 'platform'> | nu
 }
 
 export type AutoWatermarkPosition = 'none' | 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+export type ColorVisionPreset = 'none' | 'red_green' | 'blue_yellow' | 'high_contrast';
 
 /**
  * 下書きに添付された画像データ
@@ -147,6 +150,12 @@ export interface SettingRecord {
   is_darkmode: 1 | 2 | 3;
   /** アイコンカラーを元にUIカラーを変更するか */
   is_pick_theme_color: boolean;
+  /** 色覚多様性・視認性サポート表示プリセット */
+  color_vision_preset?: ColorVisionPreset;
+  /** テーマカラーの適用範囲 ('global': 全部共通, 'per_account': アカウントごと) */
+  theme_color_scope?: 'global' | 'per_account';
+  /** 手動で選択した全体共通テーマカラー (#RRGGBB) */
+  custom_theme_color?: string;
   /** 最後に使用したテーマカラー [main_color, text_color, button_text_color] */
   latest_theme_color: [string | null, string | null, string | null];
   /** バージョンアップのチェック済みバージョン */
@@ -215,6 +224,9 @@ export const DEFAULT_USER_SETTINGS: Omit<SettingRecord, 'id'> = {
   ui_mode: 1,
   is_darkmode: 1,
   is_pick_theme_color: false,
+  color_vision_preset: 'none',
+  theme_color_scope: 'global',
+  custom_theme_color: '',
   latest_theme_color: [null, null, null],
   is_check_releasenote: null,
   get language() {

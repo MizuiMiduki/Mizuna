@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { applyThemeAndMode } from '../src/utils/theme';
+import { applyColorVisionPresetClass, applyThemeAndMode } from '../src/utils/theme';
 import { DEFAULT_USER_SETTINGS, db, type SettingRecord } from '../src/db/database';
 
 describe('theme utilities', () => {
@@ -46,6 +46,48 @@ describe('theme utilities', () => {
       await applyThemeAndMode(settings);
       expect(document.documentElement.style.getPropertyValue('--main_color')).toBe('lightblue');
       expect(document.documentElement.style.getPropertyValue('--background_color')).toBe('#f8fafe');
+    });
+
+    it('手動テーマカラーの全体共通・アカウントごと設定が正しく適用されること', async () => {
+      const globalSettings: SettingRecord = {
+        ...DEFAULT_USER_SETTINGS,
+        id: 1,
+        is_darkmode: 1,
+        is_pick_theme_color: false,
+        theme_color_scope: 'global',
+        custom_theme_color: '#7b1fa2',
+      };
+
+      await applyThemeAndMode(globalSettings, undefined, undefined, '#e65100');
+      expect(document.documentElement.style.getPropertyValue('--main_color')).toBe('#7b1fa2');
+
+      const perAccountSettings: SettingRecord = {
+        ...globalSettings,
+        theme_color_scope: 'per_account',
+      };
+
+      await applyThemeAndMode(perAccountSettings, undefined, undefined, '#e65100');
+      expect(document.documentElement.style.getPropertyValue('--main_color')).toBe('#e65100');
+    });
+
+    it('色覚サポートプリセットがアイコンカラー抽出設定と併用してDOMクラスへ反映されること', async () => {
+      const settings: SettingRecord = {
+        ...DEFAULT_USER_SETTINGS,
+        id: 1,
+        is_pick_theme_color: true,
+        color_vision_preset: 'red_green',
+      };
+
+      await applyThemeAndMode(settings);
+      expect(document.documentElement.classList.contains('cv-preset-red-green')).toBe(true);
+      expect(document.body.classList.contains('cv-preset-red-green')).toBe(true);
+
+      applyColorVisionPresetClass('blue_yellow');
+      expect(document.documentElement.classList.contains('cv-preset-red-green')).toBe(false);
+      expect(document.documentElement.classList.contains('cv-preset-blue-yellow')).toBe(true);
+
+      applyColorVisionPresetClass('none');
+      expect(document.documentElement.classList.contains('cv-preset-blue-yellow')).toBe(false);
     });
   });
 });

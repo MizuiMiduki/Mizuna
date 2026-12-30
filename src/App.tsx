@@ -11,6 +11,7 @@ import { installGlobalButtonClickGuard } from './utils/clickGuard';
 import { lazyView } from './utils/lazyView';
 
 import { EASING, safeAnimate } from './utils/animation';
+import { applyColorVisionPresetClass } from './utils/theme';
 
 const AboutView = lazyView(() => import('./components/AboutView'), 'AboutView');
 const AccountView = lazyView(() => import('./components/AccountView'), 'AccountView');
@@ -140,6 +141,13 @@ function MainContent() {
         document.body.classList.toggle('ui-size-medium', mode === 4);
         document.body.classList.toggle('ui-size-small', mode === 5);
       }
+    }
+  );
+
+  createEffect(
+    () => settings().color_vision_preset,
+    (preset) => {
+      applyColorVisionPresetClass(preset);
     }
   );
 

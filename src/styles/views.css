@@ -3303,6 +3303,70 @@ body.dark .mizuna-custom-css-warnings {
   font-size: 20px;
 }
 
+/* 設定画面：テーマカラーピッカー＆スウォッチ */
+.mizuna-theme-picker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.mizuna-theme-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mizuna-theme-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--on-surface) 18%, transparent);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mizuna-theme-swatch.is-active {
+  transform: scale(1.12);
+  border-color: var(--on-surface);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--on-surface);
+}
+
+.mizuna-theme-color-input-wrap {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px dashed var(--outline);
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.mizuna-theme-color-input-wrap i {
+  font-size: 16px;
+  pointer-events: none;
+}
+
+.mizuna-theme-color-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+}
+
 .mizuna-dm-composer {
   display: flex;
   align-items: center;
