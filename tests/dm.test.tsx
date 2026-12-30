@@ -7,6 +7,7 @@ import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
 import { createMisskeyNote } from '../src/services/misskeyApi';
 import { createMastodonStatus } from '../src/services/mastodonApi';
 import { sendBlueskyDirectMessage } from '../src/services/blueskyApi';
+import { fetchIncomingDmConversations } from '../src/services/dmService';
 import { hasBlueskyChatPermission } from '../src/utils/version';
 
 describe('DM Feature (v6.9.0)', () => {
@@ -241,6 +242,85 @@ describe('DM Feature (v6.9.0)', () => {
     flush();
     expect(container.textContent).toContain('最近のトーク');
     expect(container.textContent).toContain('Bob');
+
+    fetchSpy.mockRestore();
+  });
+
+  it('fetchIncomingDmConversations fetches incoming DMs for Misskey and Mastodon', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.endsWith('/api/i')) {
+        return new Response(JSON.stringify({ id: 'u_me', username: 'me' }), { status: 200 });
+      }
+      if (url.endsWith('/api/notes/mentions')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'mk_dm_1',
+              createdAt: '2026-12-31T00:01:00.000Z',
+              text: 'Misskey新着DM',
+              cw: null,
+              visibility: 'specified',
+              userId: 'u_sender',
+              user: { id: 'u_sender', username: 'sender', host: null, name: 'Sender', avatarUrl: '' },
+            },
+            {
+              id: 'mk_pub_1',
+              createdAt: '2026-12-31T00:00:00.000Z',
+              text: '公開メンション',
+              cw: null,
+              visibility: 'public',
+              userId: 'u_sender',
+              user: { id: 'u_sender', username: 'sender', host: null, name: 'Sender', avatarUrl: '' },
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/api/v1/conversations')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'masto_c1',
+              unread: true,
+              accounts: [{ id: '10', username: 'm_alice', acct: 'm_alice@masto.test', display_name: 'M Alice', avatar: '' }],
+              last_status: {
+                id: 'st_1',
+                created_at: '2026-12-31T00:02:00.000Z',
+                content: '<p>Mastodon新着DM</p>',
+                account: { username: 'm_alice', acct: 'm_alice@masto.test' },
+              },
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const mkConvos = await fetchIncomingDmConversations({
+      token: 'tok_mk',
+      name: 'Me',
+      username: 'me',
+      address: 'misskey.in.test',
+      avatarurl: '',
+      add_mizuna_versinon: '6.9.0',
+    });
+    expect(mkConvos).toHaveLength(1);
+    expect(mkConvos[0].messages[0].text).toBe('Misskey新着DM');
+
+    const mastoConvos = await fetchIncomingDmConversations({
+      platform: 'mastodon',
+      token: 'tok_masto',
+      name: 'Me',
+      username: 'me',
+      address: 'masto.in.test',
+      avatarurl: '',
+      add_mizuna_versinon: '6.9.0',
+    });
+    expect(mastoConvos).toHaveLength(1);
+    expect(mastoConvos[0].unread).toBe(true);
+    expect(mastoConvos[0].messages[0].text).toBe('Mastodon新着DM');
 
     fetchSpy.mockRestore();
   });

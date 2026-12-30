@@ -1,7 +1,14 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js';
 import { isBlueskyAccount, isMastodonAccount } from '../db/database';
 import { sendBlueskyDirectMessage } from '../services/blueskyApi';
-import { searchDmRecipients, type DmRecipient } from '../services/dmService';
+import {
+  fetchDmRoomMessages,
+  fetchIncomingDmConversations,
+  searchDmRecipients,
+  type DmRecipient,
+  type DmThreadConversation,
+  type DmThreadMessage,
+} from '../services/dmService';
 import { createMastodonStatus } from '../services/mastodonApi';
 import { createMisskeyNote } from '../services/misskeyApi';
 import { useApp } from '../store/appStore';
@@ -10,39 +17,78 @@ import { getDisplayAvatarUrl } from '../utils/image';
 import { safeLocalStorage } from '../utils/storage';
 import { hasBlueskyChatPermission } from '../utils/version';
 
-interface ChatMessageItem {
-  id: string;
-  text: string;
-  createdAt: string;
-}
-
-interface DmConversation {
-  partner: DmRecipient;
-  messages: ChatMessageItem[];
-  updatedAt: string;
-}
-
 const DM_STORAGE_PREFIX = 'mizuna_dm_convos_v1_';
 
-function loadAccountConversations(accountId?: number): DmConversation[] {
+function loadAccountConversations(accountId?: number): DmThreadConversation[] {
   if (accountId === undefined) return [];
   try {
     const raw = safeLocalStorage.getItem(`${DM_STORAGE_PREFIX}${accountId}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed)
+      ? parsed.map((c: any) => ({
+          ...c,
+          messages: Array.isArray(c.messages)
+            ? c.messages.map((m: any) => ({
+                ...m,
+                isMine: typeof m.isMine === 'boolean' ? m.isMine : true,
+              }))
+            : [],
+        }))
+      : [];
   } catch {
     return [];
   }
 }
 
-function saveAccountConversations(accountId: number | undefined, list: DmConversation[]): void {
+function saveAccountConversations(accountId: number | undefined, list: DmThreadConversation[]): void {
   if (accountId === undefined) return;
   try {
     safeLocalStorage.setItem(`${DM_STORAGE_PREFIX}${accountId}`, JSON.stringify(list.slice(0, 30)));
   } catch {
     // ignore storage quota errors
   }
+}
+
+function mergeMessages(
+  localMsgs: DmThreadMessage[],
+  remoteMsgs: DmThreadMessage[]
+): DmThreadMessage[] {
+  const byId = new Map<string, DmThreadMessage>();
+  for (const m of localMsgs) byId.set(m.id, m);
+  for (const m of remoteMsgs) byId.set(m.id, m);
+  return Array.from(byId.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+function mergeConversations(
+  localList: DmThreadConversation[],
+  remoteList: DmThreadConversation[]
+): DmThreadConversation[] {
+  const map = new Map<string, DmThreadConversation>();
+  for (const c of localList) {
+    map.set(c.partner.id, c);
+  }
+  for (const r of remoteList) {
+    const existing = map.get(r.partner.id);
+    if (existing) {
+      const mergedMsgs = mergeMessages(existing.messages, r.messages);
+      const latestAt =
+        mergedMsgs[mergedMsgs.length - 1]?.createdAt ||
+        (r.updatedAt > existing.updatedAt ? r.updatedAt : existing.updatedAt);
+      map.set(r.partner.id, {
+        ...existing,
+        partner: r.partner,
+        messages: mergedMsgs,
+        updatedAt: latestAt,
+        convoId: r.convoId ?? existing.convoId,
+        lastStatusId: r.lastStatusId ?? existing.lastStatusId,
+        unread: r.unread ?? existing.unread,
+      });
+    } else {
+      map.set(r.partner.id, r);
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export function DmView() {
@@ -59,12 +105,13 @@ export function DmView() {
   let threadEndRef: HTMLDivElement | undefined;
   let searchTimer: number | undefined;
 
-  const [conversations, setConversations] = createSignal<DmConversation[]>([]);
+  const [conversations, setConversations] = createSignal<DmThreadConversation[]>([]);
   const [activePartner, setActivePartner] = createSignal<DmRecipient | null>(null);
   const [searchQuery, setSearchQuery] = createSignal('');
   const [searchResults, setSearchResults] = createSignal<DmRecipient[]>([]);
   const [isSearching, setIsSearching] = createSignal(false);
   const [searchError, setSearchError] = createSignal<string | null>(null);
+  const [isLoadingInbox, setIsLoadingInbox] = createSignal(false);
   const [messageText, setMessageText] = createSignal('');
   const [isSending, setIsSending] = createSignal(false);
 
@@ -78,7 +125,35 @@ export function DmView() {
     }
   });
 
-  // アカウント切替時はそのアカウントのトーク履歴を読み込み、ルーム状態をリセット
+  const needsBlueskyReauth = createMemo(() => {
+    const acc = currentUser();
+    return Boolean(acc && isBlueskyAccount(acc) && !hasBlueskyChatPermission(acc.add_mizuna_versinon));
+  });
+
+  const loadIncomingDms = async (silent = false) => {
+    const acc = currentUser();
+    if (!acc || isLoadingInbox()) return;
+    if (isBlueskyAccount(acc) && !hasBlueskyChatPermission(acc.add_mizuna_versinon)) return;
+
+    setIsLoadingInbox(true);
+    try {
+      const incoming = await fetchIncomingDmConversations(acc);
+      setConversations((prev) => {
+        const merged = mergeConversations(prev, incoming);
+        saveAccountConversations(acc.id, merged);
+        return merged;
+      });
+    } catch (err) {
+      console.warn('Failed to fetch incoming DMs:', err);
+      if (!silent) {
+        showToast('新着 DM の取得に失敗しました', 'error');
+      }
+    } finally {
+      setIsLoadingInbox(false);
+    }
+  };
+
+  // アカウント切替時はそのアカウントのトーク履歴を読み込み、新着DMを自動取得
   createEffect(
     () => currentUser()?.id,
     (accId) => {
@@ -88,6 +163,9 @@ export function DmView() {
       setSearchResults([]);
       setSearchError(null);
       setMessageText('');
+      if (accId !== undefined) {
+        void loadIncomingDms(true);
+      }
     }
   );
 
@@ -101,11 +179,6 @@ export function DmView() {
       });
     }
   );
-
-  const needsBlueskyReauth = createMemo(() => {
-    const acc = currentUser();
-    return Boolean(acc && isBlueskyAccount(acc) && !hasBlueskyChatPermission(acc.add_mizuna_versinon));
-  });
 
   const activeConversation = createMemo(() => {
     const partner = activePartner();
@@ -163,12 +236,55 @@ export function DmView() {
     }, 260);
   };
 
+  const refreshActiveRoom = async () => {
+    const acc = currentUser();
+    const partner = activePartner();
+    if (!acc || !partner) return;
+    await loadIncomingDms(true);
+    const convo = conversations().find((c) => c.partner.id === partner.id);
+    if (!convo) return;
+    try {
+      const roomMsgs = await fetchDmRoomMessages(acc, convo);
+      setConversations((prev) => {
+        const next = prev.map((c) =>
+          c.partner.id === partner.id
+            ? { ...c, messages: mergeMessages(c.messages, roomMsgs), unread: false }
+            : c
+        );
+        saveAccountConversations(acc.id, next);
+        return next;
+      });
+      scrollThreadToBottom();
+    } catch {
+      // ignore room fetch errors
+    }
+  };
+
   const openChatRoom = (partner: DmRecipient) => {
     setActivePartner(partner);
     setSearchQuery('');
     setSearchResults([]);
     setSearchError(null);
     scrollThreadToBottom();
+
+    const acc = currentUser();
+    const convo = conversations().find((c) => c.partner.id === partner.id);
+    if (acc && convo && (convo.convoId || convo.lastStatusId)) {
+      void fetchDmRoomMessages(acc, convo)
+        .then((roomMsgs) => {
+          setConversations((prev) => {
+            const next = prev.map((c) =>
+              c.partner.id === partner.id
+                ? { ...c, messages: mergeMessages(c.messages, roomMsgs), unread: false }
+                : c
+            );
+            saveAccountConversations(acc.id, next);
+            return next;
+          });
+          scrollThreadToBottom();
+        })
+        .catch(() => {});
+    }
   };
 
   const handleSend = async (e?: Event) => {
@@ -200,16 +316,18 @@ export function DmView() {
       }
 
       const now = new Date().toISOString();
-      const newMsg: ChatMessageItem = {
+      const newMsg: DmThreadMessage = {
         id: `dm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         text: body,
         createdAt: now,
+        isMine: true,
       };
 
       setConversations((prev) => {
         const existing = prev.find((c) => c.partner.id === partner.id);
-        const updated: DmConversation = existing
+        const updated: DmThreadConversation = existing
           ? {
+              ...existing,
               partner,
               messages: [...existing.messages, newMsg],
               updatedAt: now,
@@ -241,7 +359,7 @@ export function DmView() {
         <div class="mizuna-dm-auth-banner" role="alert">
           <div class="mizuna-dm-auth-banner-text">
             <i>lock</i>
-            <span>Bluesky の DM 送信には新しい権限（transition:chat.bsky）が必要です。</span>
+            <span>Bluesky の DM には新しい権限（transition:chat.bsky）が必要です。</span>
           </div>
           <button
             type="button"
@@ -269,6 +387,17 @@ export function DmView() {
           <div class="mizuna-dm-list-screen">
             <div class="mizuna-section-header mizuna-dm-header">
               <h2 class="mizuna-section-title">トーク</h2>
+              <button
+                type="button"
+                id="dm_refresh_btn"
+                class="mizuna-icon-btn"
+                onClick={() => void loadIncomingDms(false)}
+                disabled={isLoadingInbox()}
+                aria-label="新着 DM を取得"
+                title="新着 DM を取得"
+              >
+                <i class={isLoadingInbox() ? 'is-spinning' : ''}>refresh</i>
+              </button>
             </div>
 
             {/* M3E ピル型検索バー */}
@@ -342,7 +471,7 @@ export function DmView() {
                     </div>
                     <p class="mizuna-dm-empty-title">トークを始めましょう</p>
                     <p class="mizuna-dm-empty-desc">
-                      上の検索欄からユーザーを選ぶと、LINE や Messenger のようなチャット画面で DM を送信できます。
+                      上の検索欄からユーザーを選ぶと、LINE や Messenger のようなチャット画面で DM をやり取りできます。
                     </p>
                   </div>
                 }
@@ -384,6 +513,9 @@ export function DmView() {
                               {lastMsg()?.text ?? convo.partner.acct}
                             </span>
                           </div>
+                          <Show when={convo.unread}>
+                            <span class="mizuna-dm-unread-dot" aria-label="未読" />
+                          </Show>
                           <i class="mizuna-dm-row-chevron" aria-hidden="true">
                             chevron_right
                           </i>
@@ -422,6 +554,16 @@ export function DmView() {
                 <span class="mizuna-dm-room-name">{partner.name}</span>
                 <span class="mizuna-dm-room-acct">{partner.acct}</span>
               </div>
+              <button
+                type="button"
+                id="dm_room_refresh_btn"
+                class="mizuna-dm-back-btn"
+                aria-label="トークを更新"
+                disabled={isLoadingInbox()}
+                onClick={() => void refreshActiveRoom()}
+              >
+                <i class={isLoadingInbox() ? 'is-spinning' : ''}>refresh</i>
+              </button>
             </div>
 
             {/* チャットバブルエリア */}
@@ -438,7 +580,7 @@ export function DmView() {
                     <span class="mizuna-dm-intro-name">{partner.name}</span>
                     <span class="mizuna-dm-intro-acct">{partner.acct}</span>
                     <p class="mizuna-dm-intro-hint">
-                      この相手へ送信専用のダイレクトメッセージを送れます
+                      この相手とダイレクトメッセージを送受信できます
                     </p>
                   </div>
                 }
@@ -446,16 +588,26 @@ export function DmView() {
                 <div class="mizuna-dm-bubble-list">
                   <For each={activeMessages()}>
                     {(msg) => (
-                      <div class="mizuna-dm-bubble-row">
-                        <span class="mizuna-dm-bubble-time">
-                          {new Date(msg.createdAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                        <div class="mizuna-dm-bubble">
+                      <div class={`mizuna-dm-bubble-row ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
+                        <Show when={msg.isMine}>
+                          <span class="mizuna-dm-bubble-time">
+                            {new Date(msg.createdAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </Show>
+                        <div class={`mizuna-dm-bubble ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
                           <p class="mizuna-dm-bubble-text">{msg.text}</p>
                         </div>
+                        <Show when={!msg.isMine}>
+                          <span class="mizuna-dm-bubble-time">
+                            {new Date(msg.createdAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </Show>
                       </div>
                     )}
                   </For>
@@ -470,9 +622,16 @@ export function DmView() {
                 id="dm_message_input"
                 class="mizuna-dm-textarea"
                 rows={1}
-                placeholder={`${partner.name} へメッセージ...`}
+                placeholder="メッセージ"
                 value={messageText()}
-                onInput={(e) => setMessageText(e.currentTarget.value)}
+                onInput={(e) => {
+                  const el = e.currentTarget;
+                  setMessageText(el.value);
+                  el.style.height = '24px';
+                  const nextHeight = Math.min(96, Math.max(24, el.scrollHeight));
+                  el.style.height = `${nextHeight}px`;
+                  el.style.overflowY = el.scrollHeight > 96 ? 'auto' : 'hidden';
+                }}
                 onKeyDown={(e) => {
                   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                     e.preventDefault();

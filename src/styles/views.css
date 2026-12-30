@@ -3119,6 +3119,10 @@ body.dark .mizuna-custom-css-warnings {
   gap: 6px;
 }
 
+.mizuna-dm-bubble-row.is-theirs {
+  justify-content: flex-start;
+}
+
 .mizuna-dm-bubble-time {
   font-size: 0.68rem;
   color: var(--on-surface-variant);
@@ -3131,6 +3135,20 @@ body.dark .mizuna-custom-css-warnings {
   border-radius: 20px 20px 6px 20px;
   background: var(--primary);
   color: var(--on-primary, #ffffff);
+}
+
+.mizuna-dm-bubble.is-theirs {
+  border-radius: 20px 20px 20px 6px;
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+}
+
+.mizuna-dm-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  flex-shrink: 0;
 }
 
 .mizuna-dm-bubble-text {
@@ -3154,13 +3172,17 @@ body.dark .mizuna-custom-css-warnings {
 .mizuna-dm-textarea {
   flex: 1;
   min-width: 0;
+  height: 24px;
+  min-height: 24px;
+  max-height: 96px;
   border: none;
   background: transparent;
   color: var(--on-surface);
   font-family: inherit;
   font-size: 0.9rem;
-  line-height: 1.4;
-  padding: 6px 0;
+  line-height: 24px;
+  padding: 0;
+  overflow-y: hidden;
   resize: none;
   outline: none;
 }
