@@ -7,7 +7,7 @@ import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
 import { createMisskeyNote } from '../src/services/misskeyApi';
 import { createMastodonStatus } from '../src/services/mastodonApi';
 import { sendBlueskyDirectMessage } from '../src/services/blueskyApi';
-import { fetchIncomingDmConversations } from '../src/services/dmService';
+import { fetchIncomingDmConversations, stripSelfMentionsFromDmText } from '../src/services/dmService';
 import { hasBlueskyChatPermission } from '../src/utils/version';
 
 describe('DM Feature (v6.9.0)', () => {
@@ -321,6 +321,90 @@ describe('DM Feature (v6.9.0)', () => {
     expect(mastoConvos).toHaveLength(1);
     expect(mastoConvos[0].unread).toBe(true);
     expect(mastoConvos[0].messages[0].text).toBe('Mastodon新着DM');
+
+    fetchSpy.mockRestore();
+  });
+
+  it('stripSelfMentionsFromDmText strips @me and @me@host while preserving other mentions and emails', () => {
+    const me = { username: 'Mizui_Miduki', address: 'misskey.io' };
+    expect(stripSelfMentionsFromDmText('@Mizui_Miduki こんにちは', me)).toBe('こんにちは');
+    expect(stripSelfMentionsFromDmText('@mizui_miduki@misskey.io\nお疲れ様', me)).toBe('お疲れ様');
+    expect(stripSelfMentionsFromDmText('確認 @Mizui_Miduki お願いします', me)).toBe('確認 お願いします');
+    expect(stripSelfMentionsFromDmText('@other_user こんにちは', me)).toBe('@other_user こんにちは');
+    expect(stripSelfMentionsFromDmText('contact@Mizui_Miduki.jp', me)).toBe('contact@Mizui_Miduki.jp');
+    expect(stripSelfMentionsFromDmText('@Mizui_Miduki', me)).toBe('@Mizui_Miduki');
+  });
+
+  it('DmView hides self mentions and renders URLs as clickable links in chat bubbles', async () => {
+    const accId = await db.account.add({
+      token: 'tok_dm_link',
+      name: 'DM Receiver',
+      username: 'receiver',
+      address: 'misskey.dmlink.test',
+      avatarurl: '',
+      add_mizuna_versinon: '6.9.0',
+    });
+    await db.setting.update(1, { select_user: accId as number });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.endsWith('/api/i')) {
+        return new Response(JSON.stringify({ id: 'u_me', username: 'receiver' }), { status: 200 });
+      }
+      if (url.endsWith('/api/notes/mentions')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'mk_dm_link_1',
+              createdAt: '2026-12-31T00:05:00.000Z',
+              text: '@receiver@misskey.dmlink.test 詳細はこちら https://example.com/info と docs.example.org です',
+              cw: null,
+              visibility: 'specified',
+              userId: 'u_alice',
+              user: { id: 'u_alice', username: 'alice', host: null, name: 'Alice', avatarUrl: '' },
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    let ctxRef: ReturnType<typeof useApp> | undefined;
+    function Probe() {
+      ctxRef = useApp();
+      return null;
+    }
+
+    const { container } = render(() => (
+      <AppProvider>
+        <Probe />
+        <DmView />
+      </AppProvider>
+    ));
+
+    await vi.waitFor(() => {
+      expect(ctxRef?.isInitializing()).toBe(false);
+      expect(container.textContent).toContain('Alice');
+    });
+
+    // トーク一覧プレビューにも自分へのメンションが出ない
+    const previewSub = container.querySelector('.mizuna-dm-row-sub');
+    expect(previewSub?.textContent).not.toContain('@receiver');
+    expect(previewSub?.textContent).toContain('詳細はこちら');
+
+    // ルームを開くとリンクが <a> として描画される
+    const convoRow = container.querySelector('.mizuna-dm-convo-row') as HTMLButtonElement;
+    await fireEvent.click(convoRow);
+    flush();
+
+    const bubbleText = container.querySelector('.mizuna-dm-bubble-text');
+    expect(bubbleText?.textContent).not.toContain('@receiver');
+    const links = Array.from(container.querySelectorAll('a.mizuna-dm-link')) as HTMLAnchorElement[];
+    expect(links).toHaveLength(2);
+    expect(links[0].getAttribute('href')).toBe('https://example.com/info');
+    expect(links[1].getAttribute('href')).toBe('https://docs.example.org');
+    expect(links[0].getAttribute('target')).toBe('_blank');
 
     fetchSpy.mockRestore();
   });

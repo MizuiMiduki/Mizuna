@@ -33,6 +33,42 @@ export interface DmThreadConversation {
   unread?: boolean;
 }
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * DM メッセージ本文から自分宛てのメンション（@username / @username@host）を除去する
+ */
+export function stripSelfMentionsFromDmText(
+  text: string,
+  account?: Pick<AccountRecord, 'username' | 'address'> | null
+): string {
+  if (!text || !account?.username) return text;
+  const username = account.username.trim().replace(/^@+/, '');
+  if (!username) return text;
+
+  const cleanHost = (account.address || '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const escapedUser = escapeRegExp(username);
+  const hostPart = cleanHost ? `(?:@${escapeRegExp(cleanHost)})?` : '';
+  const mentionRe = new RegExp(
+    `(^|[\\s\\u3000(<\\[「『（])@${escapedUser}${hostPart}(?=$|[\\s\\u3000)>\\]」』）.,!?;:、。！？])`,
+    'gi'
+  );
+
+  const stripped = text
+    .replace(mentionRe, '$1')
+    .replace(/^[ \t]+/gm, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/^\n+/, '')
+    .trim();
+
+  return stripped.length > 0 ? stripped : text;
+}
+
 /**
  * 選択中アカウントのプラットフォームに応じて DM 宛先ユーザーを検索する
  */
@@ -252,7 +288,8 @@ export async function fetchIncomingDmConversations(
         avatarUrl: other.avatar,
       };
       const last = item.last_status;
-      const text = last?.content ? stripMastodonHtml(last.content) : '';
+      const rawText = last?.content ? stripMastodonHtml(last.content) : '';
+      const text = rawText ? stripSelfMentionsFromDmText(rawText, account) : '';
       const senderAcct = (last?.account?.acct || last?.account?.username || '').toLowerCase();
       const messages: DmThreadMessage[] = last?.id
         ? [
@@ -293,9 +330,10 @@ export async function fetchIncomingDmConversations(
       name: u.name || u.username,
       avatarUrl: u.avatarUrl,
     };
+    const rawBody = note.cw ? `[CW: ${note.cw}]\n${note.text || ''}` : note.text || '（添付ファイル）';
     const msg: DmThreadMessage = {
       id: note.id,
-      text: note.cw ? `[CW: ${note.cw}]\n${note.text || ''}` : note.text || '（添付ファイル）',
+      text: stripSelfMentionsFromDmText(rawBody, account),
       createdAt: note.createdAt,
       isMine: false,
     };
@@ -364,7 +402,7 @@ export async function fetchDmRoomMessages(
     const all = await fetchMastodonStatusContext(account, convo.lastStatusId);
     const mapped = all.map((n) => ({
       id: n.id,
-      text: n.text || '（添付ファイル）',
+      text: stripSelfMentionsFromDmText(n.text || '（添付ファイル）', account),
       createdAt: n.createdAt,
       isMine: n.user.username.toLowerCase() === myAcctLower,
     }));

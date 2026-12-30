@@ -221,6 +221,7 @@
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: 0.01em;
+  white-space: nowrap;
   color: inherit;
   transition: color 0.2s ease;
 }
@@ -230,19 +231,24 @@
 }
 
 @media (max-width: 440px) {
+  .mizuna-dock-wrapper {
+    padding: 0 6px;
+  }
+
   .mizuna-floating-dock {
     max-width: calc(100vw - 12px);
-    padding: 6px 10px;
-    gap: 6px;
+    padding: 6px 8px;
+    gap: 5px;
   }
 
   .mizuna-dock-nav {
-    gap: 3px;
+    min-width: 0;
+    gap: 2px;
   }
 
   .mizuna-m3e-item {
-    min-width: 62px !important;
-    padding: 0 10px !important;
+    min-width: 54px !important;
+    padding: 0 8px !important;
   }
 }
 
@@ -287,20 +293,39 @@ html.ui-size-large .mizuna-m3e-label {
 
 @media (max-width: 440px) {
   html.ui-size-large .mizuna-floating-dock {
+    width: 100% !important;
     max-width: calc(100vw - 12px) !important;
     padding: 6px 8px !important;
-    gap: 5px !important;
+    gap: 4px !important;
   }
 
   html.ui-size-large .mizuna-dock-avatar-btn {
-    width: 54px !important;
-    min-width: 54px !important;
-    inline-size: 54px !important;
+    width: 48px !important;
+    min-width: 48px !important;
+    inline-size: 48px !important;
+    flex-shrink: 0 !important;
+  }
+
+  html.ui-size-large .mizuna-dock-divider {
+    margin: 0 1px !important;
+    flex-shrink: 0 !important;
+  }
+
+  html.ui-size-large .mizuna-dock-nav {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    gap: 2px !important;
   }
 
   html.ui-size-large .mizuna-m3e-item {
-    min-width: 54px !important;
-    padding: 0 6px !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 4px !important;
+  }
+
+  html.ui-size-large .mizuna-m3e-label {
+    font-size: 0.68rem !important;
   }
 }
 

@@ -3159,6 +3159,17 @@ body.dark .mizuna-custom-css-warnings {
   word-break: break-word;
 }
 
+.mizuna-dm-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+
+.mizuna-dm-bubble.is-theirs .mizuna-dm-link {
+  color: var(--primary);
+}
+
 .mizuna-dm-composer {
   display: flex;
   align-items: center;

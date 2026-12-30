@@ -5,6 +5,7 @@ import {
   fetchDmRoomMessages,
   fetchIncomingDmConversations,
   searchDmRecipients,
+  stripSelfMentionsFromDmText,
   type DmRecipient,
   type DmThreadConversation,
   type DmThreadMessage,
@@ -14,7 +15,9 @@ import { createMisskeyNote } from '../services/misskeyApi';
 import { useApp } from '../store/appStore';
 import { animateViewEnter } from '../utils/animation';
 import { getDisplayAvatarUrl } from '../utils/image';
+import { isSafeHttpUrl } from '../utils/mfm';
 import { safeLocalStorage } from '../utils/storage';
+import { detectUrlsInText } from '../utils/urlLinks';
 import { hasBlueskyChatPermission } from '../utils/version';
 
 const DM_STORAGE_PREFIX = 'mizuna_dm_convos_v1_';
@@ -89,6 +92,38 @@ function mergeConversations(
     }
   }
   return Array.from(map.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+function renderDmTextWithLinks(text: string) {
+  const matches = detectUrlsInText(text);
+  if (matches.length === 0) return text;
+
+  const parts: Array<string | ReturnType<typeof Object>> = [];
+  let cursor = 0;
+  for (const m of matches) {
+    if (m.start > cursor) {
+      parts.push(text.slice(cursor, m.start));
+    }
+    if (isSafeHttpUrl(m.uri)) {
+      parts.push(
+        <a
+          href={m.uri}
+          target="_blank"
+          rel="nofollow noopener noreferrer"
+          class="mizuna-dm-link"
+        >
+          {m.text}
+        </a>
+      );
+    } else {
+      parts.push(m.text);
+    }
+    cursor = m.end;
+  }
+  if (cursor < text.length) {
+    parts.push(text.slice(cursor));
+  }
+  return <>{parts}</>;
 }
 
 export function DmView() {
@@ -390,7 +425,7 @@ export function DmView() {
               <button
                 type="button"
                 id="dm_refresh_btn"
-                class="mizuna-icon-btn"
+                class="mizuna-tool-icon-btn"
                 onClick={() => void loadIncomingDms(false)}
                 disabled={isLoadingInbox()}
                 aria-label="新着 DM を取得"
@@ -510,7 +545,9 @@ export function DmView() {
                               </Show>
                             </div>
                             <span class="mizuna-dm-row-sub">
-                              {lastMsg()?.text ?? convo.partner.acct}
+                              {lastMsg()
+                                ? stripSelfMentionsFromDmText(lastMsg()!.text, currentUser())
+                                : convo.partner.acct}
                             </span>
                           </div>
                           <Show when={convo.unread}>
@@ -598,7 +635,11 @@ export function DmView() {
                           </span>
                         </Show>
                         <div class={`mizuna-dm-bubble ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
-                          <p class="mizuna-dm-bubble-text">{msg.text}</p>
+                          <p class="mizuna-dm-bubble-text">
+                            {renderDmTextWithLinks(
+                              stripSelfMentionsFromDmText(msg.text, currentUser())
+                            )}
+                          </p>
                         </div>
                         <Show when={!msg.isMine}>
                           <span class="mizuna-dm-bubble-time">
