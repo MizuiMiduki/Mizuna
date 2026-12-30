@@ -514,8 +514,8 @@
   height: 34px;
   padding: 0 12px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--surface-container-high) 85%, transparent);
-  color: var(--on-surface-variant);
+  background: color-mix(in srgb, var(--primary) 11%, var(--surface-container-high));
+  color: var(--on-surface);
   border: none;
   font-size: 0.77rem;
   font-weight: 600;
@@ -571,14 +571,14 @@
 }
 
 .mizuna-note-action-chip:hover {
-  background: color-mix(in srgb, var(--primary) 12%, var(--surface-container-high));
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface-container-high));
   color: var(--primary);
 }
 
 .mizuna-note-action-chip.is-active {
   border-radius: 9999px;
-  background: var(--secondary-container, color-mix(in srgb, var(--primary) 18%, transparent));
-  color: var(--on-secondary-container, var(--primary));
+  background: var(--primary-container, color-mix(in srgb, var(--primary) 22%, var(--surface-container-high)));
+  color: var(--on-primary-container, var(--primary));
 }
 
 .mizuna-note-action-chip i {
@@ -592,8 +592,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--surface-container-high) 65%, transparent);
-  color: var(--on-surface-variant);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface-container-high));
+  color: var(--on-surface);
   border: none;
   cursor: pointer;
   transition:
