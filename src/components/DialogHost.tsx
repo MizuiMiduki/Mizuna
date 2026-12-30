@@ -18,12 +18,20 @@ export function DialogHost() {
     }
   );
 
+  let isActionInFlight = false;
+
   const handleAction = async (btn: DialogButton) => {
-    if (modalRef && backdropRef) {
-      await animateModalLeave(modalRef, backdropRef);
+    if (isActionInFlight) return;
+    isActionInFlight = true;
+    try {
+      if (modalRef && backdropRef) {
+        await animateModalLeave(modalRef, backdropRef);
+      }
+      closeDialog();
+      await btn.onClick?.();
+    } finally {
+      isActionInFlight = false;
     }
-    closeDialog();
-    await btn.onClick?.();
   };
 
   const getDefaultIcon = (tone?: string) => {
@@ -134,7 +142,11 @@ export function DialogHost() {
               {/* アクションボタン行 */}
               <div
                 class={`mizuna-modal-actions ${
-                  cfg.buttons.length === 1 ? 'is-single' : 'is-split'
+                  cfg.buttons.length === 1
+                    ? 'is-single'
+                    : cfg.buttons.length >= 3
+                      ? 'is-stacked'
+                      : 'is-split'
                 }`}
               >
                 <For each={cfg.buttons}>

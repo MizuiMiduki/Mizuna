@@ -1701,27 +1701,77 @@ body.dark .mizuna-custom-css-warnings {
 }
 
 .mizuna-donation-chips {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 4px;
+  width: 100%;
+  margin-top: 6px;
 }
 
 .mizuna-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-container-high) 80%, transparent);
+  color: var(--on-surface);
   font-size: 0.78rem;
   font-weight: 600;
-  padding: 6px 13px;
-  border-radius: var(--mizuna-radius-pill);
-  background: var(--surface-container-high);
-  color: var(--on-surface);
   text-decoration: none;
-  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
-  transition: all 0.16s ease;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.mizuna-link-pill.is-wide {
+  grid-column: 1 / -1;
+}
+
+.mizuna-link-pill > i {
+  font-size: 16px !important;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mizuna-link-pill > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-link-pill > .mizuna-link-pill-ext {
+  font-size: 14px !important;
+  color: var(--on-surface-variant);
+  opacity: 0.7;
 }
 
 .mizuna-link-pill:hover {
   border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface-container-high));
   color: var(--primary);
+}
+
+.mizuna-link-pill:hover > .mizuna-link-pill-ext {
+  color: var(--primary);
+  opacity: 1;
+}
+
+@media (max-width: 400px) {
+  .mizuna-link-pill {
+    padding: 8px 9px;
+    gap: 5px;
+    font-size: 0.74rem;
+  }
+
+  .mizuna-link-pill > .mizuna-link-pill-ext {
+    display: none;
+  }
 }
 
 /* 静的な案内枠（サークルHP / Tools / 支援 / 関連リンク）。高さ固定で表示サイズが安定する */
@@ -2449,5 +2499,236 @@ body.dark .mizuna-custom-css-warnings {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 認証管理タブ (AccountAuthPanel) */
+.mizuna-auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mizuna-auth-section {
+  padding: 16px;
+  border-radius: var(--mizuna-radius-lg);
+  background: var(--surface-container-low);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.mizuna-auth-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.mizuna-auth-account-list,
+.mizuna-auth-token-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mizuna-auth-account-card,
+.mizuna-auth-token-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  min-width: 0;
+}
+
+.mizuna-auth-account-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mizuna-auth-account-info,
+.mizuna-auth-token-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mizuna-auth-account-name-row,
+.mizuna-auth-token-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mizuna-auth-account-name,
+.mizuna-auth-token-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-auth-account-handle {
+  font-size: 0.76rem;
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-auth-status-ok,
+.mizuna-auth-status-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.mizuna-auth-account-card.is-diagnostic {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.mizuna-auth-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mizuna-auth-summary-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.mizuna-auth-summary-pill.is-ok {
+  background: color-mix(in srgb, #16a34a 14%, transparent);
+  color: #16a34a;
+}
+
+.mizuna-auth-summary-pill.is-warn {
+  background: color-mix(in srgb, #d97706 16%, transparent);
+  color: #b45309;
+}
+
+.mizuna-auth-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mizuna-auth-method-tag {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface-container-high));
+  color: var(--primary);
+}
+
+.mizuna-auth-cap-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+}
+
+.mizuna-auth-cap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.mizuna-auth-cap-chip i {
+  font-size: 0.85rem;
+}
+
+.mizuna-auth-cap-chip.is-ok {
+  background: color-mix(in srgb, #16a34a 12%, transparent);
+  color: #15803d;
+}
+
+.mizuna-auth-cap-chip.is-locked {
+  background: color-mix(in srgb, #d97706 14%, transparent);
+  color: #b45309;
+}
+
+.mizuna-auth-status-ok {
+  color: #16a34a;
+}
+
+.mizuna-auth-status-warn {
+  color: #d97706;
+  flex-wrap: wrap;
+}
+
+.mizuna-auth-status-ok i,
+.mizuna-auth-status-warn i {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.mizuna-auth-server-select-wrap {
+  margin-bottom: 12px;
+}
+
+.mizuna-auth-server-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface);
+  color: var(--on-surface);
+  font-size: 0.86rem;
+}
+
+.mizuna-auth-token-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--on-surface-variant);
+}
+
+.mizuna-auth-token-perms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.mizuna-auth-perm-chip {
+  font-size: 0.68rem;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-container-highest) 75%, transparent);
+  color: var(--on-surface-variant);
 }
 

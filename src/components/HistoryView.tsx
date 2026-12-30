@@ -77,9 +77,12 @@ export function HistoryView() {
     currentUser,
     settings,
     startReply,
+    copyNoteToComposer,
     replyTargetNote,
     cancelReply,
     setCurrentView,
+    reauthenticateAccount,
+    isReauthenticating,
     showToast,
     openDialog,
     closeDialog,
@@ -801,6 +804,43 @@ export function HistoryView() {
     }
   };
 
+  const handleRepostClick = (note: MisskeyNote) => {
+    if (!isOwnNote(note)) {
+      void copyNoteToComposer(note);
+      return;
+    }
+    openDialog({
+      title: '再投稿の方法を選択',
+      icon: 'content_copy',
+      tone: 'primary',
+      contentText:
+        '元の投稿を残したままコピーして投稿するか、新しい投稿の送信成功後に元の投稿を削除するかを選べます。',
+      buttons: [
+        {
+          label: t('common.cancel'),
+          variant: 'border',
+          onClick: () => closeDialog(),
+        },
+        {
+          label: 'コピーして投稿',
+          variant: 'border',
+          onClick: () => {
+            closeDialog();
+            void copyNoteToComposer(note);
+          },
+        },
+        {
+          label: '元投稿を削除して再投稿',
+          variant: 'error',
+          onClick: () => {
+            closeDialog();
+            void copyNoteToComposer(note, { deleteOriginalAfterPost: true });
+          },
+        },
+      ],
+    });
+  };
+
   const handleDeleteNoteClick = (note: MisskeyNote) => {
     openDialog({
       title: t('history.delete_confirm_title'),
@@ -810,7 +850,7 @@ export function HistoryView() {
       buttons: [
         {
           label: t('common.cancel'),
-          variant: 'text',
+          variant: 'border',
           onClick: () => closeDialog(),
         },
         {
@@ -863,7 +903,15 @@ export function HistoryView() {
               <button
                 type="button"
                 class="mizuna-btn mizuna-btn-primary"
-                onClick={() => setCurrentView('add_account')}
+                disabled={isReauthenticating()}
+                onClick={() => {
+                  const user = currentUser();
+                  if (user) {
+                    void reauthenticateAccount(user);
+                  } else {
+                    setCurrentView('add_account');
+                  }
+                }}
               >
                 <i>key</i>
                 <span>{t('history.reauth_button')}</span>
@@ -1170,9 +1218,18 @@ export function HistoryView() {
                             class={`mizuna-note-action-chip ${replyState()?.isOpen ? 'is-active' : ''}`}
                             onClick={() => toggleReplies(note.id)}
                             title={t('history.show_replies')}
+                            aria-label={
+                              repliesCount() > 0 ? String(repliesCount()) : t('history.show_replies')
+                            }
                           >
                             <i>chat_bubble_outline</i>
-                            <span>
+                            <span
+                              class={
+                                repliesCount() > 0
+                                  ? 'mizuna-note-action-count'
+                                  : 'mizuna-note-action-label-desktop'
+                              }
+                            >
                               {repliesCount() > 0 ? repliesCount() : t('history.show_replies')}
                             </span>
                           </button>
@@ -1183,10 +1240,25 @@ export function HistoryView() {
                             class="mizuna-note-action-chip"
                             onClick={() => handleReplyClick(note)}
                             title={t('history.reply_to')}
+                            aria-label={t('history.reply_to')}
                           >
                             <i>reply</i>
                             <span>{t('history.reply_to')}</span>
                           </button>
+
+                          {/* 再投稿（コピーして作成）ボタン（リノートは非表示） */}
+                          <Show when={!note.renote}>
+                            <button
+                              type="button"
+                              class="mizuna-note-action-chip"
+                              onClick={() => handleRepostClick(note)}
+                              title="コピーして再投稿"
+                              aria-label="コピーして再投稿"
+                            >
+                              <i>content_copy</i>
+                              <span>再投稿</span>
+                            </button>
+                          </Show>
                         </div>
 
                         <div class="mizuna-note-actions-right">

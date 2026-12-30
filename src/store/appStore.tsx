@@ -15,6 +15,7 @@ import type { JSX } from '@solidjs/web';
 import { MIZUNA_VERSION, mizuna_options } from '../config/mizunaOptions';
 import {
   db,
+  DEFAULT_MIZUNA_SIGNATURE,
   DEFAULT_USER_SETTINGS,
   loadOrCreateSettings,
   updateSettingDb,
@@ -34,6 +35,7 @@ import {
   type PollExpirationMode,
 } from '../db/database';
 import {
+  deleteBlueskyPost,
   fetchBlueskyProfile,
 } from '../services/blueskyApi';
 import {
@@ -42,6 +44,7 @@ import {
 } from '../services/blueskyOAuth';
 import {
   buildMastodonAuthorizeUrl,
+  deleteMastodonStatus,
   exchangeMastodonCode,
   fetchMastodonProfile,
   normalizeMastodonHost,
@@ -49,9 +52,12 @@ import {
 } from '../services/mastodonApi';
 import {
   checkMiAuthSession,
+  checkServerExists,
+  deleteMisskeyNote,
   fetchLatestAccountInfo,
   fetchLatestReleaseNote,
   MisskeyApiError,
+  startMisskeyMiAuth,
   type MisskeyChannel,
   type MisskeyFile,
   type MisskeyNote,
@@ -281,6 +287,8 @@ interface AppContextValue {
   // アカウント・設定操作
   startBlueskyOAuth: (identifierOrHost?: string) => Promise<void>;
   startMastodonOAuth: (instanceHost: string) => Promise<void>;
+  reauthenticateAccount: (account: AccountRecord) => Promise<void>;
+  isReauthenticating: Accessor<boolean>;
   switchAccount: (accountId: number, silent?: boolean) => Promise<void>;
   deleteSelectedAccounts: (accountIds: number[]) => Promise<void>;
   reorderAccounts: (newOrderedIds: number[]) => Promise<void>;
@@ -319,7 +327,14 @@ interface AppContextValue {
   replyTargetNote: Accessor<MisskeyNote | null>;
   setReplyTargetNote: Setter<MisskeyNote | null>;
   startReply: (note: MisskeyNote) => void;
+  copyNoteToComposer: (
+    note: MisskeyNote,
+    options?: { deleteOriginalAfterPost?: boolean }
+  ) => Promise<boolean>;
   cancelReply: () => void;
+  repostDeleteTarget: Accessor<RepostDeleteTarget | null>;
+  cancelRepostDelete: () => void;
+  completeRepostDeleteIfNeeded: () => Promise<void>;
 
   // セッション内投稿失敗アカウント追跡
   failedPostAccountIds: Accessor<number[]>;
@@ -327,6 +342,12 @@ interface AppContextValue {
 
   // 多言語対応 (i18n)
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
+}
+
+export interface RepostDeleteTarget {
+  noteId: string;
+  accountId: number;
+  summary: string;
 }
 
 const AppContext = createContext<AppContextValue>();
@@ -422,6 +443,8 @@ export function AppProvider(props: { children: JSX.Element }) {
 
   // リプライ状態 (返信先ノート)
   const [replyTargetNote, setReplyTargetNote] = createSignal<MisskeyNote | null>(null);
+  // 元投稿削除付き再投稿ターゲット
+  const [repostDeleteTarget, setRepostDeleteTarget] = createSignal<RepostDeleteTarget | null>(null);
   // チャンネル投稿先 (Misskey)
   const [selectedChannel, setSelectedChannel] = createSignal<MisskeyChannel | null>(null);
 
@@ -429,6 +452,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [toasts, setToasts] = createSignal<ToastItem[]>([]);
   const [dialogConfig, setDialogConfig] = createSignal<DialogConfig | null>(null);
   const [isSyncingAccounts, setIsSyncingAccounts] = createSignal(false);
+  const [isReauthenticating, setIsReauthenticating] = createSignal(false);
   const [failedPostAccountIds, setFailedPostAccountIds] = createSignal<number[]>([]);
 
   const showToast = (message: string, type: ToastType = 'info', title?: string) => {
@@ -1294,7 +1318,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     checkVersionOnServer(true);
 
     if (mizuna_options.maintenance) {
-      window.location.href = `${mizuna_options.mizuna_address}/maintenance.html`;
+      window.location.replace(`${mizuna_options.mizuna_address}/maintenance.html`);
       return;
     }
 
@@ -1365,6 +1389,9 @@ export function AppProvider(props: { children: JSX.Element }) {
         }
       };
 
+      if ('scrollRestoration' in window.history) {
+        window.history.scrollRestoration = 'manual';
+      }
       window.addEventListener('popstate', handlePopState);
     }
 
@@ -2205,6 +2232,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     setCwText('');
     setNoteText('');
     setReplyTargetNote(null);
+    setRepostDeleteTarget(null);
     setSelectedChannel(null);
     setBlueskyLabels([]);
     resetPollState();
@@ -2253,6 +2281,136 @@ export function AppProvider(props: { children: JSX.Element }) {
     // ノート投稿画面へ遷移
     setCurrentViewInternal('note');
     showToast(`@${note.user.username} への返信`, 'info');
+  };
+
+  const cancelRepostDelete = () => {
+    setRepostDeleteTarget(null);
+  };
+
+  const completeRepostDeleteIfNeeded = async (): Promise<void> => {
+    const target = repostDeleteTarget();
+    if (!target) return;
+    setRepostDeleteTarget(null);
+    const acc = accounts().find((a) => a.id === target.accountId);
+    if (!acc) return;
+    try {
+      if (isBlueskyAccount(acc)) {
+        await deleteBlueskyPost(acc, target.noteId);
+      } else if (isMastodonAccount(acc)) {
+        await deleteMastodonStatus(acc, target.noteId);
+      } else {
+        await deleteMisskeyNote(acc, target.noteId);
+      }
+      showToast('元の投稿を削除しました', 'info');
+    } catch (err) {
+      console.error('Failed to delete original note after repost:', err);
+      showToast('再投稿は完了しましたが、元の投稿の削除に失敗しました', 'warning');
+    }
+  };
+
+  const applyCopiedNoteToComposer = (
+    note: MisskeyNote,
+    options?: { deleteOriginalAfterPost?: boolean }
+  ) => {
+    clearNoteForm(false);
+    setNoteText(note.text || '');
+    if (note.cw) {
+      setCwEnabled(true);
+      setCwText(note.cw);
+    } else {
+      setCwEnabled(false);
+      setCwText('');
+    }
+    if (
+      note.visibility === 'followers' ||
+      note.visibility === 'home' ||
+      note.visibility === 'public'
+    ) {
+      setVisibility(note.visibility);
+    }
+    setLocalOnly(Boolean(note.localOnly));
+
+    const user = currentUser();
+    if (
+      user &&
+      !isBlueskyAccount(user) &&
+      !isMastodonAccount(user) &&
+      Array.isArray(note.files) &&
+      note.files.length > 0
+    ) {
+      addAttachedDriveFiles(note.files);
+    }
+
+    if (options?.deleteOriginalAfterPost && user?.id !== undefined) {
+      const summary = note.cw
+        ? `[CW] ${note.cw}`
+        : note.text || '（添付画像またはファイル）';
+      setRepostDeleteTarget({
+        noteId: note.id,
+        accountId: user.id,
+        summary,
+      });
+    } else {
+      setRepostDeleteTarget(null);
+    }
+
+    setCurrentViewInternal('note');
+    showToast(
+      options?.deleteOriginalAfterPost
+        ? '送信成功時に元の投稿を削除します'
+        : '投稿内容をノート欄にコピーしました',
+      options?.deleteOriginalAfterPost ? 'info' : 'success'
+    );
+  };
+
+  const copyNoteToComposer = async (
+    note: MisskeyNote,
+    options?: { deleteOriginalAfterPost?: boolean }
+  ): Promise<boolean> => {
+    const hasCurrentContent =
+      noteText().trim().length > 0 ||
+      cwText().trim().length > 0 ||
+      attachedImages().length > 0 ||
+      threadSteps().some(
+        (step) =>
+          step.text.trim().length > 0 ||
+          step.cwText.trim().length > 0 ||
+          step.attachedImages.length > 0
+      );
+
+    if (hasCurrentContent) {
+      return new Promise<boolean>((resolve) => {
+        openDialog({
+          title: '入力中の内容を上書きしますか？',
+          icon: 'content_copy',
+          tone: 'warning',
+          contentText:
+            '現在の入力内容は破棄され、選択した投稿の内容で上書きされます。',
+          buttons: [
+            {
+              label: 'キャンセル',
+              variant: 'text',
+              onClick: () => {
+                closeDialog();
+                resolve(false);
+              },
+            },
+            {
+              label: '上書きしてコピー',
+              variant: 'fill',
+              onClick: () => {
+                closeDialog();
+                applyCopiedNoteToComposer(note, options);
+                resolve(true);
+              },
+            },
+          ],
+        });
+      });
+    }
+
+    applyCopiedNoteToComposer(note, options);
+    return true;
   };
 
   // ----------------------------------------------------
@@ -2695,22 +2853,28 @@ export function AppProvider(props: { children: JSX.Element }) {
   };
 
   const startBlueskyOAuth = async (identifierOrHost?: string): Promise<void> => {
+    if (isReauthenticating()) return;
+    setIsReauthenticating(true);
     try {
       const authorizeUrl = await startBlueskyOAuthLogin(identifierOrHost);
       location.assign(authorizeUrl);
     } catch (err: any) {
       console.error('Bluesky OAuth start error:', err);
       showToast(err?.message || 'Bluesky OAuth の開始に失敗しました', 'error');
+    } finally {
+      setIsReauthenticating(false);
     }
   };
 
   const startMastodonOAuth = async (instanceHost: string): Promise<void> => {
+    if (isReauthenticating()) return;
     const cleanHost = normalizeMastodonHost(instanceHost);
     if (!cleanHost || !cleanHost.includes('.')) {
       showToast('Mastodon サーバーアドレスを入力してください', 'warning');
       return;
     }
 
+    setIsReauthenticating(true);
     try {
       const redirectUri = `${window.location.origin}/`;
       const reg = await registerMastodonApp(
@@ -2752,6 +2916,41 @@ export function AppProvider(props: { children: JSX.Element }) {
     } catch (err: any) {
       console.error('Mastodon OAuth start error:', err);
       showToast(err?.message || 'Mastodon 認証の開始に失敗しました', 'error');
+    } finally {
+      setIsReauthenticating(false);
+    }
+  };
+
+  const reauthenticateAccount = async (account: AccountRecord): Promise<void> => {
+    if (isReauthenticating()) return;
+    if (isBlueskyAccount(account)) {
+      await startBlueskyOAuth(account.username);
+      return;
+    }
+    if (isMastodonAccount(account)) {
+      await startMastodonOAuth(account.address);
+      return;
+    }
+
+    const cleanAddress = account.address.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    if (!cleanAddress || !cleanAddress.includes('.')) {
+      showToast('サーバーアドレスが不正です', 'error');
+      return;
+    }
+
+    setIsReauthenticating(true);
+    try {
+      const exists = await checkServerExists(cleanAddress);
+      if (!exists) {
+        showToast('サーバーへの接続確認に失敗しました', 'error');
+        return;
+      }
+      startMisskeyMiAuth(cleanAddress);
+    } catch (err) {
+      console.error('Misskey re-auth redirect error:', err);
+      showToast('再認証の開始中にエラーが発生しました', 'error');
+    } finally {
+      setIsReauthenticating(false);
     }
   };
 
@@ -2793,6 +2992,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       default_visibility: current.default_visibility,
       default_local_only: current.default_local_only ?? false,
       is_note_end_mizuna: current.is_note_end_mizuna,
+      note_end_mizuna_text: current.note_end_mizuna_text ?? DEFAULT_MIZUNA_SIGNATURE,
       is_visible_icon: current.is_visible_icon,
       ui_mode: current.ui_mode,
       is_darkmode: current.is_darkmode,
@@ -2862,6 +3062,9 @@ export function AppProvider(props: { children: JSX.Element }) {
               }
               if (typeof parsed.is_note_end_mizuna === 'boolean') {
                 changes.is_note_end_mizuna = parsed.is_note_end_mizuna;
+              }
+              if (typeof parsed.note_end_mizuna_text === 'string') {
+                changes.note_end_mizuna_text = parsed.note_end_mizuna_text;
               }
               if (typeof parsed.is_visible_icon === 'boolean') {
                 changes.is_visible_icon = parsed.is_visible_icon;
@@ -3196,6 +3399,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     deleteAllDrafts,
     startBlueskyOAuth,
     startMastodonOAuth,
+    reauthenticateAccount,
+    isReauthenticating,
     switchAccount,
     deleteSelectedAccounts,
     reorderAccounts,
@@ -3228,7 +3433,11 @@ export function AppProvider(props: { children: JSX.Element }) {
     replyTargetNote,
     setReplyTargetNote,
     startReply,
+    copyNoteToComposer,
     cancelReply,
+    repostDeleteTarget,
+    cancelRepostDelete,
+    completeRepostDeleteIfNeeded,
     failedPostAccountIds,
     setFailedPostAccountIds,
     t,

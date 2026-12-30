@@ -635,6 +635,19 @@ html.ui-size-large .mizuna-m3e-label {
   gap: 10px;
 }
 
+.mizuna-modal-actions.is-stacked {
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+
+.mizuna-modal-actions.is-stacked .mizuna-modal-btn {
+  flex: none;
+  width: 100%;
+  min-height: 44px;
+  height: auto !important;
+  padding: 10px 18px !important;
+}
+
 .mizuna-modal-btn {
   flex: 1;
   height: 44px !important;

@@ -1,6 +1,6 @@
 // Mizuna Service Worker - App Cache & Controlled Update
-const SW_VERSION = '6.7.0';
-const CACHE_NAME = 'mizuna-cache-v6.7.0';
+const SW_VERSION = '6.8.0';
+const CACHE_NAME = 'mizuna-cache-v6.8.0';
 const OFFLINE_URL = '/offline.html';
 
 // 事前キャッシュするコアアセット
@@ -143,17 +143,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // バージョン自動確認用エンドポイント（/version.json）はキャッシュせずネットワーク直通
-  if (url.pathname === '/version.json') {
+  // バージョン自動確認用エンドポイント（/version.json）およびメンテナンス画面はキャッシュせずネットワーク直通
+  if (url.pathname === '/version.json' || url.pathname === '/maintenance.html') {
     return;
   }
 
   // 1. ナビゲーションリクエスト（HTMLページの表示・遷移）
-  // Cache First: ユーザーが更新を適用するまでは既存のキャッシュから即座に返し、通信量を削減する
+  // 認証コールバック（?session= / ?code=）時は古いキャッシュによる誤遷移を防ぐため Network First とし、
+  // 通常時は Cache First で即座に返して通信量を削減する
   if (request.mode === 'navigate') {
+    const isAuthCallback =
+      url.searchParams.has('session') ||
+      (url.searchParams.has('code') && url.searchParams.has('state'));
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
+
+        if (isAuthCallback) {
+          try {
+            const networkResponse = await fetch(request.url, { cache: 'no-store' });
+            return networkResponse;
+          } catch {
+            // オフライン時はキャッシュへフォールバック
+          }
+        }
 
         // 1. まず現在のバージョンキャッシュから HTML を探す（クエリ付きでも ignoreSearch で確実にヒット）
         let cachedResponse =
@@ -178,7 +191,13 @@ self.addEventListener('fetch', (event) => {
         // 3. キャッシュにない場合（初回インストール時など）のみネットワークから取得
         try {
           const networkResponse = await fetch(request);
-          if (networkResponse && networkResponse.status === 200) {
+          const resolvedPath = networkResponse.url ? new URL(networkResponse.url).pathname : '';
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            !networkResponse.redirected &&
+            resolvedPath !== '/maintenance.html'
+          ) {
             cache.put(request, networkResponse.clone());
           }
           return networkResponse;

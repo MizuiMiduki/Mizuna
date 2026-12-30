@@ -11,6 +11,7 @@ import {
   getAccountPlatform,
   isBlueskyAccount,
   isMastodonAccount,
+  resolveMizunaSignature,
   type AccountGroupPreset,
   type AccountRecord,
   type BlueskySelfLabel,
@@ -110,6 +111,8 @@ export function NoteView() {
     settings,
     updateSettings,
     switchAccount,
+    reauthenticateAccount,
+    isReauthenticating,
     setCurrentView,
     noteText,
     setNoteText,
@@ -173,6 +176,9 @@ export function NoteView() {
     setPendingOpenDraftsModal,
     replyTargetNote,
     cancelReply,
+    repostDeleteTarget,
+    cancelRepostDelete,
+    completeRepostDeleteIfNeeded,
     failedPostAccountIds,
     setFailedPostAccountIds,
     showToast,
@@ -864,9 +870,19 @@ export function NoteView() {
     }
   );
 
+  const mizunaSignature = createMemo(() =>
+    resolveMizunaSignature(settings().note_end_mizuna_text)
+  );
+  const mizunaSignatureCharLen = createMemo(
+    () =>
+      (platformCaps().usesGraphemeCount
+        ? countBlueskyGraphemes(mizunaSignature())
+        : mizunaSignature().length) + 1
+  );
+
   const maxCharCount = createMemo(() => {
     const base = platformCaps().maxChars;
-    return endMizuna() ? Math.max(1, base - 14) : base;
+    return endMizuna() ? Math.max(1, base - mizunaSignatureCharLen()) : base;
   });
   const isImageSupported = createMemo(() => platformCaps().supportsImageAttachment);
   const noteLength = createMemo(() =>
@@ -877,8 +893,9 @@ export function NoteView() {
   const previewNoteText = createMemo(() => {
     const text = noteText();
     if (!endMizuna()) return text;
-    if (!text) return '(from Mizuna)';
-    return `${text}\n(from Mizuna)`;
+    const sig = mizunaSignature();
+    if (!text) return sig;
+    return `${text}\n${sig}`;
   });
 
   const renderedNoteHtml = createMemo(() => {
@@ -1565,6 +1582,7 @@ export function NoteView() {
               selfLabels: step.blueskyLabels,
               fallbackFiles,
               replyNote,
+              mizunaSignature: mizunaSignature(),
             }
           );
         } else if (isMastodonAccount(targetAcc)) {
@@ -1588,6 +1606,7 @@ export function NoteView() {
               fallbackFiles,
               replyNote,
               poll: pollParam,
+              mizunaSignature: mizunaSignature(),
             }
           );
         } else {
@@ -1680,6 +1699,7 @@ export function NoteView() {
               poll: pollParam,
               channelId: activeChannelTarget?.id ?? null,
               channel: activeChannelTarget,
+              mizunaSignature: mizunaSignature(),
             }
           );
         }
@@ -1734,6 +1754,7 @@ export function NoteView() {
         setUploadFolderId(null);
         setMultiAccountIds([]);
         cancelReply();
+        await completeRepostDeleteIfNeeded();
         setShowPreview(false);
         if (fileInputRef) {
           fileInputRef.value = '';
@@ -1781,6 +1802,7 @@ export function NoteView() {
           clearNoteForm(false);
           setMultiAccountIds([]);
           cancelReply();
+          await completeRepostDeleteIfNeeded();
           setShowPreview(false);
           if (fileInputRef) {
             fileInputRef.value = '';
@@ -2231,7 +2253,10 @@ export function NoteView() {
     await closeAccountPicker();
   };
 
+  let isMutatingAccountGroup = false;
+
   const handleSaveAccountGroup = async () => {
+    if (isMutatingAccountGroup) return;
     const trimmed = newGroupName().trim();
     if (!trimmed) {
       showToast('グループ名を入力してください', 'warning');
@@ -2247,19 +2272,30 @@ export function NoteView() {
       showToast('アカウントを選択してください', 'warning');
       return;
     }
-    const nextGroup = createAccountGroupPreset(trimmed, selectedIds, accounts());
-    await updateSettings({
-      account_groups: upsertAccountGroup(accountGroups(), nextGroup),
-    });
-    setNewGroupName('');
-    setIsSavingGroup(false);
-    showToast(`グループ「${trimmed}」を保存しました`, 'success');
+    isMutatingAccountGroup = true;
+    try {
+      const nextGroup = createAccountGroupPreset(trimmed, selectedIds, accounts());
+      await updateSettings({
+        account_groups: upsertAccountGroup(accountGroups(), nextGroup),
+      });
+      setNewGroupName('');
+      setIsSavingGroup(false);
+      showToast(`グループ「${trimmed}」を保存しました`, 'success');
+    } finally {
+      isMutatingAccountGroup = false;
+    }
   };
 
   const handleDeleteAccountGroup = async (groupId: string) => {
-    await updateSettings({
-      account_groups: removeAccountGroup(accountGroups(), groupId),
-    });
+    if (isMutatingAccountGroup) return;
+    isMutatingAccountGroup = true;
+    try {
+      await updateSettings({
+        account_groups: removeAccountGroup(accountGroups(), groupId),
+      });
+    } finally {
+      isMutatingAccountGroup = false;
+    }
   };
 
   const radius = 10;
@@ -2615,6 +2651,30 @@ export function NoteView() {
           )}
         </Show>
 
+        {/* 元投稿削除付き再投稿バナー */}
+        <Show when={repostDeleteTarget()} keyed>
+          {(target) => (
+            <div class="mizuna-reply-target-card" role="status">
+              <div class="mizuna-reply-target-main">
+                <i class="mizuna-reply-target-icon">delete_sweep</i>
+                <div class="mizuna-reply-target-content">
+                  <span class="mizuna-reply-target-user">元投稿を削除して再投稿（送信成功時に削除）</span>
+                  <p class="mizuna-reply-target-text">{target.summary}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="mizuna-reply-cancel-btn"
+                onClick={cancelRepostDelete}
+                title="元投稿の削除をキャンセル"
+                aria-label="元投稿の削除をキャンセル"
+              >
+                <i>close</i>
+              </button>
+            </div>
+          )}
+        </Show>
+
         {/* チャンネル投稿先バナー (Misskey チャンネル選択時のみ表示) */}
         <Show when={platformCaps().supportsChannels && !replyTargetNote() && selectedChannel()} keyed>
           {(ch) => (
@@ -2695,7 +2755,7 @@ export function NoteView() {
                   const isLast = () => idx() === threadSteps().length - 1;
                   const stepLimit = () =>
                     endMizuna() && isLast()
-                      ? Math.max(1, platformCaps().maxChars - 14)
+                      ? Math.max(1, platformCaps().maxChars - mizunaSignatureCharLen())
                       : platformCaps().maxChars;
                   const isOverLimit = () => stepCharLen() > stepLimit();
                   return (
@@ -3556,7 +3616,7 @@ export function NoteView() {
                 class={`mizuna-tool-icon-action ${endMizuna() ? 'is-active' : ''}`}
                 aria-pressed={endMizuna() ? 'true' : 'false'}
                 onClick={() => setEndMizuna((prev) => !prev)}
-                aria-label="(from Mizuna) を付ける"
+                aria-label={`${mizunaSignature()} を付ける`}
               >
                 <svg
                   class="mizuna-brand-svg-icon"
@@ -4162,9 +4222,15 @@ export function NoteView() {
                         <button
                           type="button"
                           class="mizuna-btn mizuna-btn-primary"
+                          disabled={isReauthenticating()}
                           onClick={() => {
+                            const target = targetAccounts()[0] ?? currentUser();
                             void closeChannelPicker().then(() => {
-                              setCurrentView('add_account');
+                              if (target) {
+                                void reauthenticateAccount(target);
+                              } else {
+                                setCurrentView('add_account');
+                              }
                             });
                           }}
                         >

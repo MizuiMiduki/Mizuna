@@ -1,5 +1,5 @@
 import { mizuna_options } from '../config/mizunaOptions';
-import { type AccountRecord } from '../db/database';
+import { resolveMizunaSignature, type AccountRecord } from '../db/database';
 import { compressAndConvertToWebP } from '../utils/image';
 import { isImageMimeType } from '../utils/fileType';
 import { safeLocalStorage, safeSessionStorage } from '../utils/storage';
@@ -601,6 +601,56 @@ export function buildMiAuthUrl(address: string, sessionId: string): string {
 }
 
 /**
+ * MiAuth 用のセッションIDを生成する
+ */
+export function generateMiAuthSessionId(): string {
+  if (typeof crypto !== 'undefined') {
+    if (typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    if (typeof crypto.getRandomValues === 'function') {
+      const arr = new Uint8Array(16);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  }
+  return `${Date.now()}-${performance.now().toString(36)}`;
+}
+
+/**
+ * 指定サーバーの MiAuth 認証ページへリダイレクトする
+ */
+export function startMisskeyMiAuth(
+  address: string,
+  redirect: (url: string) => void = (url) => location.assign(url)
+): string {
+  const cleanAddress = address.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const sessionId = generateMiAuthSessionId();
+  safeLocalStorage.setItem('add_server_address', cleanAddress);
+  const miauthUrl = buildMiAuthUrl(cleanAddress, sessionId);
+  redirect(miauthUrl);
+  return miauthUrl;
+}
+
+/**
+ * 古い Misskey アクセストークンをサーバー側で失効（削除）する（失敗時は false を返す）
+ */
+export async function revokeMisskeyToken(address: string, token: string): Promise<boolean> {
+  const cleanAddress = address.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  if (!cleanAddress || !token) return false;
+  try {
+    const res = await fetch(`https://${cleanAddress}/api/i/revoke-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ i: token }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * MiAuthセッションからアカウント情報を取得する
  */
 export async function checkMiAuthSession(
@@ -789,10 +839,12 @@ export async function createMisskeyNote(
     poll?: MisskeyPollParam;
     channelId?: string | null;
     channel?: MisskeyChannel | null;
+    mizunaSignature?: string;
   }
 ): Promise<MisskeyNote> {
-  const suffix = appendFromMizuna ? '\n(from Mizuna)' : '';
-  const finalText = noteContent ? noteContent + suffix : appendFromMizuna ? '(from Mizuna)' : '';
+  const sig = resolveMizunaSignature(extra?.mizunaSignature);
+  const suffix = appendFromMizuna ? `\n${sig}` : '';
+  const finalText = noteContent ? noteContent + suffix : appendFromMizuna ? sig : '';
   const param: NoteParam = {
     i: account.token,
     visibility,

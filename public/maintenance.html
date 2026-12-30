@@ -3,6 +3,10 @@
 
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta charset="UTF-8">
   <meta content="width=device-width, initial-scale=1.0" name="viewport">
   <meta content="IE=edge" http-equiv="X-UA-Compatible">
   <title>メンテナンス | Mizuna</title>
@@ -231,9 +235,9 @@
 
     <div class="mizuna-divider"></div>
 
-    <button type="button" class="mizuna-reload-btn" onclick="location.reload()">
+    <button type="button" id="maintenance_reload_btn" class="mizuna-reload-btn" onclick="recoverFromMaintenance()">
       <i class="material-symbols-rounded">refresh</i>
-      <span>ページを再読み込み</span>
+      <span id="maintenance_reload_label">ページを再読み込み</span>
     </button>
 
     <div class="footer">
@@ -243,6 +247,39 @@
 
   <script>
     document.getElementById('Copyright_year').textContent = new Date().getFullYear();
+
+    async function recoverFromMaintenance() {
+      var btn = document.getElementById('maintenance_reload_btn');
+      var label = document.getElementById('maintenance_reload_label');
+      if (btn) btn.disabled = true;
+      if (label) label.textContent = '確認中...';
+
+      try {
+        // 汚染された古いキャッシュ（/ や /index.html に残ったメンテナンス画面等）を削除する
+        if ('caches' in window) {
+          var cacheNames = await caches.keys();
+          await Promise.all(cacheNames.map(function (name) { return caches.delete(name); }));
+        }
+        // Service Worker の更新を確認し、待機中の新バージョンがあれば即時適用する
+        if ('serviceWorker' in navigator) {
+          var regs = await navigator.serviceWorker.getRegistrations();
+          for (var i = 0; i < regs.length; i++) {
+            try {
+              await regs[i].update();
+              if (regs[i].waiting) {
+                regs[i].waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+            } catch (e) {}
+          }
+        }
+      } catch (e) {}
+
+      try {
+        await fetch('/index.html?t=' + Date.now(), { cache: 'no-store' });
+      } catch (e) {}
+
+      window.location.replace('/?t=' + Date.now());
+    }
   </script>
 </body>
 

@@ -6,8 +6,10 @@ import { clearAppCacheAndReload } from '../utils/cacheClear';
 import { safeSessionStorage } from '../utils/storage';
 import { animateViewEnter } from '../utils/animation';
 import { PlatformIcon } from './PlatformIcon';
+import { AccountAuthPanel } from './AccountAuthPanel';
+import { DEFAULT_MIZUNA_SIGNATURE, resolveMizunaSignature } from '../db/database';
 
-type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'data';
+type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'data' | 'auth' | 'css';
 
 const SETTINGS_CATEGORIES: Array<{
   id: Exclude<SettingsCategory, 'menu'>;
@@ -42,8 +44,20 @@ const SETTINGS_CATEGORIES: Array<{
   {
     id: 'data',
     icon: 'tune',
-    label: 'データ・CSS',
-    desc: '同期・バックアップ、キャッシュ削除、カスタムCSS',
+    label: 'データ管理',
+    desc: '同期・バックアップ、キャッシュ削除',
+  },
+  {
+    id: 'auth',
+    icon: 'key',
+    label: '認証管理',
+    desc: 'アカウント別再認証、連携トークン管理',
+  },
+  {
+    id: 'css',
+    icon: 'code',
+    label: 'カスタムCSS',
+    desc: 'カスタムCSSの編集・適用（サポート対象外）',
   },
 ];
 
@@ -55,6 +69,7 @@ export function SettingsView() {
     isSyncingAccounts,
     syncAllAccounts,
     exportAccounts,
+    importAccountsFromFile,
     exportSettings,
     importSettingsFromFile,
     hasPendingUpdate,
@@ -64,6 +79,7 @@ export function SettingsView() {
     t,
   } = useApp();
   let panelRef: HTMLDivElement | undefined;
+  let accountFileInputRef: HTMLInputElement | undefined;
   let settingFileInputRef: HTMLInputElement | undefined;
 
   const initialSettings = untrack(settings);
@@ -72,6 +88,10 @@ export function SettingsView() {
   const [isCssDirty, setIsCssDirty] = createSignal(false);
   const [signatureValue, setSignatureValue] = createSignal(initialSettings.signature_text ?? '');
   const [isSignatureDirty, setIsSignatureDirty] = createSignal(false);
+  const [mizunaSigValue, setMizunaSigValue] = createSignal(
+    initialSettings.note_end_mizuna_text ?? DEFAULT_MIZUNA_SIGNATURE
+  );
+  const [isMizunaSigDirty, setIsMizunaSigDirty] = createSignal(false);
   const [watermarkValue, setWatermarkValue] = createSignal(initialSettings.watermark_text ?? '');
   const [isWatermarkDirty, setIsWatermarkDirty] = createSignal(false);
   const [activeCategory, setActiveCategory] = createSignal<SettingsCategory>('menu');
@@ -82,6 +102,15 @@ export function SettingsView() {
     ([sig, dirty]) => {
       if (!dirty) {
         setSignatureValue(sig ?? '');
+      }
+    }
+  );
+
+  createEffect(
+    () => [settings().note_end_mizuna_text, isMizunaSigDirty()] as const,
+    ([sig, dirty]) => {
+      if (!dirty) {
+        setMizunaSigValue(sig ?? DEFAULT_MIZUNA_SIGNATURE);
       }
     }
   );
@@ -117,29 +146,44 @@ export function SettingsView() {
     }
   );
 
-  const handleSaveCustomCss = async () => {
-    const raw = customCssValue();
-    const { sanitizedCss, warnings } = sanitizeCustomCss(raw);
-    setCssWarnings(warnings);
-    applyCustomCss(sanitizedCss);
-    await updateSettings({ custom_css: sanitizedCss });
-    setCustomCssValue(sanitizedCss);
-    setIsCssDirty(false);
+  const [isSavingCss, setIsSavingCss] = createSignal(false);
+  const [isClearingCss, setIsClearingCss] = createSignal(false);
 
-    if (warnings.length > 0) {
-      showToast(t('settings.custom_css_warning'), 'warning');
-    } else {
-      showToast(t('settings.custom_css_saved'), 'success');
+  const handleSaveCustomCss = async () => {
+    if (isSavingCss()) return;
+    setIsSavingCss(true);
+    try {
+      const raw = customCssValue();
+      const { sanitizedCss, warnings } = sanitizeCustomCss(raw);
+      setCssWarnings(warnings);
+      applyCustomCss(sanitizedCss);
+      await updateSettings({ custom_css: sanitizedCss });
+      setCustomCssValue(sanitizedCss);
+      setIsCssDirty(false);
+
+      if (warnings.length > 0) {
+        showToast(t('settings.custom_css_warning'), 'warning');
+      } else {
+        showToast(t('settings.custom_css_saved'), 'success');
+      }
+    } finally {
+      setIsSavingCss(false);
     }
   };
 
   const handleClearCustomCss = async () => {
-    setCustomCssValue('');
-    setCssWarnings([]);
-    setIsCssDirty(false);
-    applyCustomCss('');
-    await updateSettings({ custom_css: '' });
-    showToast(t('settings.custom_css_saved'), 'success');
+    if (isClearingCss()) return;
+    setIsClearingCss(true);
+    try {
+      setCustomCssValue('');
+      setCssWarnings([]);
+      setIsCssDirty(false);
+      applyCustomCss('');
+      await updateSettings({ custom_css: '' });
+      showToast(t('settings.custom_css_saved'), 'success');
+    } finally {
+      setIsClearingCss(false);
+    }
   };
 
   onSettled(() => {
@@ -156,7 +200,8 @@ export function SettingsView() {
   };
 
   // 1. 投稿設定（共通）
-  const showAppendMizuna = () => matches(t('settings.group_post'), t('settings.append_mizuna'), 'from mizuna', 'ミズナ');
+  const showAppendMizuna = () =>
+    matches(t('settings.group_post'), t('settings.append_mizuna'), 'from mizuna', 'ミズナ', '署名', 'signature');
   const showEnableHashtag = () => matches(t('settings.group_post'), t('settings.enable_hashtag'), t('settings.enable_hashtag_desc'), 'ハッシュタグ', 'タグ', 'hashtag', 'tag', '通信量');
   const showGroupPost = () => showAppendMizuna() || showEnableHashtag();
 
@@ -368,9 +413,10 @@ export function SettingsView() {
   // 6. アカウント同期・バックアップ設定
   const showSyncAll = () => matches(t('settings.group_sync_backup'), t('settings.sync_all'), t('settings.sync_all_desc'), t('settings.sync_button'), '同期', 'sync');
   const showExport = () => matches(t('settings.group_sync_backup'), t('settings.export_data'), t('settings.export_button'), 'エクスポート', 'export', 'バックアップ', 'backup');
+  const showImportAccounts = () => matches(t('settings.group_sync_backup'), 'アカウントデータのインポート', t('settings.import_button'), 'インポート', 'import', '復元', 'アカウント', 'account');
   const showExportSettings = () => matches(t('settings.group_sync_backup'), t('settings.export_settings'), t('settings.export_settings_desc'), t('settings.export_button'), 'エクスポート', 'export', 'バックアップ', 'backup', '設定');
   const showImportSettings = () => matches(t('settings.group_sync_backup'), t('settings.import_settings'), t('settings.import_settings_desc'), t('settings.import_button'), 'インポート', 'import', '復元', '設定');
-  const showGroupSyncBackup = () => showSyncAll() || showExport() || showExportSettings() || showImportSettings();
+  const showGroupSyncBackup = () => showSyncAll() || showExport() || showImportAccounts() || showExportSettings() || showImportSettings();
 
   // 7. その他（更新・キャッシュ設定）
   const showPendingUpdate = () => hasPendingUpdate() && matches(t('settings.group_other'), t('update.pending_title'), t('update.pending_desc'), 'アップデート', '更新', 'update', 'その他', 'other');
@@ -381,6 +427,9 @@ export function SettingsView() {
   const showCustomCss = () => matches(t('settings.group_custom_css'), t('settings.custom_css'), t('settings.custom_css_desc'), 'カスタムcss', 'custom css', 'スタイル', 'style');
   const showGroupCustomCss = () => showCustomCss();
 
+  // 9. 認証管理
+  const showAuthManager = () => matches('認証管理', '認証情報', '再認証', 'トークン', '連携アプリ', 'auth', 'token', 'reauth');
+
   const hasAnyMatch = () =>
     showGroupPost() ||
     showGroupMisskey() ||
@@ -390,7 +439,8 @@ export function SettingsView() {
     showGroupLanguage() ||
     showGroupSyncBackup() ||
     showGroupOther() ||
-    showGroupCustomCss();
+    showGroupCustomCss() ||
+    showAuthManager();
 
   const isSearching = () => searchQuery().trim().length > 0;
   const isShowingMenu = () => !isSearching() && activeCategory() === 'menu';
@@ -446,6 +496,15 @@ export function SettingsView() {
         </Show>
       </button>
     );
+  };
+
+  const handleAccountFileChange = async (e: Event) => {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      await importAccountsFromFile(file);
+      input.value = '';
+    }
   };
 
   const handleSettingFileChange = async (e: Event) => {
@@ -546,6 +605,11 @@ export function SettingsView() {
       >
         <div class="mizuna-settings-panel">
         <div class="cp_tabpanel tab1" id="first_tab">
+          {/* 認証管理セクション */}
+          <Show when={isCategoryVisible('auth') && showAuthManager()}>
+            <AccountAuthPanel />
+          </Show>
+
           {/* 該当なし空状態 */}
           <Show when={!hasAnyMatch()}>
             <div class="mizuna-settings-empty">
@@ -595,6 +659,56 @@ export function SettingsView() {
                         onClick={() => updateSettings({ is_note_end_mizuna: true })}
                       >
                         <span>ON</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="mizuna-setting-col" style={{ 'margin-top': '12px' }}>
+                    <div class="mizuna-setting-info">
+                      <div class="mizuna-setting-title">
+                        <i aria-hidden="true">edit</i>
+                        <span>投稿末尾の署名テキスト</span>
+                      </div>
+                      <div class="mizuna-setting-desc">
+                        投稿末尾に付与するテキストを変更できます（空欄時は {DEFAULT_MIZUNA_SIGNATURE} が使用されます）。
+                      </div>
+                    </div>
+                    <div class="mizuna-watermark-input-wrap">
+                      <input
+                        type="text"
+                        id="settings_mizuna_signature_input"
+                        class="mizuna-watermark-input"
+                        maxlength={64}
+                        value={mizunaSigValue()}
+                        placeholder={DEFAULT_MIZUNA_SIGNATURE}
+                        onInput={(e) => {
+                          const nextVal = e.currentTarget.value;
+                          setIsMizunaSigDirty(true);
+                          setMizunaSigValue(nextVal);
+                          void updateSettings({ note_end_mizuna_text: nextVal });
+                        }}
+                        onBlur={async () => {
+                          const resolved = resolveMizunaSignature(mizunaSigValue());
+                          setMizunaSigValue(resolved);
+                          setIsMizunaSigDirty(false);
+                          await updateSettings({ note_end_mizuna_text: resolved });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        id="settings_mizuna_signature_reset_btn"
+                        class="mizuna-btn mizuna-btn-tonal mizuna-watermark-clear-btn"
+                        disabled={resolveMizunaSignature(mizunaSigValue()) === DEFAULT_MIZUNA_SIGNATURE}
+                        title="初期設定（(from Mizuna)）に戻す"
+                        onClick={async () => {
+                          setMizunaSigValue(DEFAULT_MIZUNA_SIGNATURE);
+                          setIsMizunaSigDirty(false);
+                          await updateSettings({ note_end_mizuna_text: DEFAULT_MIZUNA_SIGNATURE });
+                          showToast('署名を初期設定に戻しました', 'info');
+                        }}
+                      >
+                        <i>restart_alt</i>
+                        <span>初期設定に戻す</span>
                       </button>
                     </div>
                   </div>
@@ -1372,6 +1486,31 @@ export function SettingsView() {
                   </div>
                 </Show>
 
+                <Show when={showImportAccounts()}>
+                  <div class="mizuna-setting-row">
+                    <div class="mizuna-setting-info">
+                      <div class="mizuna-setting-title"><i aria-hidden="true">person_add</i><span>アカウントデータのインポート</span></div>
+                      <div class="mizuna-setting-desc">エクスポートしたアカウントの JSON ファイルを読み込み、アカウントを復元・追加します</div>
+                    </div>
+                    <input
+                      ref={accountFileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      id="import_account_input"
+                      style="display: none;"
+                      onChange={handleAccountFileChange}
+                    />
+                    <button
+                      type="button"
+                      class="import_account_data mizuna-btn mizuna-btn-outline"
+                      onClick={() => accountFileInputRef?.click()}
+                    >
+                      <i>upload</i>
+                      <span>{t('settings.import_button')}</span>
+                    </button>
+                  </div>
+                </Show>
+
                 <Show when={showExportSettings()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
@@ -1470,7 +1609,7 @@ export function SettingsView() {
           </Show>
 
           {/* カスタムCSSグループ（最下部に別枠で配置・警戒枠表示） */}
-          <Show when={isCategoryVisible('data') && showGroupCustomCss()}>
+          <Show when={isCategoryVisible('css') && showGroupCustomCss()}>
             <div class="mizuna-setting-group">
               {renderGroupHeader('custom_css', 'code', t('settings.group_custom_css'), true)}
 
@@ -1513,6 +1652,7 @@ export function SettingsView() {
                         type="button"
                         id="save_custom_css"
                         class="mizuna-btn mizuna-btn-primary"
+                        disabled={isSavingCss()}
                         onClick={handleSaveCustomCss}
                       >
                         <i>save</i>

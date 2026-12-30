@@ -7,6 +7,7 @@ import { NoteView } from './components/NoteView';
 import { SnackbarHost } from './components/SnackbarHost';
 import { AppProvider, useApp, type ViewType } from './store/appStore';
 import { initAnalytics, trackPageView } from './utils/analytics';
+import { installGlobalButtonClickGuard } from './utils/clickGuard';
 import { lazyView } from './utils/lazyView';
 
 import { EASING, safeAnimate } from './utils/animation';
@@ -62,10 +63,12 @@ function MainContent() {
       }
     };
 
+    const cleanupClickGuard = installGlobalButtonClickGuard(document);
     document.addEventListener('selectstart', handlePreventButtonSelection);
     document.addEventListener('contextmenu', handlePreventButtonSelection);
 
     return () => {
+      cleanupClickGuard();
       document.removeEventListener('selectstart', handlePreventButtonSelection);
       document.removeEventListener('contextmenu', handlePreventButtonSelection);
     };

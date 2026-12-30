@@ -480,62 +480,137 @@
   transform: scale(1.03);
 }
 
-/* アクションボタンバー */
+/* アクションボタンバー (Material 3 Expressive Connected Group) */
 .mizuna-note-card-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 35%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 28%, transparent);
 }
 
-.mizuna-note-actions-left,
-.mizuna-note-actions-right {
-  display: flex;
+.mizuna-note-actions-left {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mizuna-note-actions-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .mizuna-note-action-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
-  color: var(--on-surface-variant);
-  border: 1px solid color-mix(in srgb, var(--outline-variant) 35%, transparent);
-  font-size: 0.76rem;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--primary) 11%, var(--surface-container-high));
+  color: var(--on-surface);
+  border: none;
+  font-size: 0.77rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    border-radius 0.2s cubic-bezier(0.2, 0, 0, 1),
+    background-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.12s ease;
 }
 
-.mizuna-note-action-chip:hover,
-.mizuna-note-action-chip.is-active {
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
+.mizuna-note-actions-left .mizuna-note-action-chip:first-child {
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
+  padding-left: 13px;
+}
+
+.mizuna-note-actions-left .mizuna-note-action-chip:last-child {
+  border-top-right-radius: 9999px;
+  border-bottom-right-radius: 9999px;
+  padding-right: 13px;
+}
+
+.mizuna-note-actions-left .mizuna-note-action-chip:only-child {
+  border-radius: 9999px;
+}
+
+.mizuna-note-action-chip:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 479px) {
+  .mizuna-note-action-label-desktop {
+    display: none;
+  }
+
+  .mizuna-note-action-chip {
+    height: 32px;
+    padding: 0 9px;
+    gap: 4px;
+    font-size: 0.74rem;
+  }
+
+  .mizuna-note-actions-left .mizuna-note-action-chip:first-child {
+    padding-left: 10px;
+  }
+
+  .mizuna-note-actions-left .mizuna-note-action-chip:last-child {
+    padding-right: 10px;
+  }
+}
+
+.mizuna-note-action-chip:hover {
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface-container-high));
   color: var(--primary);
-  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.mizuna-note-action-chip.is-active {
+  border-radius: 9999px;
+  background: var(--primary-container, color-mix(in srgb, var(--primary) 22%, var(--surface-container-high)));
+  color: var(--on-primary-container, var(--primary));
 }
 
 .mizuna-note-action-chip i {
-  font-size: 0.95rem;
+  font-size: 1rem;
 }
 
 .mizuna-note-action-icon-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  color: var(--on-surface-variant);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface-container-high));
+  color: var(--on-surface);
   border: none;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.12s ease;
+}
+
+@media (max-width: 479px) {
+  .mizuna-note-action-icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.mizuna-note-action-icon-btn:active {
+  transform: scale(0.94);
 }
 
 .mizuna-note-action-icon-btn:hover {

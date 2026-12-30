@@ -137,6 +137,8 @@ export interface SettingRecord {
   default_local_only?: boolean;
   /** ノートの最後に "from Mizuna" をデフォルトで付けるか */
   is_note_end_mizuna: boolean;
+  /** 投稿末尾に付与する署名テキスト（未設定時は "(from Mizuna)"） */
+  note_end_mizuna_text?: string;
   /** 自分のアイコンを表示するか */
   is_visible_icon: boolean;
   /** UIモード (1: 通常, 2: シンプル, 3: 大, 4: 中, 5: 小) */
@@ -191,11 +193,22 @@ export interface AccountGroupPreset {
   accountIds: number[];
 }
 
+export const DEFAULT_MIZUNA_SIGNATURE = '(from Mizuna)';
+
+/**
+ * 設定済みの投稿末尾署名テキストを解決する（空文字・未設定時はデフォルトへフォールバック）
+ */
+export function resolveMizunaSignature(text?: string | null): string {
+  const trimmed = text?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : DEFAULT_MIZUNA_SIGNATURE;
+}
+
 export const DEFAULT_USER_SETTINGS: Omit<SettingRecord, 'id'> = {
   select_user: 1,
   default_visibility: 1,
   default_local_only: false,
   is_note_end_mizuna: false,
+  note_end_mizuna_text: DEFAULT_MIZUNA_SIGNATURE,
   is_visible_icon: true,
   ui_mode: 1,
   is_darkmode: 1,
@@ -273,6 +286,10 @@ export async function loadOrCreateSettings(): Promise<SettingRecord> {
       select_user: settingData.select_user ?? DEFAULT_USER_SETTINGS.select_user,
       default_visibility: (settingData.default_visibility as 1 | 2 | 3) ?? DEFAULT_USER_SETTINGS.default_visibility,
       is_note_end_mizuna: settingData.is_note_end_mizuna ?? DEFAULT_USER_SETTINGS.is_note_end_mizuna,
+      note_end_mizuna_text:
+        typeof settingData.note_end_mizuna_text === 'string'
+          ? settingData.note_end_mizuna_text
+          : DEFAULT_USER_SETTINGS.note_end_mizuna_text,
       is_visible_icon: settingData.is_visible_icon ?? DEFAULT_USER_SETTINGS.is_visible_icon,
       ui_mode: (settingData.ui_mode as 1 | 2 | 3 | 4 | 5) ?? DEFAULT_USER_SETTINGS.ui_mode,
       is_darkmode: (settingData.is_darkmode as 1 | 2 | 3) ?? DEFAULT_USER_SETTINGS.is_darkmode,
