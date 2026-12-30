@@ -1372,6 +1372,9 @@ export function AppProvider(props: { children: JSX.Element }) {
         }
       };
 
+      if ('scrollRestoration' in window.history) {
+        window.history.scrollRestoration = 'manual';
+      }
       window.addEventListener('popstate', handlePopState);
     }
 

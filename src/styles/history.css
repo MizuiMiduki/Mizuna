@@ -483,9 +483,10 @@
 /* アクションボタンバー */
 .mizuna-note-card-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   padding-top: 10px;
   border-top: 1px solid color-mix(in srgb, var(--outline-variant) 35%, transparent);
 }
@@ -494,7 +495,17 @@
 .mizuna-note-actions-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.mizuna-note-actions-left {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.mizuna-note-actions-right {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .mizuna-note-action-chip {
@@ -509,8 +520,18 @@
   border: 1px solid color-mix(in srgb, var(--outline-variant) 35%, transparent);
   font-size: 0.76rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+@media (max-width: 420px) {
+  .mizuna-note-action-chip {
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 0.74rem;
+  }
 }
 
 .mizuna-note-action-chip:hover,
