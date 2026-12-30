@@ -1209,17 +1209,19 @@ export function HistoryView() {
                             <span>{t('history.reply_to')}</span>
                           </button>
 
-                          {/* 再投稿（コピーして作成）ボタン */}
-                          <button
-                            type="button"
-                            class="mizuna-note-action-chip"
-                            onClick={() => void copyNoteToComposer(note)}
-                            title="コピーして再投稿"
-                            aria-label="コピーして再投稿"
-                          >
-                            <i>content_copy</i>
-                            <span>再投稿</span>
-                          </button>
+                          {/* 再投稿（コピーして作成）ボタン（リノートは非表示） */}
+                          <Show when={!note.renote}>
+                            <button
+                              type="button"
+                              class="mizuna-note-action-chip"
+                              onClick={() => void copyNoteToComposer(note)}
+                              title="コピーして再投稿"
+                              aria-label="コピーして再投稿"
+                            >
+                              <i>content_copy</i>
+                              <span>再投稿</span>
+                            </button>
+                          </Show>
                         </div>
 
                         <div class="mizuna-note-actions-right">
