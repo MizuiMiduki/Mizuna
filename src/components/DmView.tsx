@@ -266,6 +266,7 @@ export function DmView() {
     setIsLoadingInbox(true);
     try {
       const incoming = await fetchIncomingDmConversations(acc);
+      if (currentUser()?.id !== acc.id) return;
       setConversations((prev) => {
         const merged = mergeConversations(prev, incoming);
         saveAccountConversations(acc.id, merged);
@@ -370,8 +371,10 @@ export function DmView() {
     setSearchError(null);
     try {
       const list = await searchDmRecipients(acc, trimmed, 10);
+      if (currentUser()?.id !== acc.id || searchQuery().trim() !== trimmed) return;
       setSearchResults(list);
     } catch (err) {
+      if (currentUser()?.id !== acc.id || searchQuery().trim() !== trimmed) return;
       console.error('DM recipient search error:', err);
       setSearchResults([]);
       setSearchError('ユーザーの検索に失敗しました');
@@ -524,6 +527,7 @@ export function DmView() {
     if (acc && (!isBlueskyAccount(acc) || targetConvo.convoId)) {
       void fetchDmRoomMessagesPage(acc, targetConvo, { limit: DM_PAGE_SIZE })
         .then((page) => {
+          if (currentUser()?.id !== acc.id || activePartner()?.id !== partner.id) return;
           setOlderCursor(page.cursor);
           setHasMoreOlder(page.hasMore);
           if (page.messages.length > 0 || convo) {
