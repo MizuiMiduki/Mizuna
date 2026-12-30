@@ -231,43 +231,18 @@
 
 @media (max-width: 440px) {
   .mizuna-floating-dock {
-    max-width: calc(100vw - 16px);
-    padding: 5px 8px;
-    gap: 5px;
+    max-width: calc(100vw - 12px);
+    padding: 6px 8px;
+    gap: 6px;
   }
 
   .mizuna-dock-nav {
     gap: 2px;
   }
 
-  .mizuna-dock-avatar-btn {
-    width: 46px !important;
-    min-width: 46px !important;
-    inline-size: 46px !important;
-    height: 46px !important;
-    min-height: 46px !important;
-    block-size: 46px !important;
-  }
-
-  .mizuna-dock-avatar {
-    width: 40px;
-    height: 40px;
-  }
-
   .mizuna-m3e-item {
     min-width: 56px !important;
-    padding: 0 7px !important;
-    height: 50px !important;
-    min-height: 50px !important;
-    block-size: 50px !important;
-  }
-
-  .mizuna-m3e-indicator i {
-    font-size: 22px !important;
-  }
-
-  .mizuna-m3e-label {
-    font-size: 0.66rem;
+    padding: 0 6px !important;
   }
 }
 
