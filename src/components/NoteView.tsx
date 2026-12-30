@@ -20,6 +20,12 @@ import { countBlueskyGraphemes, createBlueskyPost } from '../services/blueskyApi
 import { createMastodonStatus } from '../services/mastodonApi';
 import { getEffectivePlatformCapabilities } from '../utils/platformCapabilities';
 import {
+  createAccountGroupPreset,
+  filterValidGroupAccountIds,
+  removeAccountGroup,
+  upsertAccountGroup,
+} from '../utils/accountGroups';
+import {
   createDriveFolder,
   createMisskeyNote,
   fetchDriveFolders,
@@ -2050,12 +2056,15 @@ export function NoteView() {
     );
   });
 
+  const getSingleMisskeyTargetKey = (account: AccountRecord | undefined): string | null => {
+    if (!account || isBlueskyAccount(account) || isMastodonAccount(account)) return null;
+    return `${account.id ?? ''}:${account.address}:${account.username}:${account.token}`;
+  };
+
   const singleChannelTargetKey = createMemo(() => {
     const targets = targetAccounts();
     if (targets.length !== 1) return null;
-    const target = targets[0];
-    if (!target || isBlueskyAccount(target) || isMastodonAccount(target)) return null;
-    return `${target.id ?? ''}:${target.address}:${target.username}:${target.token}`;
+    return getSingleMisskeyTargetKey(targets[0]);
   });
 
   createEffect(
@@ -2073,8 +2082,8 @@ export function NoteView() {
     const targets = targetAccounts();
     if (targets.length !== 1) return;
     const user = targets[0];
-    if (!user || isBlueskyAccount(user) || isMastodonAccount(user)) return;
-    const requestKey = `${user.id ?? ''}:${user.address}:${user.username}:${user.token}`;
+    const requestKey = getSingleMisskeyTargetKey(user);
+    if (!requestKey) return;
     if (!hasChannelPermission(user.add_mizuna_versinon)) {
       const ver = user.add_mizuna_versinon || '?';
       setChannelList([]);
@@ -2203,9 +2212,7 @@ export function NoteView() {
   const [newGroupName, setNewGroupName] = createSignal('');
 
   const applyAccountGroup = async (group: AccountGroupPreset) => {
-    const validIds = group.accountIds.filter((id) =>
-      accounts().some((acc) => acc.id === id)
-    );
+    const validIds = filterValidGroupAccountIds(group.accountIds, accounts());
     if (validIds.length === 0) {
       showToast('このグループに含まれる有効なアカウントがありません', 'warning');
       return;
@@ -2240,13 +2247,9 @@ export function NoteView() {
       showToast('アカウントを選択してください', 'warning');
       return;
     }
-    const nextGroup: AccountGroupPreset = {
-      id: `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: trimmed,
-      accountIds: Array.from(new Set(selectedIds)),
-    };
+    const nextGroup = createAccountGroupPreset(trimmed, selectedIds, accounts());
     await updateSettings({
-      account_groups: [...accountGroups(), nextGroup],
+      account_groups: upsertAccountGroup(accountGroups(), nextGroup),
     });
     setNewGroupName('');
     setIsSavingGroup(false);
@@ -2255,7 +2258,7 @@ export function NoteView() {
 
   const handleDeleteAccountGroup = async (groupId: string) => {
     await updateSettings({
-      account_groups: accountGroups().filter((g) => g.id !== groupId),
+      account_groups: removeAccountGroup(accountGroups(), groupId),
     });
   };
 
@@ -3859,7 +3862,7 @@ export function NoteView() {
                         id="account_group_name_input"
                         class="mizuna-picker-group-input"
                         maxlength={32}
-                        placeholder="グループ名（例：告知用）"
+                        placeholder="グループ名（例：日常用）"
                         value={newGroupName()}
                         onInput={(e) => setNewGroupName(e.currentTarget.value)}
                         onKeyDown={(e) => {

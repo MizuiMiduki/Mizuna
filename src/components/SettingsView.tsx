@@ -7,7 +7,45 @@ import { safeSessionStorage } from '../utils/storage';
 import { animateViewEnter } from '../utils/animation';
 import { PlatformIcon } from './PlatformIcon';
 
-type SettingsCategory = 'all' | 'post' | 'misskey' | 'media' | 'appearance' | 'data';
+type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'data';
+
+const SETTINGS_CATEGORIES: Array<{
+  id: Exclude<SettingsCategory, 'menu'>;
+  icon: string;
+  label: string;
+  desc: string;
+}> = [
+  {
+    id: 'post',
+    icon: 'edit_note',
+    label: '投稿設定',
+    desc: '公開範囲の初期値、ハッシュタグ、(from Mizuna)',
+  },
+  {
+    id: 'misskey',
+    icon: 'misskey',
+    label: 'Misskey 専用',
+    desc: '公開範囲・連合設定、カスタム絵文字入力',
+  },
+  {
+    id: 'media',
+    icon: 'image',
+    label: 'メディア・署名',
+    desc: '画像・動画圧縮、自動署名、画像透かし',
+  },
+  {
+    id: 'appearance',
+    icon: 'palette',
+    label: '外観・言語',
+    desc: 'テーマカラー、ダークモード、表示サイズ、言語',
+  },
+  {
+    id: 'data',
+    icon: 'tune',
+    label: 'データ・CSS',
+    desc: '同期・バックアップ、キャッシュ削除、カスタムCSS',
+  },
+];
 
 export function SettingsView() {
   const {
@@ -21,6 +59,7 @@ export function SettingsView() {
     importSettingsFromFile,
     hasPendingUpdate,
     applyPendingUpdate,
+    pushModalBackHandler,
     showToast,
     t,
   } = useApp();
@@ -35,7 +74,7 @@ export function SettingsView() {
   const [isSignatureDirty, setIsSignatureDirty] = createSignal(false);
   const [watermarkValue, setWatermarkValue] = createSignal(initialSettings.watermark_text ?? '');
   const [isWatermarkDirty, setIsWatermarkDirty] = createSignal(false);
-  const [activeCategory, setActiveCategory] = createSignal<SettingsCategory>('all');
+  const [activeCategory, setActiveCategory] = createSignal<SettingsCategory>('menu');
   const [collapsedGroups, setCollapsedGroups] = createSignal<Record<string, boolean>>({});
 
   createEffect(
@@ -354,13 +393,26 @@ export function SettingsView() {
     showGroupCustomCss();
 
   const isSearching = () => searchQuery().trim().length > 0;
-  const isCategoryVisible = (category: Exclude<SettingsCategory, 'all'>) =>
-    isSearching() || activeCategory() === 'all' || activeCategory() === category;
+  const isShowingMenu = () => !isSearching() && activeCategory() === 'menu';
+  const currentCategoryMeta = () =>
+    SETTINGS_CATEGORIES.find((c) => c.id === activeCategory()) ?? null;
+  const isCategoryVisible = (category: Exclude<SettingsCategory, 'menu'>) =>
+    isSearching() || activeCategory() === category;
   const isGroupExpanded = (groupKey: string) =>
-    isSearching() || activeCategory() !== 'all' || !collapsedGroups()[groupKey];
+    isSearching() || activeCategory() !== 'menu' || !collapsedGroups()[groupKey];
   const toggleGroup = (groupKey: string) => {
     setCollapsedGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
   };
+
+  createEffect(
+    () => !isSearching() && activeCategory() !== 'menu',
+    (inSubcategory) => {
+      if (!inSubcategory) return;
+      return pushModalBackHandler(() => {
+        setActiveCategory('menu');
+      });
+    }
+  );
 
   const renderGroupHeader = (
     groupKey: string,
@@ -369,7 +421,7 @@ export function SettingsView() {
     isWarning = false
   ) => {
     const expanded = () => isGroupExpanded(groupKey);
-    const showChevron = () => !isSearching() && activeCategory() === 'all';
+    const showChevron = () => false;
     return (
       <button
         type="button"
@@ -446,34 +498,53 @@ export function SettingsView() {
           </div>
         </div>
 
-        <div class="mizuna-settings-tabs" role="tablist" aria-label="設定カテゴリ">
-          {(
-            [
-              ['all', 'apps', 'すべて'],
-              ['post', 'edit_note', '投稿'],
-              ['misskey', 'misskey', 'Misskey専用'],
-              ['media', 'image', 'メディア・署名'],
-              ['appearance', 'palette', '外観・言語'],
-              ['data', 'tune', 'データ・CSS'],
-            ] as const
-          ).map(([id, icon, label]) => (
+        <Show when={!isSearching() && activeCategory() !== 'menu'}>
+          <div class="mizuna-settings-subnav">
             <button
               type="button"
-              role="tab"
-              aria-selected={activeCategory() === id ? 'true' : 'false'}
-              class={`mizuna-settings-tab ${activeCategory() === id ? 'is-active' : ''}`}
-              onClick={() => setActiveCategory(id)}
+              id="settings_back_to_menu_btn"
+              class="mizuna-settings-back-btn"
+              onClick={() => setActiveCategory('menu')}
             >
-              <Show when={icon === 'misskey'} fallback={<i aria-hidden="true">{icon}</i>}>
-                <PlatformIcon platform="misskey" size={16} />
-              </Show>
-              <span>{label}</span>
+              <i aria-hidden="true">arrow_back</i>
+              <span>設定トップ</span>
             </button>
-          ))}
-        </div>
+            <span class="mizuna-settings-subnav-title">{currentCategoryMeta()?.label}</span>
+          </div>
+        </Show>
       </div>
 
-      <div class="mizuna-settings-panel">
+      <Show
+        when={!isShowingMenu()}
+        fallback={
+          <div class="mizuna-settings-menu-list" role="navigation" aria-label="設定カテゴリ">
+            <For each={SETTINGS_CATEGORIES}>
+              {(cat) => (
+                <button
+                  type="button"
+                  id={`settings_menu_btn_${cat.id}`}
+                  class="mizuna-settings-menu-item"
+                  onClick={() => setActiveCategory(cat.id)}
+                >
+                  <span class="mizuna-settings-menu-icon" aria-hidden="true">
+                    <Show when={cat.icon === 'misskey'} fallback={<i>{cat.icon}</i>}>
+                      <PlatformIcon platform="misskey" size={20} />
+                    </Show>
+                  </span>
+                  <span class="mizuna-settings-menu-body">
+                    <span class="mizuna-settings-menu-title">{cat.label}</span>
+                    <span class="mizuna-settings-menu-desc">{cat.desc}</span>
+                  </span>
+                  <i class="mizuna-settings-menu-arrow" aria-hidden="true">
+                    chevron_right
+                  </i>
+                </button>
+              )}
+            </For>
+          </div>
+        }
+      >
+        <div class="mizuna-settings-panel">
         <div class="cp_tabpanel tab1" id="first_tab">
           {/* 該当なし空状態 */}
           <Show when={!hasAnyMatch()}>
@@ -1470,6 +1541,7 @@ export function SettingsView() {
           </Show>
         </div>
       </div>
+      </Show>
     </div>
   );
 }

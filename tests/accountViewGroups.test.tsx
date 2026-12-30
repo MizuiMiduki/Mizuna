@@ -52,6 +52,12 @@ describe('AccountView Group Management (v6.7.0)', () => {
       </AppProvider>
     ));
 
+    // グループタブへ切り替える
+    await vi.waitFor(() => {
+      expect(container.querySelector('#account_tab_groups')).not.toBeNull();
+    });
+    await fireEvent.click(container.querySelector('#account_tab_groups')!);
+
     // グループ作成モーダルを開く（アカウント読み込み完了＝ボタン有効化を待つ）
     await vi.waitFor(() => {
       const btn = container.querySelector('#create_account_group_btn') as HTMLButtonElement | null;

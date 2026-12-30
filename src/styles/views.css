@@ -770,6 +770,117 @@
   color: currentColor;
 }
 
+/* 設定カテゴリ一覧メニュー（スマホ設定アプリ風） */
+.mizuna-settings-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mizuna-settings-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--mizuna-radius-lg);
+  background: var(--surface-container-low);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  color: var(--on-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.mizuna-settings-menu-item:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  background: var(--surface-container);
+}
+
+.mizuna-settings-menu-item:active {
+  transform: scale(0.99);
+}
+
+.mizuna-settings-menu-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mizuna-settings-menu-icon i {
+  font-size: 20px;
+}
+
+.mizuna-settings-menu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mizuna-settings-menu-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+
+.mizuna-settings-menu-desc {
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mizuna-settings-menu-arrow {
+  font-size: 20px;
+  color: var(--on-surface-variant);
+  flex-shrink: 0;
+}
+
+.mizuna-settings-subnav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0 2px;
+}
+
+.mizuna-settings-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mizuna-settings-back-btn i {
+  font-size: 17px;
+}
+
+.mizuna-settings-subnav-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .mizuna-settings-search-bar {
   position: relative;
   display: flex;
@@ -2041,9 +2152,65 @@ body.dark .mizuna-custom-css-warnings {
   font-weight: 600;
 }
 
+.mizuna-acc-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border-radius: var(--mizuna-radius-pill);
+  background: var(--surface-container);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+}
+
+.mizuna-acc-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--mizuna-radius-pill);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.mizuna-acc-tab i {
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.mizuna-acc-tab.is-active {
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.mizuna-acc-tab-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--mizuna-radius-pill);
+  background: color-mix(in srgb, var(--surface-container-highest) 80%, transparent);
+  color: var(--on-surface-variant);
+}
+
+.mizuna-acc-tab.is-active .mizuna-acc-tab-count {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+
 /* 投稿先アカウントグループ管理（AccountView） */
 .mizuna-acc-groups-section {
-  margin-top: 24px;
+  margin-top: 0;
   padding: 16px;
   border-radius: var(--mizuna-radius-lg);
   background: var(--surface-container-low);

@@ -132,6 +132,11 @@ describe('Hashtag Autocomplete Feature (v4.4.0)', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       flush();
 
+      const postMenuBtn = document.getElementById('settings_menu_btn_post') as HTMLButtonElement;
+      expect(postMenuBtn).toBeInTheDocument();
+      fireEvent.click(postMenuBtn);
+      flush();
+
       expect(screen.getByText('ハッシュタグ候補の自動取得')).toBeInTheDocument();
 
       const btnOn = document.getElementById('is_enable_hashtag_true') as HTMLButtonElement;

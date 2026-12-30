@@ -3,6 +3,7 @@ import { type AccountRecord } from '../db/database';
 import { compressAndConvertToWebP } from '../utils/image';
 import { isImageMimeType } from '../utils/fileType';
 import { safeLocalStorage, safeSessionStorage } from '../utils/storage';
+import { setBoundedMapEntry } from '../utils/cache';
 
 export interface MiAuthCheckResponse {
   ok: boolean;
@@ -221,7 +222,7 @@ export async function fetchServerEmojis(rawAddress: string): Promise<Map<string,
       const parsed: [string, string][] = JSON.parse(storedJson);
       if (Array.isArray(parsed)) {
         const restoredMap = new Map<string, string>(parsed);
-        serverEmojiCache.set(address, restoredMap);
+        setBoundedMapEntry(serverEmojiCache, address, restoredMap, 8);
         return restoredMap;
       }
     } catch {
@@ -271,7 +272,7 @@ export async function fetchServerEmojis(rawAddress: string): Promise<Map<string,
         }
       }
 
-      serverEmojiCache.set(address, map);
+      setBoundedMapEntry(serverEmojiCache, address, map, 8);
       try {
         safeSessionStorage.setItem(storageKey, JSON.stringify(Array.from(map.entries())));
       } catch {
@@ -313,7 +314,7 @@ export async function fetchServerCustomEmojiList(rawAddress: string): Promise<Cu
     try {
       const parsed: CustomEmojiItem[] = JSON.parse(storedJson);
       if (Array.isArray(parsed)) {
-        serverEmojiListCache.set(address, parsed);
+        setBoundedMapEntry(serverEmojiListCache, address, parsed, 8);
         return parsed;
       }
     } catch {
@@ -362,7 +363,7 @@ export async function fetchServerCustomEmojiList(rawAddress: string): Promise<Cu
         }
       }
 
-      serverEmojiListCache.set(address, list);
+      setBoundedMapEntry(serverEmojiListCache, address, list, 8);
       try {
         // 絵文字件数が過大な場合はセッションストレージのQuota制限(約5MB)を回避するためインメモリのみ保持
         if (list.length <= 1000) {
@@ -385,7 +386,7 @@ export async function fetchServerCustomEmojiList(rawAddress: string): Promise<Cu
             map.set(`${lowerAlias}@.`, item.url);
           }
         }
-        serverEmojiCache.set(address, map);
+        setBoundedMapEntry(serverEmojiCache, address, map, 8);
       }
 
       return list;
@@ -476,7 +477,7 @@ export async function fetchServerHashtagList(
       if (sessionRaw) {
         const parsed = JSON.parse(sessionRaw) as HashtagItem[];
         if (Array.isArray(parsed)) {
-          serverHashtagListCache.set(cleanAddress, parsed);
+          setBoundedMapEntry(serverHashtagListCache, cleanAddress, parsed, 12);
           return parsed;
         }
       }
@@ -530,7 +531,7 @@ export async function fetchServerHashtagList(
     throw lastError;
   }
 
-  serverHashtagListCache.set(cleanAddress, merged);
+  setBoundedMapEntry(serverHashtagListCache, cleanAddress, merged, 12);
   try {
     sessionStorage.setItem(
       `${HASHTAG_LIST_CACHE_KEY_PREFIX}${cleanAddress}`,
@@ -943,7 +944,7 @@ export async function fetchMyUserId(account: AccountRecord): Promise<string> {
   const storageKey = `${USER_ID_STORAGE_PREFIX}${account.address}:${account.username}`;
   const storedId = safeLocalStorage.getItem(storageKey);
   if (storedId) {
-    userIdCache.set(cacheKey, storedId);
+    setBoundedMapEntry(userIdCache, cacheKey, storedId, 64);
     return storedId;
   }
 
@@ -965,7 +966,7 @@ export async function fetchMyUserId(account: AccountRecord): Promise<string> {
     throw new Error('ユーザーIDが見つかりませんでした');
   }
 
-  userIdCache.set(cacheKey, data.id);
+  setBoundedMapEntry(userIdCache, cacheKey, data.id, 64);
   safeLocalStorage.setItem(storageKey, data.id);
   return data.id;
 }
@@ -1735,6 +1736,6 @@ export async function fetchMisskeyChannels(
     throw new Error('チャンネル一覧の取得に失敗しました');
   }
 
-  channelListCache.set(cacheKey, merged);
+  setBoundedMapEntry(channelListCache, cacheKey, merged, 16);
   return merged;
 }

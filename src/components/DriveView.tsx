@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'so
 import { Portal } from '@solidjs/web';
 import { useApp } from '../store/appStore';
 import { animateViewEnter } from '../utils/animation';
+import { setBoundedMapEntry } from '../utils/cache';
 import { isBlueskyAccount, isMastodonAccount, type AccountRecord } from '../db/database';
 import {
   createDriveFolder,
@@ -461,12 +462,12 @@ export function DriveView() {
       setHasMoreFiles(hasMore);
       if (info) setDriveInfo(info);
       if (folderId === null && activeCategory === 'all') {
-        driveRootCache.set(getDriveCacheKey(account), {
+        setBoundedMapEntry(driveRootCache, getDriveCacheKey(account), {
           driveInfo: info ?? null,
           folders: folderList,
           files: pageFiles,
           hasMoreFiles: hasMore,
-        });
+        }, 8);
       }
     } catch (err) {
       if (isSilent) return;

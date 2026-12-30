@@ -2,6 +2,7 @@ import materialDynamicColors from 'material-dynamic-colors';
 import { type SettingRecord, updateSettingDb } from '../db/database';
 import { normalizeMisskeyAvatarUrl } from './image';
 import { safeLocalStorage } from './storage';
+import { setBoundedMapEntry } from './cache';
 
 const DEFAULT_MIZUNA_HEX = '#2b8cbe';
 const PALETTE_CACHE_STORAGE_KEY = 'mizuna_avatar_palette_cache_v1';
@@ -30,7 +31,7 @@ function applyDynamicColorTokens(tokens: Record<string, any>): void {
       let kebab = kebabKeyCache.get(key);
       if (!kebab) {
         kebab = key.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2').toLowerCase();
-        kebabKeyCache.set(key, kebab);
+        setBoundedMapEntry(kebabKeyCache, key, kebab, 128);
       }
       target.style.setProperty(`--${kebab}`, value);
     }
@@ -47,7 +48,7 @@ function getCachedPalette(avatarUrl: string): ExtractedPalette | null {
     const parsed = JSON.parse(raw) as Record<string, ExtractedPalette>;
     const hit = parsed[avatarUrl];
     if (hit && hit.hex && hit.lightRgb && hit.darkRgb) {
-      memoryPaletteCache.set(avatarUrl, hit);
+      setBoundedMapEntry(memoryPaletteCache, avatarUrl, hit, 24);
       return hit;
     }
   } catch {
@@ -57,7 +58,7 @@ function getCachedPalette(avatarUrl: string): ExtractedPalette | null {
 }
 
 function setCachedPalette(avatarUrl: string, palette: ExtractedPalette): void {
-  memoryPaletteCache.set(avatarUrl, palette);
+  setBoundedMapEntry(memoryPaletteCache, avatarUrl, palette, 24);
   try {
     const raw = safeLocalStorage.getItem(PALETTE_CACHE_STORAGE_KEY);
     const parsed: Record<string, ExtractedPalette> = raw ? JSON.parse(raw) : {};
@@ -383,7 +384,7 @@ export async function applyThemeAndMode(
         if (!theme) {
           theme = await materialDynamicColors(themeHex);
           if (theme) {
-            dynamicThemeCache.set(themeHex, theme);
+            setBoundedMapEntry(dynamicThemeCache, themeHex, theme, 24);
           }
         }
         if (theme && theme[activeMode]) {

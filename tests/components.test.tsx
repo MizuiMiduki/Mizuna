@@ -509,6 +509,8 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
+      fireEvent.click(await screen.findByRole('button', { name: /外観・言語/ }));
+      flush();
       const select = (await screen.findByRole('combobox', { name: /(表示言語|Display Language)/ })) as HTMLSelectElement;
       expect(select).toBeInTheDocument();
       expect(select.tagName.toLowerCase()).toBe('select');
@@ -530,6 +532,8 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
+      fireEvent.click(await screen.findByRole('button', { name: /外観・言語/ }));
+      flush();
       const normalBtn = await screen.findByRole('button', { name: /(通常|Normal|標準|Standard)/ });
       const largeBtn = await screen.findByRole('button', { name: /(大|Large)/ });
       const mediumBtn = await screen.findByRole('button', { name: /(中|Medium)/ });
@@ -564,6 +568,8 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
+      fireEvent.click(await screen.findByRole('button', { name: /データ・CSS/ }));
+      flush();
       const textarea = (await screen.findByRole('textbox', {
         name: /(カスタムCSS|Custom CSS)/,
       })) as HTMLTextAreaElement;
@@ -605,9 +611,9 @@ describe('UI Components', () => {
       })) as HTMLInputElement;
       expect(searchInput).toBeInTheDocument();
 
-      // 初期状態では複数のグループが表示されている
-      expect(screen.getByText(/(投稿のデフォルト設定|Default Post Settings)/)).toBeInTheDocument();
-      expect(screen.getAllByText(/(カスタムCSS|Custom CSS)/).length).toBeGreaterThan(0);
+      // 初期状態ではカテゴリメニューが表示されている
+      expect(document.getElementById('settings_menu_btn_post')).toBeInTheDocument();
+      expect(document.getElementById('settings_menu_btn_data')).toBeInTheDocument();
 
       // 「透かし」で絞り込み
       fireEvent.input(searchInput, { target: { value: '透かし' } });
@@ -624,12 +630,12 @@ describe('UI Components', () => {
       const clearButtons = screen.getAllByRole('button', { name: /(検索をクリア|Clear search)/i });
       expect(clearButtons.length).toBeGreaterThan(0);
 
-      // クリアボタンをクリックしてリセット
+      // クリアボタンをクリックしてリセット（カテゴリメニューに戻る）
       fireEvent.click(clearButtons[0]);
       flush();
       expect(searchInput.value).toBe('');
-      expect(screen.getByText(/(投稿のデフォルト設定|Default Post Settings)/)).toBeInTheDocument();
-      expect(screen.getAllByText(/(カスタムCSS|Custom CSS)/).length).toBeGreaterThan(0);
+      expect(document.getElementById('settings_menu_btn_post')).toBeInTheDocument();
+      expect(document.getElementById('settings_menu_btn_data')).toBeInTheDocument();
     });
 
     it('設定データのエクスポートおよびインポートUIが表示されること', async () => {
@@ -638,6 +644,9 @@ describe('UI Components', () => {
           <SettingsView />
         </AppProvider>
       ));
+
+      fireEvent.click(await screen.findByRole('button', { name: /データ・CSS/ }));
+      flush();
 
       expect(screen.getByText(/(設定データのエクスポート|Export Settings Data)/)).toBeInTheDocument();
       expect(screen.getByText(/(設定データのインポート|Import Settings Data)/)).toBeInTheDocument();
@@ -657,6 +666,9 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
+      fireEvent.click(await screen.findByRole('button', { name: /データ・CSS/ }));
+      flush();
+
       expect(screen.getByText(/(その他|Other)/)).toBeInTheDocument();
       expect(screen.getByText(/(アプリのキャッシュクリア|Clear App Cache)/)).toBeInTheDocument();
       expect(screen.queryByText(/(最新バージョンの確認|Check for Updates)/)).not.toBeInTheDocument();
@@ -669,9 +681,9 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
-      // カテゴリタブ「Misskey専用」を選択するとMisskey専用設定のみ表示される
-      const misskeyTab = await screen.findByRole('tab', { name: 'Misskey専用' });
-      fireEvent.click(misskeyTab);
+      // カテゴリ「Misskey 専用」を選択するとMisskey専用設定のみ表示される
+      const misskeyMenu = document.getElementById('settings_menu_btn_misskey') as HTMLButtonElement;
+      fireEvent.click(misskeyMenu);
       flush();
       expect(screen.getByText('Misskey専用設定')).toBeInTheDocument();
       expect(document.getElementById('visibility_public')).toBeInTheDocument();
@@ -679,9 +691,12 @@ describe('UI Components', () => {
       expect(document.getElementById('is_enable_custom_emoji_true')).toBeInTheDocument();
       expect(screen.queryByText(/(投稿のデフォルト設定|Default Post Settings)/)).not.toBeInTheDocument();
 
-      // カテゴリタブ「外観・言語」を選択すると投稿設定は非表示になり、外観・言語のみ残る
-      const appearanceTab = await screen.findByRole('tab', { name: '外観・言語' });
-      fireEvent.click(appearanceTab);
+      // 戻るボタンでメニューへ戻り、「外観・言語」を選択できる
+      const backBtn = document.getElementById('settings_back_to_menu_btn') as HTMLButtonElement;
+      fireEvent.click(backBtn);
+      flush();
+      const appearanceMenu = document.getElementById('settings_menu_btn_appearance') as HTMLButtonElement;
+      fireEvent.click(appearanceMenu);
       flush();
       expect(screen.queryByText(/(投稿のデフォルト設定|Default Post Settings)/)).not.toBeInTheDocument();
       expect(screen.getByText(/(表示言語|Display Language)/)).toBeInTheDocument();
@@ -692,18 +707,16 @@ describe('UI Components', () => {
       flush();
       expect(screen.getAllByText(/(画像透かし|Watermark)/).length).toBeGreaterThan(0);
 
-      // 検索をクリアして「すべて」に戻し、セクションを折りたためることを確認
+      // 検索をクリアすると元のカテゴリ（外観・言語）に戻り、戻るボタンでメニューへ戻れること
       fireEvent.input(searchInput, { target: { value: '' } });
-      fireEvent.click(screen.getByRole('tab', { name: 'すべて' }));
       flush();
+      expect(screen.getByText(/(表示言語|Display Language)/)).toBeInTheDocument();
 
-      const postHeader = screen
-        .getByText(/(投稿のデフォルト設定|Default Post Settings)/)
-        .closest('button') as HTMLButtonElement;
-      expect(postHeader.getAttribute('aria-expanded')).toBe('true');
-      fireEvent.click(postHeader);
+      const backToMenuBtn = document.getElementById('settings_back_to_menu_btn') as HTMLButtonElement;
+      fireEvent.click(backToMenuBtn);
       flush();
-      expect(postHeader.getAttribute('aria-expanded')).toBe('false');
+      expect(document.getElementById('settings_menu_btn_post')).toBeInTheDocument();
+      expect(document.getElementById('settings_menu_btn_appearance')).toBeInTheDocument();
     });
   });
 

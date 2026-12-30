@@ -1,9 +1,14 @@
-import { Portal } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { escapeHtml } from '../utils/mfm';
 import { getMissingPermissions } from '../utils/version';
+import {
+  createAccountGroupPreset,
+  filterValidGroupAccountIds,
+  removeAccountGroup,
+  upsertAccountGroup,
+} from '../utils/accountGroups';
 import {
   getAccountPlatform,
   isBlueskyAccount,
@@ -12,8 +17,8 @@ import {
   type AccountRecord,
 } from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
-import { ModalActions } from './ModalActions';
-import { animateModalLeave, EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
+import { AccountGroupModal } from './AccountGroupModal';
+import { EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
 
 export function AccountView() {
   const {
@@ -27,9 +32,9 @@ export function AccountView() {
     setCurrentView,
     openDialog,
     showToast,
-    pushModalBackHandler,
   } = useApp();
 
+  const [activeTab, setActiveTab] = createSignal<'accounts' | 'groups'>('accounts');
   const [isDeleteMode, setIsDeleteMode] = createSignal(false);
   const [isReorderMode, setIsReorderMode] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal<number[]>([]);
@@ -40,14 +45,12 @@ export function AccountView() {
   // アカウントグループ管理
   const accountGroups = createMemo(() => settings().account_groups ?? []);
   const [isGroupModalOpen, setIsGroupModalOpen] = createSignal(false);
-  const [editingGroupId, setEditingGroupId] = createSignal<string | null>(null);
+  const [editingGroup, setEditingGroup] = createSignal<AccountGroupPreset | null>(null);
   const [groupNameInput, setGroupNameInput] = createSignal('');
   const [groupAccountIdsInput, setGroupAccountIdsInput] = createSignal<number[]>([]);
-  let groupModalCardRef: HTMLDivElement | undefined;
-  let groupModalBackdropRef: HTMLDivElement | undefined;
 
   const openCreateGroupModal = () => {
-    setEditingGroupId(null);
+    setEditingGroup(null);
     setGroupNameInput('');
     const currentId = currentUser()?.id;
     setGroupAccountIdsInput(currentId !== undefined ? [currentId] : []);
@@ -55,31 +58,11 @@ export function AccountView() {
   };
 
   const openEditGroupModal = (group: AccountGroupPreset) => {
-    setEditingGroupId(group.id);
+    setEditingGroup(group);
     setGroupNameInput(group.name);
-    const validIds = group.accountIds.filter((id) =>
-      accounts().some((acc) => acc.id === id)
-    );
-    setGroupAccountIdsInput(validIds);
+    setGroupAccountIdsInput(filterValidGroupAccountIds(group.accountIds, accounts()));
     setIsGroupModalOpen(true);
   };
-
-  const closeGroupModal = async () => {
-    if (groupModalCardRef && groupModalBackdropRef) {
-      await animateModalLeave(groupModalCardRef, groupModalBackdropRef);
-    }
-    setIsGroupModalOpen(false);
-  };
-
-  createEffect(
-    () => isGroupModalOpen(),
-    (open) => {
-      if (!open) return;
-      return pushModalBackHandler(() => {
-        void closeGroupModal();
-      });
-    }
-  );
 
   const toggleGroupAccountId = (accountId: number | undefined) => {
     if (accountId === undefined) return;
@@ -95,30 +78,23 @@ export function AccountView() {
       showToast('グループ名を入力してください', 'warning');
       return;
     }
-    const validIds = Array.from(new Set(groupAccountIdsInput())).filter((id) =>
-      accounts().some((acc) => acc.id === id)
-    );
+    const validIds = filterValidGroupAccountIds(groupAccountIdsInput(), accounts());
     if (validIds.length === 0) {
       showToast('グループに含めるアカウントを1件以上選択してください', 'warning');
       return;
     }
-    const editId = editingGroupId();
-    if (editId) {
-      const updated = accountGroups().map((g) =>
-        g.id === editId ? { ...g, name: trimmed, accountIds: validIds } : g
-      );
-      await updateSettings({ account_groups: updated });
-      showToast(`グループ「${trimmed}」を更新しました`, 'success');
-    } else {
-      const nextGroup: AccountGroupPreset = {
-        id: `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: trimmed,
-        accountIds: validIds,
-      };
-      await updateSettings({ account_groups: [...accountGroups(), nextGroup] });
-      showToast(`グループ「${trimmed}」を作成しました`, 'success');
-    }
-    await closeGroupModal();
+    const target = editingGroup();
+    const nextGroup = target
+      ? { ...target, name: trimmed, accountIds: validIds }
+      : createAccountGroupPreset(trimmed, validIds, accounts());
+    await updateSettings({
+      account_groups: upsertAccountGroup(accountGroups(), nextGroup),
+    });
+    showToast(
+      target ? `グループ「${trimmed}」を更新しました` : `グループ「${trimmed}」を作成しました`,
+      'success'
+    );
+    setIsGroupModalOpen(false);
   };
 
   const handleDeleteGroup = (group: AccountGroupPreset) => {
@@ -134,11 +110,11 @@ export function AccountView() {
           variant: 'error',
           onClick: async () => {
             await updateSettings({
-              account_groups: accountGroups().filter((g) => g.id !== group.id),
+              account_groups: removeAccountGroup(accountGroups(), group.id),
             });
             showToast(`グループ「${group.name}」を削除しました`, 'info');
-            if (isGroupModalOpen() && editingGroupId() === group.id) {
-              await closeGroupModal();
+            if (isGroupModalOpen() && editingGroup()?.id === group.id) {
+              setIsGroupModalOpen(false);
             }
           },
         },
@@ -168,6 +144,15 @@ export function AccountView() {
       }
     }
   });
+
+  const selectTab = (tab: 'accounts' | 'groups') => {
+    setIsDeleteMode(false);
+    setIsReorderMode(false);
+    setSelectedIds([]);
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+    setActiveTab(tab);
+  };
 
   const toggleDeleteMode = () => {
     setIsDeleteMode((prev) => !prev);
@@ -345,45 +330,89 @@ export function AccountView() {
         </div>
 
         <div class="mizuna-header-actions">
-          <Show when={!isDeleteMode()}>
-            <button
-              type="button"
-              class={`mizuna-btn ${isReorderMode() ? 'mizuna-btn-primary' : 'mizuna-btn-outline'}`}
-              onClick={toggleReorderMode}
-              disabled={accounts().length <= 1}
-              title="アカウントの表示順を並べ替え"
-            >
-              <i>{isReorderMode() ? 'check' : 'swap_vert'}</i>
-              <span>{isReorderMode() ? '完了' : '並べ替え'}</span>
-            </button>
+          <Show when={activeTab() === 'accounts'}>
+            <Show when={!isDeleteMode()}>
+              <button
+                type="button"
+                class={`mizuna-btn ${isReorderMode() ? 'mizuna-btn-primary' : 'mizuna-btn-outline'}`}
+                onClick={toggleReorderMode}
+                disabled={accounts().length <= 1}
+                title="アカウントの表示順を並べ替え"
+              >
+                <i>{isReorderMode() ? 'check' : 'swap_vert'}</i>
+                <span>{isReorderMode() ? '完了' : '並べ替え'}</span>
+              </button>
+            </Show>
+
+            <Show when={!isReorderMode()}>
+              <button
+                type="button"
+                class={`mizuna-btn ${isDeleteMode() ? 'mizuna-btn-tonal' : 'mizuna-btn-outline'}`}
+                onClick={toggleDeleteMode}
+              >
+                <i>{isDeleteMode() ? 'close' : 'delete_outline'}</i>
+                <span>{isDeleteMode() ? 'キャンセル' : '選択削除'}</span>
+              </button>
+            </Show>
+
+            <Show when={!isDeleteMode() && !isReorderMode()}>
+              <button
+                type="button"
+                class="add_account_floating_button mizuna-btn mizuna-btn-primary"
+                onClick={() => setCurrentView('add_account')}
+              >
+                <i>person_add</i>
+                <span>アカウント追加</span>
+              </button>
+            </Show>
           </Show>
 
-          <Show when={!isReorderMode()}>
+          <Show when={activeTab() === 'groups'}>
             <button
               type="button"
-              class={`mizuna-btn ${isDeleteMode() ? 'mizuna-btn-tonal' : 'mizuna-btn-outline'}`}
-              onClick={toggleDeleteMode}
+              id="create_account_group_btn"
+              class="mizuna-btn mizuna-btn-primary"
+              disabled={accounts().length === 0}
+              onClick={openCreateGroupModal}
             >
-              <i>{isDeleteMode() ? 'close' : 'delete_outline'}</i>
-              <span>{isDeleteMode() ? 'キャンセル' : '選択削除'}</span>
-            </button>
-          </Show>
-
-          <Show when={!isDeleteMode() && !isReorderMode()}>
-            <button
-              type="button"
-              class="add_account_floating_button mizuna-btn mizuna-btn-primary"
-              onClick={() => setCurrentView('add_account')}
-            >
-              <i>person_add</i>
-              <span>アカウント追加</span>
+              <i>add</i>
+              <span>グループ作成</span>
             </button>
           </Show>
         </div>
       </div>
 
-      {/* 削除モード時のアクションバー */}
-      <Show when={isDeleteMode()}>
+      {/* タブ切り替え（アカウント / グループ） */}
+      <div class="mizuna-acc-tabs" role="tablist" aria-label="アカウント管理の切り替え">
+        <button
+          type="button"
+          role="tab"
+          id="account_tab_accounts"
+          aria-selected={activeTab() === 'accounts' ? 'true' : 'false'}
+          class={`mizuna-acc-tab ${activeTab() === 'accounts' ? 'is-active' : ''}`}
+          onClick={() => selectTab('accounts')}
+        >
+          <i>group</i>
+          <span>アカウント</span>
+          <span class="mizuna-acc-tab-count">{accounts().length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="account_tab_groups"
+          aria-selected={activeTab() === 'groups' ? 'true' : 'false'}
+          class={`mizuna-acc-tab ${activeTab() === 'groups' ? 'is-active' : ''}`}
+          onClick={() => selectTab('groups')}
+        >
+          <i>bookmarks</i>
+          <span>グループ</span>
+          <span class="mizuna-acc-tab-count">{accountGroups().length}</span>
+        </button>
+      </div>
+
+      <Show when={activeTab() === 'accounts'}>
+        {/* 削除モード時のアクションバー */}
+        <Show when={isDeleteMode()}>
         <div class="mizuna-delete-banner">
           <span>
             削除するアカウントを選択してください（現在 <b>{selectedIds().length}</b> 件選択中）
@@ -541,28 +570,12 @@ export function AccountView() {
             );
           }}
         </For>
-      </div>
+        </div>
+      </Show>
 
-      {/* 投稿先アカウントグループ管理セクション */}
-      <Show when={!isDeleteMode() && !isReorderMode()}>
+      {/* 投稿先アカウントグループ管理タブ */}
+      <Show when={activeTab() === 'groups'}>
         <section class="mizuna-acc-groups-section" aria-label="投稿先アカウントグループ">
-          <div class="mizuna-acc-groups-header">
-            <div class="mizuna-acc-groups-title-wrap">
-              <i>bookmarks</i>
-              <h3 class="mizuna-acc-groups-title">投稿先グループ</h3>
-            </div>
-            <button
-              type="button"
-              id="create_account_group_btn"
-              class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
-              disabled={accounts().length === 0}
-              onClick={openCreateGroupModal}
-            >
-              <i>add</i>
-              <span>グループ作成</span>
-            </button>
-          </div>
-
           <Show
             when={accountGroups().length > 0}
             fallback={
@@ -634,128 +647,19 @@ export function AccountView() {
         </section>
       </Show>
 
-      {/* グループ作成・編集モーダル */}
-      <Show when={isGroupModalOpen()}>
-        <Portal>
-          <div class="mizuna-modal-portal" role="dialog" aria-modal="true" aria-label="投稿先グループ設定">
-            <div
-              ref={(el) => {
-                groupModalBackdropRef = el;
-              }}
-              class="mizuna-modal-backdrop"
-              onClick={() => void closeGroupModal()}
-            />
-            <div
-              ref={(el) => {
-                groupModalCardRef = el;
-              }}
-              class="mizuna-modal-card mizuna-acc-group-modal"
-            >
-              <div class="mizuna-picker-header">
-                <div class="mizuna-picker-header-main">
-                  <div class="mizuna-channel-item-badge">
-                    <i>bookmarks</i>
-                  </div>
-                  <div>
-                    <h3 class="mizuna-picker-title">
-                      {editingGroupId() ? 'グループを編集' : 'グループを作成'}
-                    </h3>
-                    <p class="mizuna-picker-sub">投稿先にまとめて選択するアカウントを選びます</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  class="mizuna-icon-btn-sm"
-                  onClick={() => void closeGroupModal()}
-                  aria-label="閉じる"
-                >
-                  <i>close</i>
-                </button>
-              </div>
-
-              <form class="mizuna-acc-group-modal-form" onSubmit={(e) => void handleSaveGroup(e)}>
-                <div class="mizuna-acc-group-field">
-                  <label class="mizuna-acc-group-field-label" for="account_group_modal_name_input">
-                    グループ名
-                  </label>
-                  <input
-                    type="text"
-                    id="account_group_modal_name_input"
-                    class="mizuna-acc-group-modal-input"
-                    maxlength={32}
-                    placeholder="例：告知用、サブアカウント"
-                    value={groupNameInput()}
-                    onInput={(e) => setGroupNameInput(e.currentTarget.value)}
-                  />
-                </div>
-
-                <div class="mizuna-acc-group-field">
-                  <div class="mizuna-acc-group-field-label">
-                    含めるアカウント（{groupAccountIdsInput().length}件選択中）
-                  </div>
-                  <div class="mizuna-acc-group-account-list">
-                    <For each={accounts()}>
-                      {(acc) => {
-                        const isChecked = () =>
-                          acc.id !== undefined && groupAccountIdsInput().includes(acc.id);
-                        return (
-                          <button
-                            type="button"
-                            class={`mizuna-acc-group-account-row ${isChecked() ? 'is-selected' : ''}`}
-                            onClick={() => toggleGroupAccountId(acc.id)}
-                          >
-                            <span class="mizuna-acc-group-checkbox" aria-hidden="true">
-                              <i>{isChecked() ? 'check_box' : 'check_box_outline_blank'}</i>
-                            </span>
-                            <img
-                              src={getDisplayAvatarUrl(acc.avatarurl, settings().is_visible_icon)}
-                              alt=""
-                              class="mizuna-acc-group-row-avatar"
-                            />
-                            <div class="mizuna-acc-group-row-text">
-                              <span class="mizuna-acc-group-row-name">{acc.name}</span>
-                              <span class="mizuna-acc-group-row-handle">
-                                @{acc.username}
-                                <Show when={!isBlueskyAccount(acc)}>@{acc.address}</Show>
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      }}
-                    </For>
-                  </div>
-                </div>
-
-                <ModalActions
-                  secondary={
-                    <Show when={editingGroupId()}>
-                      {(editId) => {
-                        const target = () => accountGroups().find((g) => g.id === editId());
-                        return (
-                          <Show when={target()}>
-                            {(g) => (
-                              <button
-                                type="button"
-                                class="mizuna-btn mizuna-btn-danger-outline mizuna-btn-sm"
-                                onClick={() => handleDeleteGroup(g())}
-                              >
-                                削除
-                              </button>
-                            )}
-                          </Show>
-                        );
-                      }}
-                    </Show>
-                  }
-                  onCancel={() => void closeGroupModal()}
-                  confirmLabel="保存"
-                  confirmType="submit"
-                />
-              </form>
-            </div>
-          </div>
-        </Portal>
-      </Show>
+      <AccountGroupModal
+        isOpen={isGroupModalOpen()}
+        editingGroup={editingGroup()}
+        groupName={groupNameInput()}
+        selectedAccountIds={groupAccountIdsInput()}
+        accounts={accounts()}
+        isVisibleIcon={settings().is_visible_icon}
+        onChangeName={setGroupNameInput}
+        onToggleAccountId={toggleGroupAccountId}
+        onSave={(e) => void handleSaveGroup(e)}
+        onDelete={handleDeleteGroup}
+        onClose={() => setIsGroupModalOpen(false)}
+      />
     </div>
   );
 }

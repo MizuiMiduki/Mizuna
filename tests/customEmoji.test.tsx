@@ -82,6 +82,11 @@ describe('Custom Emoji Feature (v4.2.0)', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       flush();
 
+      const misskeyMenuBtn = document.getElementById('settings_menu_btn_misskey') as HTMLButtonElement;
+      expect(misskeyMenuBtn).toBeInTheDocument();
+      fireEvent.click(misskeyMenuBtn);
+      flush();
+
       // 設定項目名
       expect(screen.getByText('カスタム絵文字の入力')).toBeInTheDocument();
 
