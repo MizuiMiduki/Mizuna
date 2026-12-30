@@ -312,14 +312,21 @@ html.ui-size-large .mizuna-m3e-label {
   html.ui-size-large .mizuna-floating-dock {
     width: auto !important;
     max-width: calc(100vw - 12px) !important;
-    padding: 6px 10px !important;
-    gap: 6px !important;
+    padding: 6px 8px !important;
+    gap: 5px !important;
+  }
+
+  html.ui-size-large .mizuna-dock-avatar-btn,
+  html.ui-size-large .mizuna-m3e-item {
+    height: 56px !important;
+    min-height: 56px !important;
+    block-size: 56px !important;
   }
 
   html.ui-size-large .mizuna-dock-avatar-btn {
-    width: 48px !important;
-    min-width: 48px !important;
-    inline-size: 48px !important;
+    width: 56px !important;
+    min-width: 56px !important;
+    inline-size: 56px !important;
     flex-shrink: 0 !important;
   }
 
@@ -331,14 +338,14 @@ html.ui-size-large .mizuna-m3e-label {
   html.ui-size-large .mizuna-dock-nav {
     flex: 0 1 auto !important;
     min-width: 0 !important;
-    gap: 3px !important;
+    gap: 2px !important;
   }
 
   html.ui-size-large .mizuna-m3e-item {
     flex: 0 1 auto !important;
-    min-width: 0 !important;
+    min-width: 56px !important;
     max-width: none !important;
-    padding: 0 7px !important;
+    padding: 0 6px !important;
   }
 
   html.ui-size-large .mizuna-m3e-label {
