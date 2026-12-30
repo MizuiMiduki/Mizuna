@@ -28,12 +28,45 @@ html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
   transform: translate3d(0, 120%, 0) !important;
 }
 
+html.mizuna-dm-room-open,
+html.mizuna-dm-room-open body {
+  overflow: hidden !important;
+  height: 100dvh !important;
+}
+
 html.mizuna-dm-room-open .mizuna-dock-wrapper {
   display: none !important;
 }
 
 html.mizuna-dm-room-open .mizuna-app-shell {
-  padding-bottom: 12px !important;
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+  padding-bottom: 0 !important;
+}
+
+html.mizuna-dm-room-open .mizuna-main-container {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding-top: 8px !important;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  overflow: hidden !important;
+}
+
+html.mizuna-dm-room-open .mizuna-dm-view {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding-bottom: 0 !important;
+  overflow: hidden !important;
+}
+
+html.mizuna-dm-room-open .mizuna-dm-room {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
 }
 
 .mizuna-floating-dock {
@@ -491,12 +524,45 @@ html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
   transform: translate3d(0, 120%, 0) !important;
 }
 
+html.mizuna-dm-room-open,
+html.mizuna-dm-room-open body {
+  overflow: hidden !important;
+  height: 100dvh !important;
+}
+
 html.mizuna-dm-room-open .mizuna-dock-wrapper {
   display: none !important;
 }
 
 html.mizuna-dm-room-open .mizuna-app-shell {
-  padding-bottom: 12px !important;
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+  padding-bottom: 0 !important;
+}
+
+html.mizuna-dm-room-open .mizuna-main-container {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding-top: 8px !important;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  overflow: hidden !important;
+}
+
+html.mizuna-dm-room-open .mizuna-dm-view {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding-bottom: 0 !important;
+  overflow: hidden !important;
+}
+
+html.mizuna-dm-room-open .mizuna-dm-room {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
 }
 
 .mizuna-toast-progress-bar.is-success {
