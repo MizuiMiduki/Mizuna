@@ -22,7 +22,6 @@
     transform 0.16s ease;
 }
 
-html.mizuna-keyboard-open .mizuna-dock-wrapper,
 html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
   opacity: 0 !important;
   pointer-events: none !important;
@@ -478,7 +477,6 @@ html.ui-size-large .mizuna-m3e-label {
     transform 0.16s ease;
 }
 
-html.mizuna-keyboard-open .mizuna-dock-wrapper,
 html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
   opacity: 0 !important;
   pointer-events: none !important;

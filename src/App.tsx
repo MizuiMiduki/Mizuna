@@ -65,79 +65,14 @@ function MainContent() {
       }
     };
 
-    const isTextEditableElement = (el: Element | null): boolean => {
-      if (!el) return false;
-      if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
-      if (el instanceof HTMLInputElement) {
-        const nonTextTypes = new Set([
-          'button',
-          'checkbox',
-          'color',
-          'file',
-          'hidden',
-          'image',
-          'radio',
-          'range',
-          'reset',
-          'submit',
-        ]);
-        return !nonTextTypes.has(el.type) && !el.readOnly && !el.disabled;
-      }
-      return (el as HTMLElement).isContentEditable === true;
-    };
-
-    let baseViewportHeight =
-      typeof window !== 'undefined' ? (window.visualViewport?.height ?? window.innerHeight) : 800;
-    let lastViewportWidth = typeof window !== 'undefined' ? window.innerWidth : 360;
-    let keyboardTimer: number | undefined;
-
-    const syncKeyboardOpenClass = () => {
-      if (typeof window === 'undefined') return;
-      if (Math.abs(window.innerWidth - lastViewportWidth) > 40) {
-        lastViewportWidth = window.innerWidth;
-        baseViewportHeight = window.visualViewport?.height ?? window.innerHeight;
-      }
-      const currentH = window.visualViewport?.height ?? window.innerHeight;
-      if (currentH > baseViewportHeight) {
-        baseViewportHeight = currentH;
-      }
-      const isShrunk = currentH < baseViewportHeight * 0.82;
-      const isMobileEditable =
-        window.innerWidth <= 768 && isTextEditableElement(document.activeElement);
-      document.documentElement.classList.toggle(
-        'mizuna-keyboard-open',
-        isShrunk || isMobileEditable
-      );
-    };
-
-    const handleFocusChange = () => {
-      syncKeyboardOpenClass();
-      if (keyboardTimer !== undefined) {
-        window.clearTimeout(keyboardTimer);
-      }
-      keyboardTimer = window.setTimeout(syncKeyboardOpenClass, 90);
-    };
-
     const cleanupClickGuard = installGlobalButtonClickGuard(document);
     document.addEventListener('selectstart', handlePreventButtonSelection);
     document.addEventListener('contextmenu', handlePreventButtonSelection);
-    document.addEventListener('focusin', handleFocusChange);
-    document.addEventListener('focusout', handleFocusChange);
-    window.visualViewport?.addEventListener('resize', syncKeyboardOpenClass);
-    window.addEventListener('resize', syncKeyboardOpenClass);
 
     return () => {
-      if (keyboardTimer !== undefined) {
-        window.clearTimeout(keyboardTimer);
-      }
       cleanupClickGuard();
       document.removeEventListener('selectstart', handlePreventButtonSelection);
       document.removeEventListener('contextmenu', handlePreventButtonSelection);
-      document.removeEventListener('focusin', handleFocusChange);
-      document.removeEventListener('focusout', handleFocusChange);
-      window.visualViewport?.removeEventListener('resize', syncKeyboardOpenClass);
-      window.removeEventListener('resize', syncKeyboardOpenClass);
-      document.documentElement.classList.remove('mizuna-keyboard-open');
     };
   });
 
