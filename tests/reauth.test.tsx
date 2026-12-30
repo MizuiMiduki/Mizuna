@@ -123,7 +123,7 @@ describe('One-tap Re-authentication & Old Token Revocation (v6.8.0)', () => {
     fetchSpy.mockRestore();
   });
 
-  it('lists and revokes authorized Misskey apps from SettingsView auth management category', async () => {
+  it('renders auth status and server API settings shortcut in SettingsView auth management category', async () => {
     const accId = Number(
       await db.account.add({
         platform: 'misskey',
@@ -132,42 +132,12 @@ describe('One-tap Re-authentication & Old Token Revocation (v6.8.0)', () => {
         username: 'authmgr',
         address: 'misskey.apps.test',
         avatarurl: '',
-        add_mizuna_versinon: '6.8.0',
+        add_mizuna_versinon: '3.4.0',
       })
     );
     await db.setting.update(1, { select_user: accId });
 
-    let revokedTokenId: string | null = null;
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.endsWith('/api/i/apps')) {
-        return new Response(
-          JSON.stringify([
-            {
-              id: 'app_old_1',
-              name: 'Mizuna v3.4.0',
-              permission: ['write:notes', 'read:account'],
-              createdAt: '2025-01-01T00:00:00.000Z',
-              lastUsedAt: null,
-            },
-            {
-              id: 'app_new_2',
-              name: 'Mizuna v6.8.0',
-              permission: ['write:notes', 'read:account', 'read:channels'],
-              createdAt: '2026-12-30T00:00:00.000Z',
-              lastUsedAt: '2026-12-30T10:00:00.000Z',
-            },
-          ]),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (url.endsWith('/api/i/revoke-token')) {
-        const body = JSON.parse(String(init?.body ?? '{}'));
-        revokedTokenId = body.tokenId;
-        return new Response(null, { status: 204 });
-      }
-      return new Response(JSON.stringify({}), { status: 200 });
-    });
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
     const { container } = render(() => (
       <AppProvider>
@@ -182,30 +152,17 @@ describe('One-tap Re-authentication & Old Token Revocation (v6.8.0)', () => {
     await fireEvent.click(container.querySelector('#settings_menu_btn_auth')!);
 
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('Mizuna v3.4.0');
-      expect(container.textContent).toContain('Mizuna v6.8.0');
+      expect(container.textContent).toContain('不足権限:');
+      expect(container.querySelector('#open_server_api_settings_btn')).not.toBeNull();
     });
 
-    const deleteButtons = container.querySelectorAll('.mizuna-auth-token-card button');
-    expect(deleteButtons.length).toBe(2);
-    await fireEvent.click(deleteButtons[0]);
+    await fireEvent.click(container.querySelector('#open_server_api_settings_btn')!);
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://misskey.apps.test/settings/api',
+      '_blank',
+      'noopener,noreferrer'
+    );
 
-    await vi.waitFor(() => {
-      const confirmBtn = Array.from(document.querySelectorAll('button')).find(
-        (btn) => btn.textContent?.trim() === '削除する'
-      );
-      expect(confirmBtn).not.toBeUndefined();
-    });
-    const confirmBtn = Array.from(document.querySelectorAll('button')).find(
-      (btn) => btn.textContent?.trim() === '削除する'
-    ) as HTMLButtonElement;
-    await fireEvent.click(confirmBtn);
-
-    await vi.waitFor(() => {
-      expect(revokedTokenId).toBe('app_old_1');
-      expect(container.textContent).not.toContain('Mizuna v3.4.0');
-    });
-
-    fetchSpy.mockRestore();
+    openSpy.mockRestore();
   });
 });
