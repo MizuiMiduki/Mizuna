@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, fireEvent } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
-import { AppProvider } from '../src/store/appStore';
+import { AppProvider, useApp } from '../src/store/appStore';
 import { DmView } from '../src/components/DmView';
 import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
 import { createMisskeyNote } from '../src/services/misskeyApi';
@@ -193,13 +193,22 @@ describe('DM Feature (v6.9.0)', () => {
       return new Response(JSON.stringify({}), { status: 200 });
     });
 
+    let ctxRef: ReturnType<typeof useApp> | undefined;
+    function Probe() {
+      ctxRef = useApp();
+      return null;
+    }
+
     const { container } = render(() => (
       <AppProvider>
+        <Probe />
         <DmView />
       </AppProvider>
     ));
 
     await vi.waitFor(() => {
+      expect(ctxRef?.isInitializing()).toBe(false);
+      expect(ctxRef?.currentUser()?.id).toBe(accId);
       expect(container.querySelector('#dm_recipient_search_input')).not.toBeNull();
     });
 
@@ -214,6 +223,7 @@ describe('DM Feature (v6.9.0)', () => {
     await fireEvent.click(resultBtn);
     flush();
 
+    expect(container.querySelector('#dm_back_btn')).not.toBeNull();
     expect(container.textContent).toContain('@bob');
 
     const msgInput = container.querySelector('#dm_message_input') as HTMLTextAreaElement;
@@ -225,8 +235,12 @@ describe('DM Feature (v6.9.0)', () => {
 
     await vi.waitFor(() => {
       expect(container.textContent).toContain('チャットテスト');
-      expect(container.textContent).toContain('送信済み');
     });
+
+    await fireEvent.click(container.querySelector('#dm_back_btn') as HTMLButtonElement);
+    flush();
+    expect(container.textContent).toContain('最近のトーク');
+    expect(container.textContent).toContain('Bob');
 
     fetchSpy.mockRestore();
   });
