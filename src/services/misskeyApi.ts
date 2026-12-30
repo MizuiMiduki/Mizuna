@@ -1791,3 +1791,65 @@ export async function fetchMisskeyChannels(
   setBoundedMapEntry(channelListCache, cacheKey, merged, 16);
   return merged;
 }
+
+export interface MisskeyAuthorizedApp {
+  id: string;
+  name: string;
+  description?: string | null;
+  iconUrl?: string | null;
+  permission?: string[];
+  createdAt?: string;
+  lastUsedAt?: string | null;
+}
+
+/**
+ * Misskey サーバー側に登録されている連携済みアプリ／トークン一覧を取得する（POST /api/i/apps）
+ */
+export async function fetchMisskeyAuthorizedApps(
+  account: AccountRecord
+): Promise<MisskeyAuthorizedApp[]> {
+  const cleanAddress = account.address.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const res = await fetch(`https://${cleanAddress}/api/i/apps`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ i: account.token, limit: 100 }),
+  });
+  if (!res.ok) {
+    let errorCode: string | undefined;
+    try {
+      const errJson = (await res.json()) as { error?: { code?: string } };
+      errorCode = errJson?.error?.code;
+    } catch {
+      // ignore
+    }
+    if (res.status === 401 || res.status === 403 || errorCode === 'PERMISSION_DENIED') {
+      throw new Error(
+        '連携アプリ一覧の取得権限がありません。アカウントを再認証するか、サーバー側の設定から確認してください。'
+      );
+    }
+    throw new Error(`連携アプリ一覧の取得に失敗しました (HTTP ${res.status})`);
+  }
+  const data = await res.json();
+  return Array.isArray(data) ? (data as MisskeyAuthorizedApp[]) : [];
+}
+
+/**
+ * Misskey サーバー側の指定トークン（tokenId）を失効させる（POST /api/i/revoke-token）
+ */
+export async function revokeMisskeyTokenById(
+  account: AccountRecord,
+  tokenId: string
+): Promise<boolean> {
+  const cleanAddress = account.address.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  if (!cleanAddress || !account.token || !tokenId) return false;
+  try {
+    const res = await fetch(`https://${cleanAddress}/api/i/revoke-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ i: account.token, tokenId }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
