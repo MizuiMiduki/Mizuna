@@ -187,11 +187,21 @@ export function DmView() {
     }
     const isFocusedInDm = document.activeElement?.id === 'dm_message_input';
     const isShrunk = currentH < baseViewportHeight * 0.82;
-    const isKeyboardActive = Boolean(activePartner()) && (isShrunk || (isFocusedInDm && window.innerWidth <= 768));
+    const isKeyboardActive =
+      Boolean(activePartner()) && (isShrunk || (isFocusedInDm && window.innerWidth <= 768));
 
     if (isKeyboardActive) {
       document.documentElement.classList.add('mizuna-dm-keyboard-open');
-      setKeyboardRoomHeight(Math.max(200, Math.round(currentH - 62)));
+      // interactive-widget=resizes-content で Layout Viewport 自体が縮んでいる場合は flex(100dvh) に任せる
+      const layoutShrunkWithKeyboard = vv ? Math.abs(window.innerHeight - vv.height) < 24 : true;
+      if (layoutShrunkWithKeyboard) {
+        setKeyboardRoomHeight(null);
+      } else {
+        setKeyboardRoomHeight(Math.max(200, Math.round(currentH - 62)));
+      }
+      if (window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
     } else {
       document.documentElement.classList.remove('mizuna-dm-keyboard-open');
       setKeyboardRoomHeight(null);
