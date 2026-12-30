@@ -54,6 +54,14 @@ describe('PWA App Shortcuts & Cache Clear', () => {
       },
     });
 
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('', { status: 200 }));
+
+    window.localStorage.setItem('mizuna_avatar_palette_cache_v1', '{}');
+    window.localStorage.setItem('mizuna_dm_convos_v1_1', '[]');
+    window.localStorage.setItem('mizuna_recent_emojis_example', '["a"]');
+
     const replaceSpy = vi.fn();
     Object.defineProperty(window, 'location', {
       configurable: true,
@@ -68,6 +76,17 @@ describe('PWA App Shortcuts & Cache Clear', () => {
 
     expect(unregister).toHaveBeenCalledTimes(1);
     expect(deleteCache).toHaveBeenCalledWith('mizuna-cache-v6.0.0');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://mizuna.example/',
+      expect.objectContaining({ cache: 'reload' })
+    );
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://mizuna.example/version.json',
+      expect.objectContaining({ cache: 'reload' })
+    );
+    expect(window.localStorage.getItem('mizuna_avatar_palette_cache_v1')).toBeNull();
+    expect(window.localStorage.getItem('mizuna_dm_convos_v1_1')).toBeNull();
+    expect(window.localStorage.getItem('mizuna_recent_emojis_example')).toBe('["a"]');
     expect(replaceSpy).toHaveBeenCalledTimes(1);
     const reloadedUrl = String(replaceSpy.mock.calls[0][0]);
     expect(reloadedUrl).not.toContain('shortcut=clear_cache');
