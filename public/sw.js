@@ -149,11 +149,24 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 1. ナビゲーションリクエスト（HTMLページの表示・遷移）
-  // Cache First: ユーザーが更新を適用するまでは既存のキャッシュから即座に返し、通信量を削減する
+  // 認証コールバック（?session= / ?code=）時は古いキャッシュによる誤遷移を防ぐため Network First とし、
+  // 通常時は Cache First で即座に返して通信量を削減する
   if (request.mode === 'navigate') {
+    const isAuthCallback =
+      url.searchParams.has('session') ||
+      (url.searchParams.has('code') && url.searchParams.has('state'));
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
+
+        if (isAuthCallback) {
+          try {
+            const networkResponse = await fetch(request);
+            return networkResponse;
+          } catch {
+            // オフライン時はキャッシュへフォールバック
+          }
+        }
 
         // 1. まず現在のバージョンキャッシュから HTML を探す（クエリ付きでも ignoreSearch で確実にヒット）
         let cachedResponse =

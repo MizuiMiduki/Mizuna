@@ -251,6 +251,11 @@
       if (label) label.textContent = '確認中...';
 
       try {
+        // 汚染された古いキャッシュ（/ や /index.html に残ったメンテナンス画面等）を削除する
+        if ('caches' in window) {
+          var cacheNames = await caches.keys();
+          await Promise.all(cacheNames.map(function (name) { return caches.delete(name); }));
+        }
         // Service Worker の更新を確認し、待機中の新バージョンがあれば即時適用する
         if ('serviceWorker' in navigator) {
           var regs = await navigator.serviceWorker.getRegistrations();
