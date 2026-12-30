@@ -6,13 +6,18 @@ import {
 } from '../db/database';
 import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
-import { getMissingPermissions } from '../utils/version';
+import {
+  getMissingPermissions,
+  hasChannelPermission,
+  hasDrivePermission,
+  hasHistoryPermission,
+} from '../utils/version';
 import { PlatformIcon } from './PlatformIcon';
 
 /**
  * 設定画面の「認証管理」パネル
- * - 各アカウントの権限状態表示とワンタップ再認証（再認証時に旧トークンを自動失効）
- * - サーバー側の連携アプリ・API設定画面へのショートカット
+ * - アカウントごとの認証方式・登録バージョン・機能別の権限診断
+ * - ワンタップ再認証とサーバー側の API 設定画面ショートカット
  */
 export function AccountAuthPanel() {
   const {
@@ -25,6 +30,12 @@ export function AccountAuthPanel() {
 
   const misskeyAccounts = createMemo(() =>
     accounts().filter((acc) => !isBlueskyAccount(acc) && !isMastodonAccount(acc))
+  );
+
+  const outdatedCount = createMemo(
+    () =>
+      misskeyAccounts().filter((acc) => getMissingPermissions(acc.add_mizuna_versinon).length > 0)
+        .length
   );
 
   const [selectedMisskeyId, setSelectedMisskeyId] = createSignal<number | null>(null);
@@ -50,13 +61,24 @@ export function AccountAuthPanel() {
 
   return (
     <div class="mizuna-auth-panel">
-      {/* 1. アカウント別の認証状態・ワンタップ再認証 */}
+      {/* 1. アカウント別の認証方式・機能権限診断 */}
       <section class="mizuna-auth-section" aria-label="アカウント認証状態">
         <div class="mizuna-auth-section-header">
           <div class="mizuna-acc-groups-title-wrap">
             <i>verified_user</i>
-            <h3 class="mizuna-acc-groups-title">アカウント別・再認証</h3>
+            <h3 class="mizuna-acc-groups-title">認証方式・機能権限の診断</h3>
           </div>
+          <Show when={accounts().length > 0}>
+            <span
+              class={`mizuna-auth-summary-pill ${
+                outdatedCount() > 0 ? 'is-warn' : 'is-ok'
+              }`}
+            >
+              {outdatedCount() > 0
+                ? `要再認証 ${outdatedCount()}件`
+                : `すべて最新 (${accounts().length}件)`}
+            </span>
+          </Show>
         </div>
 
         <Show
@@ -68,53 +90,77 @@ export function AccountAuthPanel() {
           <div class="mizuna-auth-account-list">
             <For each={accounts()}>
               {(acc) => {
-                const isMisskey = !isBlueskyAccount(acc) && !isMastodonAccount(acc);
+                const isBsky = isBlueskyAccount(acc);
+                const isMasto = isMastodonAccount(acc);
+                const isMisskey = !isBsky && !isMasto;
+                const authMethod = isBsky
+                  ? 'Bluesky OAuth 2.0'
+                  : isMasto
+                  ? 'Mastodon OAuth 2.0'
+                  : 'Misskey MiAuth';
                 const missing = () => (isMisskey ? getMissingPermissions(acc.add_mizuna_versinon) : []);
+                const capabilities = () =>
+                  isMisskey
+                    ? [
+                        { label: 'ノート投稿', ok: true },
+                        { label: 'ドライブ・画像', ok: hasDrivePermission(acc.add_mizuna_versinon) },
+                        { label: '投稿履歴', ok: hasHistoryPermission(acc.add_mizuna_versinon) },
+                        { label: 'チャンネル', ok: hasChannelPermission(acc.add_mizuna_versinon) },
+                      ]
+                    : [
+                        { label: '投稿・メディア', ok: true },
+                        { label: '投稿履歴', ok: true },
+                      ];
+
                 return (
-                  <div class="mizuna-auth-account-card">
-                    <div class="mizuna-auth-account-main">
-                      <img
-                        src={getDisplayAvatarUrl(acc.avatarurl, settings().is_visible_icon)}
-                        alt=""
-                        class="mizuna-acc-group-row-avatar"
-                      />
-                      <div class="mizuna-auth-account-info">
-                        <div class="mizuna-auth-account-name-row">
-                          <span class="mizuna-auth-account-name">{acc.name}</span>
-                          <PlatformIcon platform={getAccountPlatform(acc)} size={14} />
-                          <span class="mizuna-ver-tag">v{acc.add_mizuna_versinon}</span>
-                        </div>
-                        <div class="mizuna-auth-account-handle">
-                          @{acc.username}
-                          <Show when={!isBlueskyAccount(acc)}>@{acc.address}</Show>
-                        </div>
-                        <Show
-                          when={missing().length > 0}
-                          fallback={
-                            <div class="mizuna-auth-status-ok">
-                              <i>check_circle</i>
-                              <span>最新の権限で認証済み</span>
-                            </div>
-                          }
-                        >
-                          <div class="mizuna-auth-status-warn">
-                            <i>warning</i>
-                            <span>不足権限: {missing().join(', ')}</span>
+                  <div class="mizuna-auth-account-card is-diagnostic">
+                    <div class="mizuna-auth-card-top">
+                      <div class="mizuna-auth-account-main">
+                        <img
+                          src={getDisplayAvatarUrl(acc.avatarurl, settings().is_visible_icon)}
+                          alt=""
+                          class="mizuna-acc-group-row-avatar"
+                        />
+                        <div class="mizuna-auth-account-info">
+                          <div class="mizuna-auth-account-name-row">
+                            <span class="mizuna-auth-account-name">{acc.name}</span>
+                            <PlatformIcon platform={getAccountPlatform(acc)} size={14} />
                           </div>
-                        </Show>
+                          <div class="mizuna-auth-account-handle">
+                            @{acc.username}
+                            <Show when={!isBsky}>@{acc.address}</Show>
+                          </div>
+                          <div class="mizuna-auth-meta-badges">
+                            <span class="mizuna-auth-method-tag">{authMethod}</span>
+                            <span class="mizuna-ver-tag">
+                              {acc.add_mizuna_versinon ? `v${acc.add_mizuna_versinon}` : '旧バージョン'}
+                            </span>
+                          </div>
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        class={`mizuna-btn mizuna-btn-sm ${
+                          missing().length > 0 ? 'mizuna-btn-primary' : 'mizuna-btn-outline'
+                        }`}
+                        disabled={isReauthenticating()}
+                        onClick={() => void reauthenticateAccount(acc)}
+                      >
+                        <i>key</i>
+                        <span>再認証</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      class={`mizuna-btn mizuna-btn-sm ${
-                        missing().length > 0 ? 'mizuna-btn-primary' : 'mizuna-btn-outline'
-                      }`}
-                      disabled={isReauthenticating()}
-                      onClick={() => void reauthenticateAccount(acc)}
-                    >
-                      <i>key</i>
-                      <span>再認証</span>
-                    </button>
+
+                    <div class="mizuna-auth-cap-grid" aria-label="機能別の権限状態">
+                      <For each={capabilities()}>
+                        {(cap) => (
+                          <span class={`mizuna-auth-cap-chip ${cap.ok ? 'is-ok' : 'is-locked'}`}>
+                            <i aria-hidden="true">{cap.ok ? 'check_circle' : 'lock'}</i>
+                            <span>{cap.label}</span>
+                          </span>
+                        )}
+                      </For>
+                    </div>
                   </div>
                 );
               }}

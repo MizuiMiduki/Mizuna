@@ -2597,6 +2597,88 @@ body.dark .mizuna-custom-css-warnings {
   font-weight: 600;
 }
 
+.mizuna-auth-account-card.is-diagnostic {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.mizuna-auth-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mizuna-auth-summary-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.mizuna-auth-summary-pill.is-ok {
+  background: color-mix(in srgb, #16a34a 14%, transparent);
+  color: #16a34a;
+}
+
+.mizuna-auth-summary-pill.is-warn {
+  background: color-mix(in srgb, #d97706 16%, transparent);
+  color: #b45309;
+}
+
+.mizuna-auth-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mizuna-auth-method-tag {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface-container-high));
+  color: var(--primary);
+}
+
+.mizuna-auth-cap-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+}
+
+.mizuna-auth-cap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.mizuna-auth-cap-chip i {
+  font-size: 0.85rem;
+}
+
+.mizuna-auth-cap-chip.is-ok {
+  background: color-mix(in srgb, #16a34a 12%, transparent);
+  color: #15803d;
+}
+
+.mizuna-auth-cap-chip.is-locked {
+  background: color-mix(in srgb, #d97706 14%, transparent);
+  color: #b45309;
+}
+
 .mizuna-auth-status-ok {
   color: #16a34a;
 }

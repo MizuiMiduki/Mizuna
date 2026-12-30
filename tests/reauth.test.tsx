@@ -150,7 +150,9 @@ describe('One-tap Re-authentication & Old Token Revocation (v6.8.0)', () => {
     await fireEvent.click(container.querySelector('#settings_menu_btn_auth')!);
 
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('不足権限:');
+      expect(container.textContent).toContain('要再認証 1件');
+      expect(container.textContent).toContain('Misskey MiAuth');
+      expect(container.textContent).toContain('ドライブ・画像');
       expect(container.querySelector('#open_server_api_settings_btn')).not.toBeNull();
     });
 
