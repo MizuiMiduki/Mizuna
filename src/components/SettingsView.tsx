@@ -56,6 +56,7 @@ export function SettingsView() {
     isSyncingAccounts,
     syncAllAccounts,
     exportAccounts,
+    importAccountsFromFile,
     exportSettings,
     importSettingsFromFile,
     hasPendingUpdate,
@@ -65,6 +66,7 @@ export function SettingsView() {
     t,
   } = useApp();
   let panelRef: HTMLDivElement | undefined;
+  let accountFileInputRef: HTMLInputElement | undefined;
   let settingFileInputRef: HTMLInputElement | undefined;
 
   const initialSettings = untrack(settings);
@@ -383,9 +385,10 @@ export function SettingsView() {
   // 6. アカウント同期・バックアップ設定
   const showSyncAll = () => matches(t('settings.group_sync_backup'), t('settings.sync_all'), t('settings.sync_all_desc'), t('settings.sync_button'), '同期', 'sync');
   const showExport = () => matches(t('settings.group_sync_backup'), t('settings.export_data'), t('settings.export_button'), 'エクスポート', 'export', 'バックアップ', 'backup');
+  const showImportAccounts = () => matches(t('settings.group_sync_backup'), 'アカウントデータのインポート', t('settings.import_button'), 'インポート', 'import', '復元', 'アカウント', 'account');
   const showExportSettings = () => matches(t('settings.group_sync_backup'), t('settings.export_settings'), t('settings.export_settings_desc'), t('settings.export_button'), 'エクスポート', 'export', 'バックアップ', 'backup', '設定');
   const showImportSettings = () => matches(t('settings.group_sync_backup'), t('settings.import_settings'), t('settings.import_settings_desc'), t('settings.import_button'), 'インポート', 'import', '復元', '設定');
-  const showGroupSyncBackup = () => showSyncAll() || showExport() || showExportSettings() || showImportSettings();
+  const showGroupSyncBackup = () => showSyncAll() || showExport() || showImportAccounts() || showExportSettings() || showImportSettings();
 
   // 7. その他（更新・キャッシュ設定）
   const showPendingUpdate = () => hasPendingUpdate() && matches(t('settings.group_other'), t('update.pending_title'), t('update.pending_desc'), 'アップデート', '更新', 'update', 'その他', 'other');
@@ -461,6 +464,15 @@ export function SettingsView() {
         </Show>
       </button>
     );
+  };
+
+  const handleAccountFileChange = async (e: Event) => {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      await importAccountsFromFile(file);
+      input.value = '';
+    }
   };
 
   const handleSettingFileChange = async (e: Event) => {
@@ -1433,6 +1445,31 @@ export function SettingsView() {
                     >
                       <i>download</i>
                       <span>{t('settings.export_button')}</span>
+                    </button>
+                  </div>
+                </Show>
+
+                <Show when={showImportAccounts()}>
+                  <div class="mizuna-setting-row">
+                    <div class="mizuna-setting-info">
+                      <div class="mizuna-setting-title"><i aria-hidden="true">person_add</i><span>アカウントデータのインポート</span></div>
+                      <div class="mizuna-setting-desc">エクスポートしたアカウントの JSON ファイルを読み込み、アカウントを復元・追加します</div>
+                    </div>
+                    <input
+                      ref={accountFileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      id="import_account_input"
+                      style="display: none;"
+                      onChange={handleAccountFileChange}
+                    />
+                    <button
+                      type="button"
+                      class="import_account_data mizuna-btn mizuna-btn-outline"
+                      onClick={() => accountFileInputRef?.click()}
+                    >
+                      <i>upload</i>
+                      <span>{t('settings.import_button')}</span>
                     </button>
                   </div>
                 </Show>

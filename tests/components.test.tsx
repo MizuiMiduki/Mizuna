@@ -657,6 +657,9 @@ describe('UI Components', () => {
       expect(exportButtons.length).toBeGreaterThanOrEqual(2);
       expect(document.querySelector('.export_settings_data')).toBeInTheDocument();
       expect(document.querySelector('.import_settings_data')).toBeInTheDocument();
+      expect(screen.getByText('アカウントデータのインポート')).toBeInTheDocument();
+      expect(document.querySelector('.import_account_data')).toBeInTheDocument();
+      expect(document.getElementById('import_account_input')).toBeInTheDocument();
     });
 
     it('キャッシュクリアが独立した「その他」グループに表示されること（最新バージョンの確認はAboutViewに配置）', async () => {
