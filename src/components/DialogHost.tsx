@@ -142,7 +142,11 @@ export function DialogHost() {
               {/* アクションボタン行 */}
               <div
                 class={`mizuna-modal-actions ${
-                  cfg.buttons.length === 1 ? 'is-single' : 'is-split'
+                  cfg.buttons.length === 1
+                    ? 'is-single'
+                    : cfg.buttons.length >= 3
+                      ? 'is-stacked'
+                      : 'is-split'
                 }`}
               >
                 <For each={cfg.buttons}>

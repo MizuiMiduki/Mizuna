@@ -818,7 +818,7 @@ export function HistoryView() {
       buttons: [
         {
           label: t('common.cancel'),
-          variant: 'text',
+          variant: 'border',
           onClick: () => closeDialog(),
         },
         {
@@ -850,7 +850,7 @@ export function HistoryView() {
       buttons: [
         {
           label: t('common.cancel'),
-          variant: 'text',
+          variant: 'border',
           onClick: () => closeDialog(),
         },
         {
