@@ -2,7 +2,7 @@ import { createSignal, For, onSettled, Show } from 'solid-js';
 import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { escapeHtml } from '../utils/mfm';
-import { hasDrivePermission, hasHistoryPermission, hasChannelPermission, getMissingPermissions } from '../utils/version';
+import { getMissingPermissions } from '../utils/version';
 import { getAccountPlatform, isBlueskyAccount, isMastodonAccount, type AccountRecord } from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
 import { EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
@@ -67,10 +67,10 @@ export function AccountView() {
   const showPermissionNotice = (account: AccountRecord) => {
     const missingPerms = getMissingPermissions(account.add_mizuna_versinon);
     const permDescriptions: Record<string, string> = {
-      'write:drive': 'ドライブへの画像アップロード権限',
-      'read:notes': '投稿履歴・リプライ閲覧権限',
-      'read:notifications': 'メンション一覧取得権限',
-      'read:channels': 'チャンネル一覧閲覧権限',
+      'write:drive': '画像・動画の添付（ドライブへのアップロード）',
+      'read:notes': '投稿履歴・リプライの閲覧',
+      'read:notifications': 'メンション一覧の取得',
+      'read:channels': 'チャンネル一覧の取得・チャンネル投稿',
     };
 
     const safeUser = escapeHtml(account.username);
@@ -87,7 +87,7 @@ export function AccountView() {
           <strong>@${safeUser}@${safeAddr}</strong> は <strong>v${safeVer}</strong> で追加されたため、最新の機能に必要な権限が不足しています。
         </div>
         <div class="mizuna-modal-AlertBox" style="margin-bottom: 12px;">
-          <div style="font-weight: 700; margin-bottom: 6px;">不足している権限:</div>
+          <div style="font-weight: 700; margin-bottom: 6px;">利用できない機能・不足している権限:</div>
           <ul style="margin: 0; padding-left: 20px; line-height: 1.5;">
             ${missingPerms
               .map(
@@ -344,6 +344,28 @@ export function AccountView() {
                 <div class="mizuna-acc-body">
                   <div class="mizuna-acc-toprow">
                     <span class="mizuna-acc-name">{account.name}</span>
+                    <Show when={!isReorderMode()}>
+                      <Show
+                        when={
+                          !isBlueskyAccount(account) &&
+                          !isMastodonAccount(account) &&
+                          getMissingPermissions(account.add_mizuna_versinon).length > 0
+                        }
+                      >
+                        <button
+                          type="button"
+                          class="mizuna-perm-warning-badge"
+                          title="利用できない機能があります（タップして詳細を確認）"
+                          aria-label="利用できない機能を確認"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            showPermissionNotice(account);
+                          }}
+                        >
+                          <i>warning</i>
+                        </button>
+                      </Show>
+                    </Show>
                     <span
                       class={`mizuna-platform-icon-badge ${
                         isBlueskyAccount(account)
@@ -369,6 +391,11 @@ export function AccountView() {
                     >
                       <PlatformIcon platform={getAccountPlatform(account)} size={14} />
                     </span>
+                    <Show when={!isReorderMode()}>
+                      <span class="mizuna-ver-tag" title="追加時のMizunaバージョン">
+                        v{account.add_mizuna_versinon}
+                      </span>
+                    </Show>
                     <Show when={isActive()}>
                       <span class="mizuna-active-pill">ACTIVE</span>
                     </Show>
@@ -388,74 +415,6 @@ export function AccountView() {
                   >
                     <span class="mizuna-reorder-drag-handle" title="ドラッグして並べ替え">
                       <i>drag_indicator</i>
-                    </span>
-                  </div>
-                </Show>
-
-                <Show when={!isReorderMode()}>
-                  <div class="mizuna-acc-meta">
-                    <Show
-                      when={
-                        !isBlueskyAccount(account) &&
-                        !isMastodonAccount(account) &&
-                        !hasDrivePermission(account.add_mizuna_versinon)
-                      }
-                    >
-                      <button
-                        type="button"
-                        class="mizuna-perm-warning-badge drive"
-                        title="画像添付権限が不足しています（タップして詳細を確認）"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          showPermissionNotice(account);
-                        }}
-                      >
-                        <i>warning</i>
-                        <span>画像非対応</span>
-                      </button>
-                    </Show>
-                    <Show
-                      when={
-                        !isBlueskyAccount(account) &&
-                        !isMastodonAccount(account) &&
-                        !hasHistoryPermission(account.add_mizuna_versinon)
-                      }
-                    >
-                      <button
-                        type="button"
-                        class="mizuna-perm-warning-badge history"
-                        title="投稿履歴閲覧権限が不足しています（タップして詳細を確認）"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          showPermissionNotice(account);
-                        }}
-                      >
-                        <i>lock</i>
-                        <span>履歴非対応</span>
-                      </button>
-                    </Show>
-                    <Show
-                      when={
-                        !isBlueskyAccount(account) &&
-                        !isMastodonAccount(account) &&
-                        !hasChannelPermission(account.add_mizuna_versinon)
-                      }
-                    >
-                      <button
-                        type="button"
-                        class="mizuna-perm-warning-badge history"
-                        title="チャンネル一覧閲覧権限が不足しています（タップして詳細を確認）"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          showPermissionNotice(account);
-                        }}
-                      >
-                        <i>tv</i>
-                        <span>チャンネル非対応</span>
-                      </button>
-                    </Show>
-                    <span class="mizuna-ver-tag" title="追加時のMizunaバージョン">
-                      v{account.add_mizuna_versinon}
                     </span>
                   </div>
                 </Show>

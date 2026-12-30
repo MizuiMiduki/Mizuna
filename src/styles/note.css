@@ -2787,15 +2787,80 @@
 
 .mizuna-channel-empty {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   padding: 24px 16px;
   color: var(--on-surface-variant);
-  font-size: 0.84rem;
+  font-size: 0.86rem;
+  line-height: 1.55;
   text-align: center;
+}
+
+.mizuna-channel-empty.is-loading {
+  flex-direction: row;
+  gap: 8px;
 }
 
 .mizuna-channel-empty.is-error {
   color: var(--error);
+}
+
+.mizuna-channel-error-icon {
+  font-size: 28px;
+  color: var(--error);
+}
+
+.mizuna-channel-empty.is-error.is-perm {
+  margin: 8px 4px;
+  padding: 24px 18px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface-container-high) 65%, transparent);
+  border: 1px dashed color-mix(in srgb, #f59e0b 45%, var(--outline-variant));
+  color: var(--on-surface);
+  gap: 0;
+}
+
+.mizuna-channel-perm-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: color-mix(in srgb, #f59e0b 16%, var(--surface));
+  color: #d97706;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.mizuna-channel-perm-icon i {
+  font-size: 28px;
+}
+
+.mizuna-channel-perm-title {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+
+.mizuna-channel-perm-desc {
+  margin: 0 0 18px;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: var(--on-surface-variant);
+  max-width: 300px;
+}
+
+.mizuna-channel-perm-actions {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 240px;
+}
+
+.mizuna-channel-perm-actions .mizuna-btn {
+  width: 100%;
+  justify-content: center;
 }

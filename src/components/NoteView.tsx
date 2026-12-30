@@ -4097,56 +4097,80 @@ export function NoteView() {
                 </div>
               </div>
 
-              <div class="mizuna-channel-search-row">
-                <i class="mizuna-channel-search-icon">search</i>
-                <input
-                  type="text"
-                  id="channel_search_input"
-                  class="mizuna-channel-search-input"
-                  placeholder="チャンネル名で絞り込み..."
-                  value={channelSearchQuery()}
-                  onInput={(e) => setChannelSearchQuery(e.currentTarget.value)}
-                />
-                <Show when={selectedChannel()}>
-                  <button
-                    type="button"
-                    class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
-                    onClick={() => {
-                      setSelectedChannel(null);
-                      void closeChannelPicker();
-                    }}
-                  >
-                    解除
-                  </button>
-                </Show>
-              </div>
+              <Show when={!channelLoadError() || selectedChannel()}>
+                <div class="mizuna-channel-search-row">
+                  <i class="mizuna-channel-search-icon">search</i>
+                  <input
+                    type="text"
+                    id="channel_search_input"
+                    class="mizuna-channel-search-input"
+                    placeholder="チャンネル名で絞り込み..."
+                    value={channelSearchQuery()}
+                    onInput={(e) => setChannelSearchQuery(e.currentTarget.value)}
+                  />
+                  <Show when={selectedChannel()}>
+                    <button
+                      type="button"
+                      class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                      onClick={() => {
+                        setSelectedChannel(null);
+                        void closeChannelPicker();
+                      }}
+                    >
+                      解除
+                    </button>
+                  </Show>
+                </div>
+              </Show>
 
               <div class="mizuna-picker-list">
                 <Show when={isLoadingChannels() && channelList().length === 0}>
-                  <div class="mizuna-channel-empty">
+                  <div class="mizuna-channel-empty is-loading">
                     <div class="mizuna-spinner small" />
                     <span>チャンネル一覧を取得中...</span>
                   </div>
                 </Show>
 
                 <Show when={!isLoadingChannels() && channelLoadError()}>
-                  <div class="mizuna-channel-empty is-error">
-                    <span>{channelLoadError()}</span>
-                    <Show when={channelLoadError()?.includes('read:channels')}>
-                      <button
-                        type="button"
-                        class="mizuna-btn mizuna-btn-primary mizuna-btn-sm"
-                        style={{ 'margin-top': '10px' }}
-                        onClick={() => {
-                          void closeChannelPicker().then(() => {
-                            setCurrentView('add_account');
-                          });
-                        }}
-                      >
-                        アカウントを再認証
-                      </button>
-                    </Show>
-                  </div>
+                  <Show
+                    when={channelLoadError()?.includes('read:channels')}
+                    fallback={
+                      <div class="mizuna-channel-empty is-error">
+                        <i class="mizuna-channel-error-icon">error_outline</i>
+                        <span>{channelLoadError()}</span>
+                        <button
+                          type="button"
+                          class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                          onClick={() => void loadChannelsForCurrentUser(true)}
+                        >
+                          <i>refresh</i>
+                          <span>再読み込み</span>
+                        </button>
+                      </div>
+                    }
+                  >
+                    <div class="mizuna-channel-empty is-error is-perm">
+                      <div class="mizuna-channel-perm-icon">
+                        <i>lock_person</i>
+                      </div>
+                      <h4 class="mizuna-channel-perm-title">チャンネルの閲覧権限がありません</h4>
+                      <p class="mizuna-channel-perm-desc">{channelLoadError()}</p>
+                      <div class="mizuna-channel-perm-actions">
+                        <button
+                          type="button"
+                          class="mizuna-btn mizuna-btn-primary"
+                          onClick={() => {
+                            void closeChannelPicker().then(() => {
+                              setCurrentView('add_account');
+                            });
+                          }}
+                        >
+                          <i>key</i>
+                          <span>アカウントを再認証</span>
+                        </button>
+                      </div>
+                    </div>
+                  </Show>
                 </Show>
 
                 <Show when={!isLoadingChannels() && !channelLoadError() && filteredChannels().length === 0}>

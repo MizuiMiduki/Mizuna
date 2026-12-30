@@ -767,21 +767,21 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
-      // 画像非対応バッジが存在すること
-      const warningBadge = await screen.findByRole('button', { name: /(画像非対応|warning)/i });
-      expect(warningBadge).toBeInTheDocument();
+      // 機能制限アイコンボタンが存在すること
+      const warningBadges = await screen.findAllByRole('button', { name: /利用できない機能を確認/i });
+      expect(warningBadges.length).toBeGreaterThanOrEqual(1);
 
-      // バッジをクリック
-      fireEvent.click(warningBadge);
+      // 追加した 3.4.0 アカウントのボタンをクリック
+      fireEvent.click(warningBadges[warningBadges.length - 1]);
 
       // モーダルダイアログが開き、不足権限として write:drive が表示されること
       expect(await screen.findByText('アカウント権限の確認')).toBeInTheDocument();
       expect(screen.getByText(/write:drive/)).toBeInTheDocument();
-      expect(screen.getByText(/(ドライブへの画像アップロード権限)/)).toBeInTheDocument();
+      expect(screen.getByText(/画像・動画の添付（ドライブへのアップロード）/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: '再認証する' })).toBeInTheDocument();
     });
 
-    it('4.0.0未満のアカウントに「履歴非対応」バッジが表示され、タップ時に不足権限ダイアログが表示されること', async () => {
+    it('4.0.0未満のアカウントに「制限あり」ボタンが表示され、タップ時に不足権限・利用できない機能ダイアログが表示されること', async () => {
       // 3.15.0のアカウント（write:drive はあるが read:notes はない）を追加
       await db.account.add({
         token: 'tok_v315',
@@ -799,19 +799,21 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
-      // 履歴非対応バッジが存在すること（初期アカウントと合わせて複数存在）
-      const historyBadges = await screen.findAllByRole('button', { name: /(履歴非対応|lock)/i });
-      expect(historyBadges.length).toBeGreaterThanOrEqual(1);
+      // 制限ありボタンが存在すること
+      const limitBadges = await screen.findAllByRole('button', { name: /利用できない機能を確認/i });
+      expect(limitBadges.length).toBeGreaterThanOrEqual(1);
 
-      // バッジをクリック
-      fireEvent.click(historyBadges[0]);
+      // ボタンをクリック
+      fireEvent.click(limitBadges[0]);
 
-      // モーダルダイアログが開き、不足権限として read:notes と read:notifications が表示されること
+      // モーダルダイアログが開き、不足権限として read:notes, read:notifications, read:channels が表示されること
       expect(await screen.findByText('アカウント権限の確認')).toBeInTheDocument();
       expect(screen.getByText(/read:notes/)).toBeInTheDocument();
-      expect(screen.getByText(/(投稿履歴・リプライ閲覧権限)/)).toBeInTheDocument();
+      expect(screen.getByText(/投稿履歴・リプライの閲覧/)).toBeInTheDocument();
       expect(screen.getByText(/read:notifications/)).toBeInTheDocument();
-      expect(screen.getByText(/(メンション一覧取得権限)/)).toBeInTheDocument();
+      expect(screen.getByText(/メンション一覧の取得/)).toBeInTheDocument();
+      expect(screen.getByText(/read:channels/)).toBeInTheDocument();
+      expect(screen.getByText(/チャンネル一覧の取得・チャンネル投稿/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: '再認証する' })).toBeInTheDocument();
     });
   });
