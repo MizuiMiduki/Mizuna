@@ -1,13 +1,12 @@
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { getAccountPlatform } from '../db/database';
-import { buildMiAuthUrl, checkServerExists } from '../services/misskeyApi';
+import { checkServerExists, startMisskeyMiAuth } from '../services/misskeyApi';
 import {
   fetchMastodonServerDirectory,
   fetchMisskeyServerDirectory,
   type DirectoryServerItem,
 } from '../services/serverDirectory';
 import { useApp } from '../store/appStore';
-import { safeLocalStorage } from '../utils/storage';
 import { FloatingBackButton } from './FloatingBackButton';
 import { PlatformIcon } from './PlatformIcon';
 import { animateViewEnter } from '../utils/animation';
@@ -157,24 +156,7 @@ export function AddAccountView() {
         return;
       }
 
-      let sessionId: string;
-      if (typeof crypto !== 'undefined') {
-        if (typeof crypto.randomUUID === 'function') {
-          sessionId = crypto.randomUUID();
-        } else if (typeof crypto.getRandomValues === 'function') {
-          const arr = new Uint8Array(16);
-          crypto.getRandomValues(arr);
-          sessionId = Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
-        } else {
-          sessionId = `${Date.now()}-${performance.now().toString(36)}`;
-        }
-      } else {
-        sessionId = `${Date.now()}-${performance.now().toString(36)}`;
-      }
-
-      safeLocalStorage.setItem('add_server_address', cleanAddress);
-      const miauthUrl = buildMiAuthUrl(cleanAddress, sessionId);
-      location.assign(miauthUrl);
+      startMisskeyMiAuth(cleanAddress);
     } catch (err) {
       console.error('MiAuth redirect error:', err);
       showToast('サーバーの確認中にエラーが発生しました', 'error');

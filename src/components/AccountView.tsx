@@ -27,6 +27,7 @@ export function AccountView() {
     settings,
     updateSettings,
     switchAccount,
+    reauthenticateAccount,
     deleteSelectedAccounts,
     reorderAccounts,
     setCurrentView,
@@ -202,7 +203,7 @@ export function AccountView() {
           </ul>
         </div>
         <div style="font-size: 0.85rem; color: var(--on-surface-variant); line-height: 1.5;">
-          ※ 画像付きノートの投稿、投稿履歴の閲覧、チャンネル一覧の取得を行うには、アカウント追加画面から同一サーバーで再度認証を行ってください（現在のトークンや設定は最新の権限で上書き更新されます）。
+          ※ 「再認証する」を押すとこのサーバーの認証画面へ直接移動します。完了後、現在の設定は最新の権限で上書き更新され、古い認証トークンは無効化されます。
         </div>
       `,
       buttons: [
@@ -214,7 +215,7 @@ export function AccountView() {
           label: '再認証する',
           variant: 'fill',
           onClick: () => {
-            setCurrentView('add_account');
+            void reauthenticateAccount(account);
           },
         },
       ],

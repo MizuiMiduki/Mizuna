@@ -594,15 +594,21 @@ describe('HistoryView & Reply Features (#129, #130, #131)', () => {
     ).toBeInTheDocument();
     expect(await screen.findByText(/3\.15\.0/)).toBeInTheDocument();
 
-    // 再認証ボタンが表示され、クリックでアカウント追加画面へ遷移すること
+    // 再認証ボタンが表示され、クリックでアカウント追加画面を経由せず直接再認証が開始されること
     const reauthBtn = screen.getByRole('button', { name: /(アカウントを再認証する|Re-authenticate Account)/ });
     expect(reauthBtn).toBeInTheDocument();
     fireEvent.click(reauthBtn);
     flush();
-    expect(currentAppView()).toBe('add_account');
+    expect(currentAppView()).toBe('note');
 
     // fetchで /api/users/notes や /api/notes/mentions が呼ばれていないこと
     const fetchMock = vi.mocked(fetch);
+    await vi.waitFor(() => {
+      const metaCalls = fetchMock.mock.calls.filter(
+        (call) => typeof call[0] === 'string' && call[0].includes('/api/meta')
+      );
+      expect(metaCalls.length).toBeGreaterThanOrEqual(1);
+    });
     const notesCalls = fetchMock.mock.calls.filter((call) =>
       typeof call[0] === 'string' && (call[0].includes('/api/users/notes') || call[0].includes('/api/notes/mentions'))
     );

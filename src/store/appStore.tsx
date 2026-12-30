@@ -50,9 +50,12 @@ import {
 } from '../services/mastodonApi';
 import {
   checkMiAuthSession,
+  checkServerExists,
   fetchLatestAccountInfo,
   fetchLatestReleaseNote,
   MisskeyApiError,
+  revokeMisskeyToken,
+  startMisskeyMiAuth,
   type MisskeyChannel,
   type MisskeyFile,
   type MisskeyNote,
@@ -282,6 +285,7 @@ interface AppContextValue {
   // アカウント・設定操作
   startBlueskyOAuth: (identifierOrHost?: string) => Promise<void>;
   startMastodonOAuth: (instanceHost: string) => Promise<void>;
+  reauthenticateAccount: (account: AccountRecord) => Promise<void>;
   switchAccount: (accountId: number, silent?: boolean) => Promise<void>;
   deleteSelectedAccounts: (accountIds: number[]) => Promise<void>;
   reorderAccounts: (newOrderedIds: number[]) => Promise<void>;
@@ -1000,6 +1004,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       const isExisting = Boolean(existingAccount && existingAccount.id !== undefined);
 
       if (isExisting && existingAccount?.id !== undefined) {
+        const previousToken = existingAccount.token;
         // 同一アカウントが存在する場合は、トークンや最新バージョン情報を上書き更新
         await db.account.update(existingAccount.id, {
           token,
@@ -1008,6 +1013,10 @@ export function AppProvider(props: { children: JSX.Element }) {
           add_mizuna_versinon: MIZUNA_VERSION,
         });
         targetId = existingAccount.id;
+        // サーバー側の古い認証トークンをベストエフォートで失効させる
+        if (previousToken && previousToken !== token) {
+          void revokeMisskeyToken(cleanAddress, previousToken);
+        }
       } else {
         // 新規アカウントとして追加
         const newId = await db.account.add({
@@ -2838,6 +2847,35 @@ export function AppProvider(props: { children: JSX.Element }) {
     }
   };
 
+  const reauthenticateAccount = async (account: AccountRecord): Promise<void> => {
+    if (isBlueskyAccount(account)) {
+      await startBlueskyOAuth(account.username);
+      return;
+    }
+    if (isMastodonAccount(account)) {
+      await startMastodonOAuth(account.address);
+      return;
+    }
+
+    const cleanAddress = account.address.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    if (!cleanAddress || !cleanAddress.includes('.')) {
+      showToast('サーバーアドレスが不正です', 'error');
+      return;
+    }
+
+    try {
+      const exists = await checkServerExists(cleanAddress);
+      if (!exists) {
+        showToast('サーバーへの接続確認に失敗しました', 'error');
+        return;
+      }
+      startMisskeyMiAuth(cleanAddress);
+    } catch (err) {
+      console.error('Misskey re-auth redirect error:', err);
+      showToast('再認証の開始中にエラーが発生しました', 'error');
+    }
+  };
+
   const syncCurrentAccount = async () => {
     // 既存の互換性のため残しつつ、全アカウント同期を実行
     await syncAllAccounts();
@@ -3283,6 +3321,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     deleteAllDrafts,
     startBlueskyOAuth,
     startMastodonOAuth,
+    reauthenticateAccount,
     switchAccount,
     deleteSelectedAccounts,
     reorderAccounts,

@@ -81,6 +81,7 @@ export function HistoryView() {
     replyTargetNote,
     cancelReply,
     setCurrentView,
+    reauthenticateAccount,
     showToast,
     openDialog,
     closeDialog,
@@ -864,7 +865,14 @@ export function HistoryView() {
               <button
                 type="button"
                 class="mizuna-btn mizuna-btn-primary"
-                onClick={() => setCurrentView('add_account')}
+                onClick={() => {
+                  const user = currentUser();
+                  if (user) {
+                    void reauthenticateAccount(user);
+                  } else {
+                    setCurrentView('add_account');
+                  }
+                }}
               >
                 <i>key</i>
                 <span>{t('history.reauth_button')}</span>

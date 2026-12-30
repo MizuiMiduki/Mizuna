@@ -111,6 +111,7 @@ export function NoteView() {
     settings,
     updateSettings,
     switchAccount,
+    reauthenticateAccount,
     setCurrentView,
     noteText,
     setNoteText,
@@ -4178,8 +4179,13 @@ export function NoteView() {
                           type="button"
                           class="mizuna-btn mizuna-btn-primary"
                           onClick={() => {
+                            const target = targetAccounts()[0] ?? currentUser();
                             void closeChannelPicker().then(() => {
-                              setCurrentView('add_account');
+                              if (target) {
+                                void reauthenticateAccount(target);
+                              } else {
+                                setCurrentView('add_account');
+                              }
                             });
                           }}
                         >
