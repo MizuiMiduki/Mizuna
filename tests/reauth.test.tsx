@@ -158,7 +158,7 @@ describe('One-tap Re-authentication & Old Token Revocation (v6.8.0)', () => {
 
     await fireEvent.click(container.querySelector('#open_server_api_settings_btn')!);
     expect(openSpy).toHaveBeenCalledWith(
-      'https://misskey.apps.test/settings/api',
+      'https://misskey.apps.test/settings/apps',
       '_blank',
       'noopener,noreferrer'
     );

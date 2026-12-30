@@ -56,7 +56,7 @@ export function AccountAuthPanel() {
     const acc = selectedMisskeyAccount();
     if (!acc) return;
     const cleanAddress = acc.address.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
-    window.open(`https://${cleanAddress}/settings/api`, '_blank', 'noopener,noreferrer');
+    window.open(`https://${cleanAddress}/settings/apps`, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -220,7 +220,7 @@ export function AccountAuthPanel() {
             onClick={openServerApiSettings}
           >
             <i>open_in_new</i>
-            <span>{selectedMisskeyAccount()?.address} の API 設定を開く</span>
+            <span>{selectedMisskeyAccount()?.address} の連携アプリ設定を開く</span>
           </button>
         </Show>
       </section>
