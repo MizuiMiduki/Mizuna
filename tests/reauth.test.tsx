@@ -3,7 +3,7 @@ import { render, fireEvent } from '@solidjs/testing-library';
 import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
 import { revokeMisskeyToken, startMisskeyMiAuth } from '../src/services/misskeyApi';
 import { AppProvider, useApp } from '../src/store/appStore';
-import { AccountView } from '../src/components/AccountView';
+import { SettingsView } from '../src/components/SettingsView';
 import { DialogHost } from '../src/components/DialogHost';
 import { safeLocalStorage } from '../src/utils/storage';
 import { clearHistoryCache } from '../src/store/historyStore';
@@ -123,7 +123,7 @@ describe('One-tap Re-authentication & Old Token Revocation (v6.8.0)', () => {
     fetchSpy.mockRestore();
   });
 
-  it('lists and revokes authorized Misskey apps from AccountView auth management tab', async () => {
+  it('lists and revokes authorized Misskey apps from SettingsView auth management category', async () => {
     const accId = Number(
       await db.account.add({
         platform: 'misskey',
@@ -171,15 +171,15 @@ describe('One-tap Re-authentication & Old Token Revocation (v6.8.0)', () => {
 
     const { container } = render(() => (
       <AppProvider>
-        <AccountView />
+        <SettingsView />
         <DialogHost />
       </AppProvider>
     ));
 
     await vi.waitFor(() => {
-      expect(container.querySelector('#account_tab_auth')).not.toBeNull();
+      expect(container.querySelector('#settings_menu_btn_auth')).not.toBeNull();
     });
-    await fireEvent.click(container.querySelector('#account_tab_auth')!);
+    await fireEvent.click(container.querySelector('#settings_menu_btn_auth')!);
 
     await vi.waitFor(() => {
       expect(container.textContent).toContain('Mizuna v3.4.0');

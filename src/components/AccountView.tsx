@@ -18,7 +18,6 @@ import {
 } from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
 import { AccountGroupModal } from './AccountGroupModal';
-import { AccountAuthPanel } from './AccountAuthPanel';
 import { EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
 
 export function AccountView() {
@@ -36,7 +35,7 @@ export function AccountView() {
     showToast,
   } = useApp();
 
-  const [activeTab, setActiveTab] = createSignal<'accounts' | 'groups' | 'auth'>('accounts');
+  const [activeTab, setActiveTab] = createSignal<'accounts' | 'groups'>('accounts');
   const [isDeleteMode, setIsDeleteMode] = createSignal(false);
   const [isReorderMode, setIsReorderMode] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal<number[]>([]);
@@ -147,7 +146,7 @@ export function AccountView() {
     }
   });
 
-  const selectTab = (tab: 'accounts' | 'groups' | 'auth') => {
+  const selectTab = (tab: 'accounts' | 'groups') => {
     setIsDeleteMode(false);
     setIsReorderMode(false);
     setSelectedIds([]);
@@ -410,17 +409,6 @@ export function AccountView() {
           <span>グループ</span>
           <span class="mizuna-acc-tab-count">{accountGroups().length}</span>
         </button>
-        <button
-          type="button"
-          role="tab"
-          id="account_tab_auth"
-          aria-selected={activeTab() === 'auth' ? 'true' : 'false'}
-          class={`mizuna-acc-tab ${activeTab() === 'auth' ? 'is-active' : ''}`}
-          onClick={() => selectTab('auth')}
-        >
-          <i>key</i>
-          <span>認証管理</span>
-        </button>
       </div>
 
       <Show when={activeTab() === 'accounts'}>
@@ -658,11 +646,6 @@ export function AccountView() {
             </div>
           </Show>
         </section>
-      </Show>
-
-      {/* 認証情報管理タブ */}
-      <Show when={activeTab() === 'auth'}>
-        <AccountAuthPanel />
       </Show>
 
       <AccountGroupModal

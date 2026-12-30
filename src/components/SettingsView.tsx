@@ -6,9 +6,10 @@ import { clearAppCacheAndReload } from '../utils/cacheClear';
 import { safeSessionStorage } from '../utils/storage';
 import { animateViewEnter } from '../utils/animation';
 import { PlatformIcon } from './PlatformIcon';
+import { AccountAuthPanel } from './AccountAuthPanel';
 import { DEFAULT_MIZUNA_SIGNATURE, resolveMizunaSignature } from '../db/database';
 
-type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'data';
+type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'data' | 'auth';
 
 const SETTINGS_CATEGORIES: Array<{
   id: Exclude<SettingsCategory, 'menu'>;
@@ -45,6 +46,12 @@ const SETTINGS_CATEGORIES: Array<{
     icon: 'tune',
     label: 'データ・CSS',
     desc: '同期・バックアップ、キャッシュ削除、カスタムCSS',
+  },
+  {
+    id: 'auth',
+    icon: 'key',
+    label: '認証管理',
+    desc: 'アカウント別再認証、連携トークン管理',
   },
 ];
 
@@ -399,6 +406,9 @@ export function SettingsView() {
   const showCustomCss = () => matches(t('settings.group_custom_css'), t('settings.custom_css'), t('settings.custom_css_desc'), 'カスタムcss', 'custom css', 'スタイル', 'style');
   const showGroupCustomCss = () => showCustomCss();
 
+  // 9. 認証管理
+  const showAuthManager = () => matches('認証管理', '認証情報', '再認証', 'トークン', '連携アプリ', 'auth', 'token', 'reauth');
+
   const hasAnyMatch = () =>
     showGroupPost() ||
     showGroupMisskey() ||
@@ -408,7 +418,8 @@ export function SettingsView() {
     showGroupLanguage() ||
     showGroupSyncBackup() ||
     showGroupOther() ||
-    showGroupCustomCss();
+    showGroupCustomCss() ||
+    showAuthManager();
 
   const isSearching = () => searchQuery().trim().length > 0;
   const isShowingMenu = () => !isSearching() && activeCategory() === 'menu';
@@ -573,6 +584,11 @@ export function SettingsView() {
       >
         <div class="mizuna-settings-panel">
         <div class="cp_tabpanel tab1" id="first_tab">
+          {/* 認証管理セクション */}
+          <Show when={isCategoryVisible('auth') && showAuthManager()}>
+            <AccountAuthPanel />
+          </Show>
+
           {/* 該当なし空状態 */}
           <Show when={!hasAnyMatch()}>
             <div class="mizuna-settings-empty">
