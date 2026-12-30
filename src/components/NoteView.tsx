@@ -112,6 +112,7 @@ export function NoteView() {
     updateSettings,
     switchAccount,
     reauthenticateAccount,
+    isReauthenticating,
     setCurrentView,
     noteText,
     setNoteText,
@@ -2247,7 +2248,10 @@ export function NoteView() {
     await closeAccountPicker();
   };
 
+  let isMutatingAccountGroup = false;
+
   const handleSaveAccountGroup = async () => {
+    if (isMutatingAccountGroup) return;
     const trimmed = newGroupName().trim();
     if (!trimmed) {
       showToast('グループ名を入力してください', 'warning');
@@ -2263,19 +2267,30 @@ export function NoteView() {
       showToast('アカウントを選択してください', 'warning');
       return;
     }
-    const nextGroup = createAccountGroupPreset(trimmed, selectedIds, accounts());
-    await updateSettings({
-      account_groups: upsertAccountGroup(accountGroups(), nextGroup),
-    });
-    setNewGroupName('');
-    setIsSavingGroup(false);
-    showToast(`グループ「${trimmed}」を保存しました`, 'success');
+    isMutatingAccountGroup = true;
+    try {
+      const nextGroup = createAccountGroupPreset(trimmed, selectedIds, accounts());
+      await updateSettings({
+        account_groups: upsertAccountGroup(accountGroups(), nextGroup),
+      });
+      setNewGroupName('');
+      setIsSavingGroup(false);
+      showToast(`グループ「${trimmed}」を保存しました`, 'success');
+    } finally {
+      isMutatingAccountGroup = false;
+    }
   };
 
   const handleDeleteAccountGroup = async (groupId: string) => {
-    await updateSettings({
-      account_groups: removeAccountGroup(accountGroups(), groupId),
-    });
+    if (isMutatingAccountGroup) return;
+    isMutatingAccountGroup = true;
+    try {
+      await updateSettings({
+        account_groups: removeAccountGroup(accountGroups(), groupId),
+      });
+    } finally {
+      isMutatingAccountGroup = false;
+    }
   };
 
   const radius = 10;
@@ -4178,6 +4193,7 @@ export function NoteView() {
                         <button
                           type="button"
                           class="mizuna-btn mizuna-btn-primary"
+                          disabled={isReauthenticating()}
                           onClick={() => {
                             const target = targetAccounts()[0] ?? currentUser();
                             void closeChannelPicker().then(() => {

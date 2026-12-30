@@ -82,6 +82,7 @@ export function HistoryView() {
     cancelReply,
     setCurrentView,
     reauthenticateAccount,
+    isReauthenticating,
     showToast,
     openDialog,
     closeDialog,
@@ -865,6 +866,7 @@ export function HistoryView() {
               <button
                 type="button"
                 class="mizuna-btn mizuna-btn-primary"
+                disabled={isReauthenticating()}
                 onClick={() => {
                   const user = currentUser();
                   if (user) {

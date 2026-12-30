@@ -55,7 +55,7 @@ describe('One-tap Re-authentication & Old Token Revocation (v6.8.0)', () => {
     expect(redirectSpy).toHaveBeenCalledWith(url);
   });
 
-  it('revokes the previous Misskey token when re-authenticating an existing account via MiAuth callback', async () => {
+  it('updates an existing Misskey account token when re-authenticating via MiAuth callback without calling i/revoke-token', async () => {
     const existingId = Number(
       await db.account.add({
         platform: 'misskey',
@@ -115,9 +115,7 @@ describe('One-tap Re-authentication & Old Token Revocation (v6.8.0)', () => {
       expect(acc?.token).toBe('fresh_new_token');
     });
 
-    await vi.waitFor(() => {
-      expect(revokedTokens).toContain('legacy_old_token');
-    });
+    expect(revokedTokens).toEqual([]);
     expect(ctxRef?.currentUser()?.token).toBe('fresh_new_token');
 
     fetchSpy.mockRestore();

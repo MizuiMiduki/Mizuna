@@ -18,12 +18,20 @@ export function DialogHost() {
     }
   );
 
+  let isActionInFlight = false;
+
   const handleAction = async (btn: DialogButton) => {
-    if (modalRef && backdropRef) {
-      await animateModalLeave(modalRef, backdropRef);
+    if (isActionInFlight) return;
+    isActionInFlight = true;
+    try {
+      if (modalRef && backdropRef) {
+        await animateModalLeave(modalRef, backdropRef);
+      }
+      closeDialog();
+      await btn.onClick?.();
+    } finally {
+      isActionInFlight = false;
     }
-    closeDialog();
-    await btn.onClick?.();
   };
 
   const getDefaultIcon = (tone?: string) => {

@@ -146,29 +146,44 @@ export function SettingsView() {
     }
   );
 
-  const handleSaveCustomCss = async () => {
-    const raw = customCssValue();
-    const { sanitizedCss, warnings } = sanitizeCustomCss(raw);
-    setCssWarnings(warnings);
-    applyCustomCss(sanitizedCss);
-    await updateSettings({ custom_css: sanitizedCss });
-    setCustomCssValue(sanitizedCss);
-    setIsCssDirty(false);
+  const [isSavingCss, setIsSavingCss] = createSignal(false);
+  const [isClearingCss, setIsClearingCss] = createSignal(false);
 
-    if (warnings.length > 0) {
-      showToast(t('settings.custom_css_warning'), 'warning');
-    } else {
-      showToast(t('settings.custom_css_saved'), 'success');
+  const handleSaveCustomCss = async () => {
+    if (isSavingCss()) return;
+    setIsSavingCss(true);
+    try {
+      const raw = customCssValue();
+      const { sanitizedCss, warnings } = sanitizeCustomCss(raw);
+      setCssWarnings(warnings);
+      applyCustomCss(sanitizedCss);
+      await updateSettings({ custom_css: sanitizedCss });
+      setCustomCssValue(sanitizedCss);
+      setIsCssDirty(false);
+
+      if (warnings.length > 0) {
+        showToast(t('settings.custom_css_warning'), 'warning');
+      } else {
+        showToast(t('settings.custom_css_saved'), 'success');
+      }
+    } finally {
+      setIsSavingCss(false);
     }
   };
 
   const handleClearCustomCss = async () => {
-    setCustomCssValue('');
-    setCssWarnings([]);
-    setIsCssDirty(false);
-    applyCustomCss('');
-    await updateSettings({ custom_css: '' });
-    showToast(t('settings.custom_css_saved'), 'success');
+    if (isClearingCss()) return;
+    setIsClearingCss(true);
+    try {
+      setCustomCssValue('');
+      setCssWarnings([]);
+      setIsCssDirty(false);
+      applyCustomCss('');
+      await updateSettings({ custom_css: '' });
+      showToast(t('settings.custom_css_saved'), 'success');
+    } finally {
+      setIsClearingCss(false);
+    }
   };
 
   onSettled(() => {
@@ -1637,6 +1652,7 @@ export function SettingsView() {
                         type="button"
                         id="save_custom_css"
                         class="mizuna-btn mizuna-btn-primary"
+                        disabled={isSavingCss()}
                         onClick={handleSaveCustomCss}
                       >
                         <i>save</i>

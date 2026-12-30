@@ -20,6 +20,7 @@ export function AccountAuthPanel() {
     currentUser,
     settings,
     reauthenticateAccount,
+    isReauthenticating,
   } = useApp();
 
   const misskeyAccounts = createMemo(() =>
@@ -108,6 +109,7 @@ export function AccountAuthPanel() {
                       class={`mizuna-btn mizuna-btn-sm ${
                         missing().length > 0 ? 'mizuna-btn-primary' : 'mizuna-btn-outline'
                       }`}
+                      disabled={isReauthenticating()}
                       onClick={() => void reauthenticateAccount(acc)}
                     >
                       <i>key</i>
@@ -139,7 +141,7 @@ export function AccountAuthPanel() {
           }
         >
           <p class="mizuna-acc-groups-empty" style={{ 'margin-bottom': '12px' }}>
-            MiAuth 再認証時には以前のトークンを自動で無効化しますが、過去の別トークン一覧の確認・削除は Misskey の仕様上、サーバー側の API 設定画面から行う必要があります。
+            Misskey の仕様上、再認証時に以前のトークンをアプリ側から自動削除することはできません。不要になった古い連携トークンの確認・削除は、サーバー側の API 設定画面から行ってください。
           </p>
 
           <Show when={misskeyAccounts().length > 1}>

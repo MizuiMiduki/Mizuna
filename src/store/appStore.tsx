@@ -54,7 +54,6 @@ import {
   fetchLatestAccountInfo,
   fetchLatestReleaseNote,
   MisskeyApiError,
-  revokeMisskeyToken,
   startMisskeyMiAuth,
   type MisskeyChannel,
   type MisskeyFile,
@@ -286,6 +285,7 @@ interface AppContextValue {
   startBlueskyOAuth: (identifierOrHost?: string) => Promise<void>;
   startMastodonOAuth: (instanceHost: string) => Promise<void>;
   reauthenticateAccount: (account: AccountRecord) => Promise<void>;
+  isReauthenticating: Accessor<boolean>;
   switchAccount: (accountId: number, silent?: boolean) => Promise<void>;
   deleteSelectedAccounts: (accountIds: number[]) => Promise<void>;
   reorderAccounts: (newOrderedIds: number[]) => Promise<void>;
@@ -435,6 +435,7 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [toasts, setToasts] = createSignal<ToastItem[]>([]);
   const [dialogConfig, setDialogConfig] = createSignal<DialogConfig | null>(null);
   const [isSyncingAccounts, setIsSyncingAccounts] = createSignal(false);
+  const [isReauthenticating, setIsReauthenticating] = createSignal(false);
   const [failedPostAccountIds, setFailedPostAccountIds] = createSignal<number[]>([]);
 
   const showToast = (message: string, type: ToastType = 'info', title?: string) => {
@@ -1004,7 +1005,6 @@ export function AppProvider(props: { children: JSX.Element }) {
       const isExisting = Boolean(existingAccount && existingAccount.id !== undefined);
 
       if (isExisting && existingAccount?.id !== undefined) {
-        const previousToken = existingAccount.token;
         // 同一アカウントが存在する場合は、トークンや最新バージョン情報を上書き更新
         await db.account.update(existingAccount.id, {
           token,
@@ -1013,10 +1013,6 @@ export function AppProvider(props: { children: JSX.Element }) {
           add_mizuna_versinon: MIZUNA_VERSION,
         });
         targetId = existingAccount.id;
-        // サーバー側の古い認証トークンをベストエフォートで失効させる
-        if (previousToken && previousToken !== token) {
-          void revokeMisskeyToken(cleanAddress, previousToken);
-        }
       } else {
         // 新規アカウントとして追加
         const newId = await db.account.add({
@@ -2787,22 +2783,28 @@ export function AppProvider(props: { children: JSX.Element }) {
   };
 
   const startBlueskyOAuth = async (identifierOrHost?: string): Promise<void> => {
+    if (isReauthenticating()) return;
+    setIsReauthenticating(true);
     try {
       const authorizeUrl = await startBlueskyOAuthLogin(identifierOrHost);
       location.assign(authorizeUrl);
     } catch (err: any) {
       console.error('Bluesky OAuth start error:', err);
       showToast(err?.message || 'Bluesky OAuth の開始に失敗しました', 'error');
+    } finally {
+      setIsReauthenticating(false);
     }
   };
 
   const startMastodonOAuth = async (instanceHost: string): Promise<void> => {
+    if (isReauthenticating()) return;
     const cleanHost = normalizeMastodonHost(instanceHost);
     if (!cleanHost || !cleanHost.includes('.')) {
       showToast('Mastodon サーバーアドレスを入力してください', 'warning');
       return;
     }
 
+    setIsReauthenticating(true);
     try {
       const redirectUri = `${window.location.origin}/`;
       const reg = await registerMastodonApp(
@@ -2844,10 +2846,13 @@ export function AppProvider(props: { children: JSX.Element }) {
     } catch (err: any) {
       console.error('Mastodon OAuth start error:', err);
       showToast(err?.message || 'Mastodon 認証の開始に失敗しました', 'error');
+    } finally {
+      setIsReauthenticating(false);
     }
   };
 
   const reauthenticateAccount = async (account: AccountRecord): Promise<void> => {
+    if (isReauthenticating()) return;
     if (isBlueskyAccount(account)) {
       await startBlueskyOAuth(account.username);
       return;
@@ -2863,6 +2868,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       return;
     }
 
+    setIsReauthenticating(true);
     try {
       const exists = await checkServerExists(cleanAddress);
       if (!exists) {
@@ -2873,6 +2879,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     } catch (err) {
       console.error('Misskey re-auth redirect error:', err);
       showToast('再認証の開始中にエラーが発生しました', 'error');
+    } finally {
+      setIsReauthenticating(false);
     }
   };
 
@@ -3322,6 +3330,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     startBlueskyOAuth,
     startMastodonOAuth,
     reauthenticateAccount,
+    isReauthenticating,
     switchAccount,
     deleteSelectedAccounts,
     reorderAccounts,
