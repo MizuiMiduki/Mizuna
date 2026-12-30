@@ -568,7 +568,7 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
-      fireEvent.click(await screen.findByRole('button', { name: /データ・CSS/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /カスタムCSS/ }));
       flush();
       const textarea = (await screen.findByRole('textbox', {
         name: /(カスタムCSS|Custom CSS)/,
@@ -645,7 +645,7 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
-      fireEvent.click(await screen.findByRole('button', { name: /データ・CSS/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /データ管理/ }));
       flush();
 
       expect(screen.getByText(/(設定データのエクスポート|Export Settings Data)/)).toBeInTheDocument();
@@ -669,7 +669,7 @@ describe('UI Components', () => {
         </AppProvider>
       ));
 
-      fireEvent.click(await screen.findByRole('button', { name: /データ・CSS/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /データ管理/ }));
       flush();
 
       expect(screen.getByText(/(その他|Other)/)).toBeInTheDocument();

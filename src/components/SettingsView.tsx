@@ -9,7 +9,7 @@ import { PlatformIcon } from './PlatformIcon';
 import { AccountAuthPanel } from './AccountAuthPanel';
 import { DEFAULT_MIZUNA_SIGNATURE, resolveMizunaSignature } from '../db/database';
 
-type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'data' | 'auth';
+type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'css' | 'data' | 'auth';
 
 const SETTINGS_CATEGORIES: Array<{
   id: Exclude<SettingsCategory, 'menu'>;
@@ -42,10 +42,16 @@ const SETTINGS_CATEGORIES: Array<{
     desc: 'テーマカラー、ダークモード、表示サイズ、言語',
   },
   {
+    id: 'css',
+    icon: 'code',
+    label: 'カスタムCSS',
+    desc: 'カスタムCSSの編集・適用',
+  },
+  {
     id: 'data',
     icon: 'tune',
-    label: 'データ・CSS',
-    desc: '同期・バックアップ、キャッシュ削除、カスタムCSS',
+    label: 'データ管理',
+    desc: '同期・バックアップ、キャッシュ削除',
   },
   {
     id: 'auth',
@@ -1588,7 +1594,7 @@ export function SettingsView() {
           </Show>
 
           {/* カスタムCSSグループ（最下部に別枠で配置・警戒枠表示） */}
-          <Show when={isCategoryVisible('data') && showGroupCustomCss()}>
+          <Show when={isCategoryVisible('css') && showGroupCustomCss()}>
             <div class="mizuna-setting-group">
               {renderGroupHeader('custom_css', 'code', t('settings.group_custom_css'), true)}
 
