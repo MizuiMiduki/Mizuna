@@ -232,17 +232,17 @@
 @media (max-width: 440px) {
   .mizuna-floating-dock {
     max-width: calc(100vw - 12px);
-    padding: 6px 8px;
+    padding: 6px 10px;
     gap: 6px;
   }
 
   .mizuna-dock-nav {
-    gap: 2px;
+    gap: 3px;
   }
 
   .mizuna-m3e-item {
-    min-width: 56px !important;
-    padding: 0 6px !important;
+    min-width: 62px !important;
+    padding: 0 10px !important;
   }
 }
 
