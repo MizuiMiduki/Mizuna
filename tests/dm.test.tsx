@@ -529,7 +529,7 @@ describe('DM Feature (v6.9.0)', () => {
     );
     expect(page.messages).toHaveLength(DM_PAGE_SIZE);
     expect(page.hasMore).toBe(true);
-    expect(page.cursor).toBe('mk_note_6');
+    expect(JSON.parse(page.cursor || '{}').mentionsUntilId).toBe('mk_note_6');
 
     fetchSpy.mockRestore();
   });

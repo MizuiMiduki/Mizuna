@@ -414,9 +414,13 @@ export function DmView() {
   const loadOlderMessages = async () => {
     const acc = currentUser();
     const partner = activePartner();
-    const convo = activeConversation();
+    if (!acc || !partner) return;
+    const convo = activeConversation() ?? {
+      partner,
+      messages: [],
+      updatedAt: new Date().toISOString(),
+    };
     const canvas = roomCanvasRef;
-    if (!acc || !partner || !convo) return;
 
     const prevScrollHeight = canvas?.scrollHeight ?? 0;
     const prevScrollTop = canvas?.scrollTop ?? 0;
@@ -444,11 +448,23 @@ export function DmView() {
       setHasMoreOlder(page.hasMore);
       if (page.messages.length > 0) {
         setConversations((prev) => {
-          const next = prev.map((c) =>
-            c.partner.id === partner.id
-              ? { ...c, messages: mergeMessages(c.messages, page.messages) }
-              : c
-          );
+          const existing = prev.find((c) => c.partner.id === partner.id);
+          const next = existing
+            ? prev.map((c) =>
+                c.partner.id === partner.id
+                  ? { ...c, messages: mergeMessages(c.messages, page.messages) }
+                  : c
+              )
+            : [
+                {
+                  partner,
+                  messages: page.messages,
+                  updatedAt:
+                    page.messages[page.messages.length - 1]?.createdAt ||
+                    new Date().toISOString(),
+                },
+                ...prev,
+              ];
           saveAccountConversations(acc.id, next);
           return next;
         });
@@ -488,21 +504,41 @@ export function DmView() {
     setHasMoreOlder(Boolean(acc && !isMastodonAccount(acc)));
     scrollThreadToBottom(true);
 
-    if (acc && convo && (convo.convoId || convo.lastStatusId || !isBlueskyAccount(acc))) {
-      void fetchDmRoomMessagesPage(acc, convo, { limit: DM_PAGE_SIZE })
+    const targetConvo: DmThreadConversation = convo ?? {
+      partner,
+      messages: [],
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (acc && (!isBlueskyAccount(acc) || targetConvo.convoId)) {
+      void fetchDmRoomMessagesPage(acc, targetConvo, { limit: DM_PAGE_SIZE })
         .then((page) => {
           setOlderCursor(page.cursor);
           setHasMoreOlder(page.hasMore);
-          setConversations((prev) => {
-            const next = prev.map((c) =>
-              c.partner.id === partner.id
-                ? { ...c, messages: mergeMessages(c.messages, page.messages), unread: false }
-                : c
-            );
-            saveAccountConversations(acc.id, next);
-            return next;
-          });
-          scrollThreadToBottom(true);
+          if (page.messages.length > 0 || convo) {
+            setConversations((prev) => {
+              const existing = prev.find((c) => c.partner.id === partner.id);
+              const next = existing
+                ? prev.map((c) =>
+                    c.partner.id === partner.id
+                      ? { ...c, messages: mergeMessages(c.messages, page.messages), unread: false }
+                      : c
+                  )
+                : [
+                    {
+                      partner,
+                      messages: page.messages,
+                      updatedAt:
+                        page.messages[page.messages.length - 1]?.createdAt ||
+                        new Date().toISOString(),
+                    },
+                    ...prev,
+                  ];
+              saveAccountConversations(acc.id, next);
+              return next;
+            });
+            scrollThreadToBottom(true);
+          }
         })
         .catch(() => {});
     }

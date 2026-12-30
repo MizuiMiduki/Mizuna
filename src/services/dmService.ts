@@ -5,7 +5,7 @@ import {
   fetchMastodonStatusContext,
   stripMastodonHtml,
 } from './mastodonApi';
-import { fetchMyUserId, fetchUserMentions } from './misskeyApi';
+import { fetchMyUserId, fetchUserMentions, fetchUserNotes, type MisskeyNote } from './misskeyApi';
 
 const BSKY_CHAT_PROXY = 'did:web:api.bsky.chat#bsky_chat';
 export const DM_PAGE_SIZE = 15;
@@ -399,6 +399,67 @@ export async function fetchIncomingDmConversations(
   }));
 }
 
+interface MisskeyDmCursorState {
+  mentionsUntilId?: string;
+  sentUntilId?: string;
+  mentionsDone?: boolean;
+  sentDone?: boolean;
+}
+
+function parseMisskeyDmCursor(raw?: string): MisskeyDmCursorState {
+  if (!raw) return {};
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as MisskeyDmCursorState;
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch {
+      // fall through
+    }
+  }
+  return { mentionsUntilId: raw };
+}
+
+function isMisskeyNoteForPartner(note: MisskeyNote, partner: DmRecipient): boolean {
+  if (note.visibility !== 'specified') return false;
+  if (Array.isArray(note.visibleUserIds) && note.visibleUserIds.includes(partner.id)) {
+    return true;
+  }
+  if (Array.isArray(note.mentions) && note.mentions.includes(partner.id)) {
+    return true;
+  }
+  if (note.reply?.userId && note.reply.userId === partner.id) {
+    return true;
+  }
+  const text = (note.text || '').toLowerCase();
+  const uname = partner.username.toLowerCase();
+  return Boolean(uname && text.includes(`@${uname}`));
+}
+
+function mapMisskeyNoteToDmMessage(
+  note: MisskeyNote,
+  account: AccountRecord,
+  isMine: boolean
+): DmThreadMessage {
+  const media: DmMediaItem[] = (note.files ?? [])
+    .filter((f) => Boolean(f.url))
+    .map((f) => ({
+      url: f.url,
+      thumbnailUrl: f.thumbnailUrl || f.url,
+      type: f.type,
+      name: f.name,
+    }));
+  const rawBody = note.cw
+    ? `[CW: ${note.cw}]\n${note.text || ''}`
+    : note.text || (media.length > 0 ? '' : '（添付ファイル）');
+  return {
+    id: note.id,
+    text: rawBody ? stripSelfMentionsFromDmText(rawBody, account) : '',
+    createdAt: note.createdAt,
+    isMine,
+    media: media.length > 0 ? media : undefined,
+  };
+}
+
 /**
  * 特定トークルームのメッセージ履歴をページング取得する（Bluesky / Mastodon / Misskey 対応）
  */
@@ -484,42 +545,74 @@ export async function fetchDmRoomMessagesPage(
     };
   }
 
-  // Misskey: untilId で過去のメンションから指定相手との DM を順に取得
-  const mentions = await fetchUserMentions(account, {
-    limit,
-    untilId: options?.cursor,
-  });
-  const partnerMessages: DmThreadMessage[] = mentions
-    .filter((n) => n.visibility === 'specified' && n.userId === convo.partner.id)
-    .map((note) => {
-      const media: DmMediaItem[] = (note.files ?? [])
-        .filter((f) => Boolean(f.url))
-        .map((f) => ({
-          url: f.url,
-          thumbnailUrl: f.thumbnailUrl || f.url,
-          type: f.type,
-          name: f.name,
-        }));
-      const rawBody = note.cw
-        ? `[CW: ${note.cw}]\n${note.text || ''}`
-        : note.text || (media.length > 0 ? '' : '（添付ファイル）');
-      return {
-        id: note.id,
-        text: rawBody ? stripSelfMentionsFromDmText(rawBody, account) : '',
-        createdAt: note.createdAt,
-        isMine: false,
-        media: media.length > 0 ? media : undefined,
-      };
-    })
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // Misskey: 相手からのメンション (/api/notes/mentions) と自分の送信DM (/api/users/notes) の両方を順に取得
+  const cursorState = parseMisskeyDmCursor(options?.cursor);
+  const collected = new Map<string, DmThreadMessage>();
+  const maxRounds = 3;
 
-  const nextCursor =
-    mentions.length >= limit ? mentions[mentions.length - 1]?.id : undefined;
+  for (let round = 0; round < maxRounds; round++) {
+    if (cursorState.mentionsDone && cursorState.sentDone) break;
+
+    const [mentionsRes, sentRes] = await Promise.allSettled([
+      cursorState.mentionsDone
+        ? Promise.resolve([] as MisskeyNote[])
+        : fetchUserMentions(account, {
+            limit,
+            untilId: cursorState.mentionsUntilId,
+          }),
+      cursorState.sentDone
+        ? Promise.resolve([] as MisskeyNote[])
+        : fetchUserNotes(account, {
+            limit,
+            untilId: cursorState.sentUntilId,
+          }),
+    ]);
+
+    const mentions =
+      mentionsRes.status === 'fulfilled' && Array.isArray(mentionsRes.value)
+        ? mentionsRes.value
+        : [];
+    const sentNotes =
+      sentRes.status === 'fulfilled' && Array.isArray(sentRes.value) ? sentRes.value : [];
+
+    for (const note of mentions) {
+      if (note.visibility === 'specified' && note.userId === convo.partner.id) {
+        collected.set(note.id, mapMisskeyNoteToDmMessage(note, account, false));
+      }
+    }
+
+    for (const note of sentNotes) {
+      if (isMisskeyNoteForPartner(note, convo.partner)) {
+        if (!collected.has(note.id)) {
+          collected.set(note.id, mapMisskeyNoteToDmMessage(note, account, true));
+        }
+      }
+    }
+
+    if (mentions.length >= limit && mentions[mentions.length - 1]?.id) {
+      cursorState.mentionsUntilId = mentions[mentions.length - 1].id;
+    } else {
+      cursorState.mentionsDone = true;
+    }
+
+    if (sentNotes.length >= limit && sentNotes[sentNotes.length - 1]?.id) {
+      cursorState.sentUntilId = sentNotes[sentNotes.length - 1].id;
+    } else {
+      cursorState.sentDone = true;
+    }
+
+    if (collected.size > 0) break;
+  }
+
+  const hasMore = !(Boolean(cursorState.mentionsDone) && Boolean(cursorState.sentDone));
+  const messages = Array.from(collected.values()).sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt)
+  );
 
   return {
-    messages: partnerMessages,
-    cursor: nextCursor,
-    hasMore: Boolean(nextCursor),
+    messages,
+    cursor: hasMore ? JSON.stringify(cursorState) : undefined,
+    hasMore,
   };
 }
 

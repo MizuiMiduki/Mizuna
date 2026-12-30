@@ -178,6 +178,8 @@ export interface MisskeyNote {
   reactionEmojis?: Record<string, string>;
   emojis?: MisskeyCustomEmoji[] | Record<string, string>;
   poll?: MisskeyPoll | null;
+  visibleUserIds?: string[];
+  mentions?: string[];
   /** Bluesky AT Protocol metadata (when note originates from Bluesky) */
   bskyUri?: string;
   bskyCid?: string;
