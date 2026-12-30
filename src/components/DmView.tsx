@@ -191,7 +191,7 @@ export function DmView() {
 
     if (isKeyboardActive) {
       document.documentElement.classList.add('mizuna-dm-keyboard-open');
-      setKeyboardRoomHeight(Math.max(200, Math.round(currentH - 86)));
+      setKeyboardRoomHeight(Math.max(200, Math.round(currentH - 62)));
     } else {
       document.documentElement.classList.remove('mizuna-dm-keyboard-open');
       setKeyboardRoomHeight(null);
