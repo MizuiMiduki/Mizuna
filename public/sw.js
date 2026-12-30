@@ -143,8 +143,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // バージョン自動確認用エンドポイント（/version.json）はキャッシュせずネットワーク直通
-  if (url.pathname === '/version.json') {
+  // バージョン自動確認用エンドポイント（/version.json）およびメンテナンス画面はキャッシュせずネットワーク直通
+  if (url.pathname === '/version.json' || url.pathname === '/maintenance.html') {
     return;
   }
 
@@ -178,7 +178,13 @@ self.addEventListener('fetch', (event) => {
         // 3. キャッシュにない場合（初回インストール時など）のみネットワークから取得
         try {
           const networkResponse = await fetch(request);
-          if (networkResponse && networkResponse.status === 200) {
+          const resolvedPath = networkResponse.url ? new URL(networkResponse.url).pathname : '';
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            !networkResponse.redirected &&
+            resolvedPath !== '/maintenance.html'
+          ) {
             cache.put(request, networkResponse.clone());
           }
           return networkResponse;

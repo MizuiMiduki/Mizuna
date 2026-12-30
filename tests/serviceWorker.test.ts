@@ -4,6 +4,7 @@ import manifestJson from '../public/manifest.json';
 import manifestCanaryJson from '../public/manifest-canary.json';
 import versionJson from '../public/version.json';
 import swContent from '../public/sw.js?raw';
+import maintenanceHtml from '../public/maintenance.html?raw';
 
 describe('PWA & Service Worker 整合性テスト', () => {
   describe('Service Worker バージョンと設定の整合性', () => {
@@ -66,6 +67,13 @@ describe('PWA & Service Worker 整合性テスト', () => {
       expect(swContent).toContain("event.data.type === 'GET_VERSION'");
       expect(swContent).toContain("event.data.type === 'SKIP_WAITING'");
       expect(swContent).toContain("event.data.type === 'CLEAR_CACHE'");
+    });
+
+    it('sw.js および maintenance.html がメンテナンス復帰を妨げるキャッシュを行わないこと', () => {
+      expect(swContent).toContain("url.pathname === '/maintenance.html'");
+      expect(swContent).toContain('!networkResponse.redirected');
+      expect(maintenanceHtml).toContain('recoverFromMaintenance');
+      expect(maintenanceHtml).toContain("window.location.replace('/')");
     });
   });
 });

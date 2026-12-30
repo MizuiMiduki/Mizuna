@@ -1305,7 +1305,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     checkVersionOnServer(true);
 
     if (mizuna_options.maintenance) {
-      window.location.href = `${mizuna_options.mizuna_address}/maintenance.html`;
+      window.location.replace(`${mizuna_options.mizuna_address}/maintenance.html`);
       return;
     }
 

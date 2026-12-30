@@ -231,9 +231,9 @@
 
     <div class="mizuna-divider"></div>
 
-    <button type="button" class="mizuna-reload-btn" onclick="location.reload()">
+    <button type="button" id="maintenance_reload_btn" class="mizuna-reload-btn" onclick="recoverFromMaintenance()">
       <i class="material-symbols-rounded">refresh</i>
-      <span>ページを再読み込み</span>
+      <span id="maintenance_reload_label">ページを再読み込み</span>
     </button>
 
     <div class="footer">
@@ -243,6 +243,30 @@
 
   <script>
     document.getElementById('Copyright_year').textContent = new Date().getFullYear();
+
+    async function recoverFromMaintenance() {
+      var btn = document.getElementById('maintenance_reload_btn');
+      var label = document.getElementById('maintenance_reload_label');
+      if (btn) btn.disabled = true;
+      if (label) label.textContent = '確認中...';
+
+      try {
+        // Service Worker の更新を確認し、待機中の新バージョンがあれば即時適用する
+        if ('serviceWorker' in navigator) {
+          var regs = await navigator.serviceWorker.getRegistrations();
+          for (var i = 0; i < regs.length; i++) {
+            try {
+              await regs[i].update();
+              if (regs[i].waiting) {
+                regs[i].waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+            } catch (e) {}
+          }
+        }
+      } catch (e) {}
+
+      window.location.replace('/');
+    }
   </script>
 </body>
 
