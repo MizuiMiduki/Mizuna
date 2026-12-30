@@ -285,6 +285,25 @@ html.ui-size-large .mizuna-m3e-label {
   font-size: 0.80rem !important;
 }
 
+@media (max-width: 440px) {
+  html.ui-size-large .mizuna-floating-dock {
+    max-width: calc(100vw - 12px) !important;
+    padding: 6px 8px !important;
+    gap: 5px !important;
+  }
+
+  html.ui-size-large .mizuna-dock-avatar-btn {
+    width: 54px !important;
+    min-width: 54px !important;
+    inline-size: 54px !important;
+  }
+
+  html.ui-size-large .mizuna-m3e-item {
+    min-width: 54px !important;
+    padding: 0 6px !important;
+  }
+}
+
 /* =========================================
    トースト通知 ＆ モーダルポップアップ
    ========================================= */
