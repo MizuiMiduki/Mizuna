@@ -1,6 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js';
 import {
-  getAccountPlatform,
   isBlueskyAccount,
   isMastodonAccount,
 } from '../db/database';
@@ -12,7 +11,6 @@ import { useApp } from '../store/appStore';
 import { animateViewEnter } from '../utils/animation';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { hasBlueskyChatPermission } from '../utils/version';
-import { PlatformIcon } from './PlatformIcon';
 
 interface SentDmMessage {
   id: string;
@@ -194,14 +192,6 @@ export function DmView() {
           <h2 class="mizuna-section-title">ダイレクトメッセージ</h2>
           <p class="mizuna-dm-subtitle">宛先を指定して送信専用の DM を送れます</p>
         </div>
-        <Show when={currentUser()} keyed>
-          {(acc) => (
-            <div class="mizuna-dm-account-select-wrap">
-              <PlatformIcon platform={getAccountPlatform(acc)} size={15} />
-              <span class="mizuna-dm-account-select">@{acc.username}</span>
-            </div>
-          )}
-        </Show>
       </div>
 
       {/* Bluesky チャット権限不足バナー */}
