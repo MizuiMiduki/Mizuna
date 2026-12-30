@@ -1,0 +1,233 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, fireEvent } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
+import { AppProvider } from '../src/store/appStore';
+import { DmView } from '../src/components/DmView';
+import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
+import { createMisskeyNote } from '../src/services/misskeyApi';
+import { createMastodonStatus } from '../src/services/mastodonApi';
+import { sendBlueskyDirectMessage } from '../src/services/blueskyApi';
+import { hasBlueskyChatPermission } from '../src/utils/version';
+
+describe('DM Feature (v6.9.0)', () => {
+  beforeEach(async () => {
+    await db.open();
+    await db.account.clear();
+    await db.setting.clear();
+    await db.setting.put({
+      ...DEFAULT_USER_SETTINGS,
+      id: 1,
+      language: 'ja_jp',
+    });
+  });
+
+  it('hasBlueskyChatPermission checks >= 6.9.0', () => {
+    expect(hasBlueskyChatPermission('6.8.0')).toBe(false);
+    expect(hasBlueskyChatPermission('6.9.0')).toBe(true);
+    expect(hasBlueskyChatPermission('6.10.0')).toBe(true);
+  });
+
+  it('createMisskeyNote sends visibility=specified with visibleUserIds', async () => {
+    let sentBody: any = null;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      sentBody = JSON.parse(String(init?.body ?? '{}'));
+      return new Response(
+        JSON.stringify({
+          createdNote: { id: 'dm_1', createdAt: '2026-12-31T00:00:00.000Z', text: '秘密メッセージ' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    await createMisskeyNote(
+      {
+        token: 'tok_mk',
+        name: 'Tester',
+        username: 'tester',
+        address: 'misskey.dm.test',
+        avatarurl: '',
+        add_mizuna_versinon: '6.9.0',
+      },
+      '秘密メッセージ',
+      null,
+      'specified',
+      false,
+      undefined,
+      undefined,
+      { visibleUserIds: ['u_target_1', 'u_target_2'] }
+    );
+
+    expect(sentBody.visibility).toBe('specified');
+    expect(sentBody.visibleUserIds).toEqual(['u_target_1', 'u_target_2']);
+    fetchSpy.mockRestore();
+  });
+
+  it('createMastodonStatus maps specified to direct and prepends recipient mentions', async () => {
+    let sentBody: any = null;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      sentBody = JSON.parse(String(init?.body ?? '{}'));
+      return new Response(
+        JSON.stringify({
+          id: 'masto_dm_1',
+          created_at: '2026-12-31T00:00:00.000Z',
+          content: '<p>@alice@mastodon.social こんにちは</p>',
+          visibility: 'direct',
+          account: { id: '1', username: 'tester', acct: 'tester', display_name: 'Tester', avatar: '' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    await createMastodonStatus(
+      {
+        platform: 'mastodon',
+        token: 'tok_masto',
+        name: 'Tester',
+        username: 'tester',
+        address: 'mastodon.dm.test',
+        avatarurl: '',
+        add_mizuna_versinon: '6.9.0',
+      },
+      'こんにちは',
+      null,
+      'specified',
+      false,
+      { dmRecipientAccts: ['@alice@mastodon.social'] }
+    );
+
+    expect(sentBody.visibility).toBe('direct');
+    expect(sentBody.status).toBe('@alice@mastodon.social こんにちは');
+    fetchSpy.mockRestore();
+  });
+
+  it('sendBlueskyDirectMessage calls chat.bsky.convo.getConvoForMembers and sendMessage with Atproto-Proxy', async () => {
+    const calledUrls: string[] = [];
+    const proxyHeaders: Array<string | null> = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      calledUrls.push(url);
+      const headers = new Headers(init?.headers);
+      proxyHeaders.push(headers.get('Atproto-Proxy'));
+      if (url.includes('getConvoForMembers')) {
+        return new Response(JSON.stringify({ convo: { id: 'convo_123' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({ id: 'msg_1', sentAt: '2026-12-31T00:00:00.000Z' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const kp = await crypto.subtle.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      true,
+      ['sign', 'verify']
+    );
+    const pubJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+    const privJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+
+    const res = await sendBlueskyDirectMessage(
+      {
+        platform: 'bluesky',
+        token: 'bsky_tok',
+        did: 'did:plc:me',
+        dpopPublicJwk: pubJwk,
+        dpopPrivateJwk: privJwk,
+        name: 'Bsky Tester',
+        username: 'tester.bsky.social',
+        address: 'bsky.social',
+        avatarurl: '',
+        add_mizuna_versinon: '6.9.0',
+      },
+      'Bluesky DMテスト',
+      ['did:plc:alice']
+    );
+
+    expect(calledUrls.some((u) => u.includes('chat.bsky.convo.getConvoForMembers'))).toBe(true);
+    expect(calledUrls.some((u) => u.includes('chat.bsky.convo.sendMessage'))).toBe(true);
+    expect(proxyHeaders.every((h) => h === 'did:web:api.bsky.chat#bsky_chat')).toBe(true);
+    expect(res.text).toBe('Bluesky DMテスト');
+    fetchSpy.mockRestore();
+  });
+
+  it('DmView searches recipients, selects one, and sends a Misskey DM chat bubble', async () => {
+    const accId = await db.account.add({
+      token: 'tok_dm_view',
+      name: 'DM Sender',
+      username: 'dmsender',
+      address: 'misskey.dmview.test',
+      avatarurl: 'https://misskey.dmview.test/avatar.png',
+      add_mizuna_versinon: '6.9.0',
+    });
+    await db.setting.update(1, { select_user: accId as number });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.endsWith('/api/users/search')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'u_bob',
+              username: 'bob',
+              host: null,
+              name: 'Bob',
+              avatarUrl: 'https://misskey.dmview.test/bob.png',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/api/notes/create')) {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        expect(body.visibility).toBe('specified');
+        expect(body.visibleUserIds).toEqual(['u_bob']);
+        return new Response(
+          JSON.stringify({
+            createdNote: { id: 'dm_sent_1', createdAt: '2026-12-31T00:00:00.000Z', text: body.text },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const { container } = render(() => (
+      <AppProvider>
+        <DmView />
+      </AppProvider>
+    ));
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('#dm_recipient_search_input')).not.toBeNull();
+    });
+
+    const searchInput = container.querySelector('#dm_recipient_search_input') as HTMLInputElement;
+    await fireEvent.input(searchInput, { target: { value: 'bob' } });
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('Bob');
+    });
+
+    const resultBtn = container.querySelector('.mizuna-dm-search-item') as HTMLButtonElement;
+    await fireEvent.click(resultBtn);
+    flush();
+
+    expect(container.textContent).toContain('@bob');
+
+    const msgInput = container.querySelector('#dm_message_input') as HTMLTextAreaElement;
+    await fireEvent.input(msgInput, { target: { value: 'チャットテスト' } });
+    flush();
+
+    const sendBtn = container.querySelector('#dm_send_btn') as HTMLButtonElement;
+    await fireEvent.click(sendBtn);
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('チャットテスト');
+      expect(container.textContent).toContain('送信済み');
+    });
+
+    fetchSpy.mockRestore();
+  });
+});

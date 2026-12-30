@@ -21,6 +21,7 @@ const AnnouncementsView = lazyView(
 );
 const DebugMenu = lazyView(() => import('./components/DebugMenu'), 'DebugMenu');
 const HistoryView = lazyView(() => import('./components/HistoryView'), 'HistoryView');
+const DmView = lazyView(() => import('./components/DmView'), 'DmView');
 const DriveView = lazyView(() => import('./components/DriveView'), 'DriveView');
 const PrivacyPolicyView = lazyView(
   () => import('./components/PrivacyPolicyView'),
@@ -29,7 +30,7 @@ const PrivacyPolicyView = lazyView(
 const SettingsView = lazyView(() => import('./components/SettingsView'), 'SettingsView');
 const ShortcutsView = lazyView(() => import('./components/ShortcutsView'), 'ShortcutsView');
 
-const DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history'];
+const DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history', 'dm'];
 
 const renderDevDebugMenu = () => (import.meta.env.DEV ? <DebugMenu /> : null);
 
@@ -189,6 +190,9 @@ function MainContent() {
           <Switch fallback={<NoteView />}>
             <Match when={currentView() === 'note'}>
               <NoteView />
+            </Match>
+            <Match when={currentView() === 'dm'}>
+              <DmView fallback={<ViewLoadingFallback />} />
             </Match>
             <Match when={currentView() === 'history'}>
               <HistoryView fallback={<ViewLoadingFallback />} />

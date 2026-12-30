@@ -175,6 +175,8 @@ export interface SettingRecord {
   is_enable_custom_emoji?: boolean;
   /** ハッシュタグ候補の表示を有効にするか (通信量節約のためデフォルト無効) */
   is_enable_hashtag?: boolean;
+  /** @メンション候補の自動検索・表示を有効にするか (通信量節約のためデフォルト無効) */
+  is_enable_mention_autocomplete?: boolean;
   /** 画像の自動圧縮 (WebP変換) を有効にするか (デフォルト: true) */
   image_compression_enabled?: boolean;
   /** 動画の自動圧縮を有効にするか (デフォルト: true) */
@@ -229,6 +231,7 @@ export const DEFAULT_USER_SETTINGS: Omit<SettingRecord, 'id'> = {
   signature_position: 'none',
   is_enable_custom_emoji: false,
   is_enable_hashtag: false,
+  is_enable_mention_autocomplete: false,
   image_compression_enabled: true,
   video_compression_enabled: true,
   image_compression_rate: 25,
@@ -310,6 +313,7 @@ export async function loadOrCreateSettings(): Promise<SettingRecord> {
       signature_position: (settingData.signature_position as AutoWatermarkPosition) ?? (settingData.watermark_position as AutoWatermarkPosition) ?? DEFAULT_USER_SETTINGS.signature_position,
       is_enable_custom_emoji: typeof settingData.is_enable_custom_emoji === 'boolean' ? settingData.is_enable_custom_emoji : DEFAULT_USER_SETTINGS.is_enable_custom_emoji,
       is_enable_hashtag: typeof settingData.is_enable_hashtag === 'boolean' ? settingData.is_enable_hashtag : DEFAULT_USER_SETTINGS.is_enable_hashtag,
+      is_enable_mention_autocomplete: typeof settingData.is_enable_mention_autocomplete === 'boolean' ? settingData.is_enable_mention_autocomplete : DEFAULT_USER_SETTINGS.is_enable_mention_autocomplete,
     };
   }
 

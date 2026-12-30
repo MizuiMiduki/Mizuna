@@ -74,7 +74,8 @@ export interface MisskeyChannel {
 export interface NoteParam {
   i: string;
   text?: string;
-  visibility: 'public' | 'home' | 'followers';
+  visibility: 'public' | 'home' | 'followers' | 'specified';
+  visibleUserIds?: string[];
   localOnly?: boolean;
   cw?: string;
   fileIds?: string[];
@@ -828,7 +829,7 @@ export async function createMisskeyNote(
   account: AccountRecord,
   noteContent: string,
   cwContent: string | null,
-  visibility: 'public' | 'home' | 'followers',
+  visibility: 'public' | 'home' | 'followers' | 'specified',
   appendFromMizuna: boolean,
   fileIds?: string[],
   replyId?: string,
@@ -839,6 +840,7 @@ export async function createMisskeyNote(
     poll?: MisskeyPollParam;
     channelId?: string | null;
     channel?: MisskeyChannel | null;
+    visibleUserIds?: string[];
     mizunaSignature?: string;
   }
 ): Promise<MisskeyNote> {
@@ -876,6 +878,10 @@ export async function createMisskeyNote(
 
   if (extra?.poll && extra.poll.choices.length >= 2) {
     param.poll = extra.poll;
+  }
+
+  if (visibility === 'specified' && extra?.visibleUserIds && extra.visibleUserIds.length > 0) {
+    param.visibleUserIds = extra.visibleUserIds;
   }
 
   const res = await fetch(`https://${account.address}/api/notes/create`, {

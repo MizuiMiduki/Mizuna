@@ -203,7 +203,8 @@ export function SettingsView() {
   const showAppendMizuna = () =>
     matches(t('settings.group_post'), t('settings.append_mizuna'), 'from mizuna', 'ミズナ', '署名', 'signature');
   const showEnableHashtag = () => matches(t('settings.group_post'), t('settings.enable_hashtag'), t('settings.enable_hashtag_desc'), 'ハッシュタグ', 'タグ', 'hashtag', 'tag', '通信量');
-  const showGroupPost = () => showAppendMizuna() || showEnableHashtag();
+  const showEnableMentionAutocomplete = () => matches(t('settings.group_post'), '@メンション候補の自動取得', 'メンション', 'mention', 'ユーザー検索', '通信量');
+  const showGroupPost = () => showAppendMizuna() || showEnableHashtag() || showEnableMentionAutocomplete();
 
   // 1-b. Misskey専用設定
   const showPostVisibility = () => matches('Misskey専用設定', 'misskey', t('settings.default_visibility'), t('settings.visibility_public'), t('settings.visibility_home'), t('settings.visibility_followers'), '公開範囲', 'visibility');
@@ -739,6 +740,38 @@ export function SettingsView() {
                           settings().is_enable_hashtag ? 'is-active' : ''
                         }`}
                         onClick={() => updateSettings({ is_enable_hashtag: true })}
+                      >
+                        <span>ON</span>
+                      </button>
+                    </div>
+                  </div>
+                </Show>
+
+                {/* @メンション候補の自動取得 */}
+                <Show when={showEnableMentionAutocomplete()}>
+                  <div class="mizuna-setting-row" id="setting_enable_mention_autocomplete">
+                    <div class="mizuna-setting-info">
+                      <div class="mizuna-setting-title"><i aria-hidden="true">alternate_email</i><span>@メンション候補の自動取得</span></div>
+                      <div class="mizuna-setting-desc">入力欄で @ を入力したときにユーザー候補を検索して表示します。通信量が増加します。</div>
+                    </div>
+                    <div class="mizuna-seg-pills">
+                      <button
+                        type="button"
+                        id="is_enable_mention_autocomplete_false"
+                        class={`mizuna-seg-pill ${
+                          !settings().is_enable_mention_autocomplete ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ is_enable_mention_autocomplete: false })}
+                      >
+                        <span>OFF</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="is_enable_mention_autocomplete_true"
+                        class={`mizuna-seg-pill ${
+                          settings().is_enable_mention_autocomplete ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ is_enable_mention_autocomplete: true })}
                       >
                         <span>ON</span>
                       </button>
