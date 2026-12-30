@@ -46,7 +46,7 @@ describe('misskeyApi service', () => {
       const url = buildMiAuthUrl('https://misskey.io/', 'session-uuid-123');
       expect(url).toContain('https://misskey.io/miauth/session-uuid-123');
       expect(url).toContain(
-        'permission=write:notes,read:account,write:drive,read:drive,read:notes,read:notifications'
+        'permission=write:notes,read:account,write:drive,read:drive,read:notes,read:notifications,read:channels'
       );
       const expectedName = encodeURIComponent(
         `${mizuna_options.app_name} v${mizuna_options.mizuna_version}`

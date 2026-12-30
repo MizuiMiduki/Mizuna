@@ -21,6 +21,7 @@ export interface PlatformCapabilities {
   supportsImageAlt: boolean;
   supportsSelfLabels: boolean;
   supportsDrive: boolean;
+  supportsChannels: boolean;
   usesGraphemeCount: boolean;
   hasBlueskyTarget: boolean;
   hasMastodonTarget: boolean;
@@ -47,6 +48,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
       supportsImageAlt: true,
       supportsSelfLabels: true,
       supportsDrive: false,
+      supportsChannels: false,
       usesGraphemeCount: true,
     };
   }
@@ -66,6 +68,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
       supportsImageAlt: true,
       supportsSelfLabels: false,
       supportsDrive: false,
+      supportsChannels: false,
       usesGraphemeCount: false,
     };
   }
@@ -85,6 +88,7 @@ function getSingleAccountCapabilities(account: AccountRecord): Omit<
     supportsImageAlt: false,
     supportsSelfLabels: false,
     supportsDrive: hasDrive,
+    supportsChannels: true,
     usesGraphemeCount: false,
   };
 }
@@ -111,6 +115,7 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
       supportsImageAlt: false,
       supportsSelfLabels: false,
       supportsDrive: false,
+      supportsChannels: false,
       usesGraphemeCount: false,
       hasBlueskyTarget: false,
       hasMastodonTarget: false,
@@ -141,6 +146,7 @@ export function getEffectivePlatformCapabilities(accounts: AccountRecord[]): Pla
     supportsImageAlt: perAccount.some((c) => c.supportsImageAlt),
     supportsSelfLabels: perAccount.some((c) => c.supportsSelfLabels),
     supportsDrive: accounts.length === 1 && perAccount[0].supportsDrive,
+    supportsChannels: accounts.length === 1 && perAccount[0].supportsChannels,
     usesGraphemeCount: perAccount.some((c) => c.usesGraphemeCount),
     hasBlueskyTarget: accounts.some((acc) => isBlueskyAccount(acc)),
     hasMastodonTarget: accounts.some((acc) => isMastodonAccount(acc)),

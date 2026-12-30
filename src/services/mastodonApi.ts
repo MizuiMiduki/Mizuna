@@ -1,4 +1,5 @@
 import type { AccountRecord } from '../db/database';
+import { setBoundedMapEntry } from '../utils/cache';
 import type {
   CustomEmojiItem,
   MisskeyFile,
@@ -647,6 +648,6 @@ export async function fetchMastodonCustomEmojiList(
     }
   }
 
-  mastodonEmojiListCache.set(host, list);
+  setBoundedMapEntry(mastodonEmojiListCache, host, list, 8);
   return list;
 }

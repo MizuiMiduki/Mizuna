@@ -52,6 +52,7 @@ import {
   fetchLatestAccountInfo,
   fetchLatestReleaseNote,
   MisskeyApiError,
+  type MisskeyChannel,
   type MisskeyFile,
   type MisskeyNote,
 } from '../services/misskeyApi';
@@ -232,6 +233,8 @@ interface AppContextValue {
   setLocalOnly: Setter<boolean>;
   endMizuna: Accessor<boolean>;
   setEndMizuna: Setter<boolean>;
+  selectedChannel: Accessor<MisskeyChannel | null>;
+  setSelectedChannel: Setter<MisskeyChannel | null>;
   blueskyLabels: Accessor<BlueskySelfLabel[]>;
   setBlueskyLabels: Setter<BlueskySelfLabel[]>;
   attachedImages: Accessor<AttachedImageItem[]>;
@@ -419,6 +422,8 @@ export function AppProvider(props: { children: JSX.Element }) {
 
   // リプライ状態 (返信先ノート)
   const [replyTargetNote, setReplyTargetNote] = createSignal<MisskeyNote | null>(null);
+  // チャンネル投稿先 (Misskey)
+  const [selectedChannel, setSelectedChannel] = createSignal<MisskeyChannel | null>(null);
 
   // トースト・ダイアログ状態
   const [toasts, setToasts] = createSignal<ToastItem[]>([]);
@@ -2200,6 +2205,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     setCwText('');
     setNoteText('');
     setReplyTargetNote(null);
+    setSelectedChannel(null);
     setBlueskyLabels([]);
     resetPollState();
     setThreadSteps((prev) => {
@@ -2222,6 +2228,7 @@ export function AppProvider(props: { children: JSX.Element }) {
 
   const startReply = (note: MisskeyNote) => {
     setReplyTargetNote(note);
+    setSelectedChannel(null);
 
     // 返信先の公開範囲を引き継ぐ
     if (note.visibility === 'followers' || note.visibility === 'home' || note.visibility === 'public') {
@@ -2511,6 +2518,7 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     const target = accounts().find((a) => a.id === accountId) ?? null;
     setCurrentUser(target);
+    setSelectedChannel(null);
     await applyThemeAndMode(nextSettings, target?.avatarurl, target?.address);
     if (!silent) {
       showToast('アカウントを切り替えました', 'success');
@@ -3151,6 +3159,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     setLocalOnly,
     endMizuna,
     setEndMizuna,
+    selectedChannel,
+    setSelectedChannel,
     blueskyLabels,
     setBlueskyLabels,
     attachedImages,

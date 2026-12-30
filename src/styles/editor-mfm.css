@@ -802,8 +802,8 @@ body.dark .mizuna-mfm-toolbar-divider {
   border-radius: 28px;
   padding: 20px;
   background: color-mix(in srgb, var(--surface-container-low) 96%, transparent);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid color-mix(in srgb, var(--outline-variant) 65%, transparent);
   box-shadow:
     0 24px 60px -12px rgba(0, 0, 0, 0.35),

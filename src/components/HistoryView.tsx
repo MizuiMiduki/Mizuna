@@ -1150,12 +1150,14 @@ export function HistoryView() {
                         </Show>
 
                         {/* 添付画像・動画 */}
-                        <Show when={note.files && note.files.length > 0}>
-                          <div class={`mizuna-note-files-grid count-${Math.min(note.files!.length, 4)}`}>
-                            <For each={note.files}>
-                              {(file, fileIdx) => renderAttachmentThumb(file, note.files!, fileIdx())}
-                            </For>
-                          </div>
+                        <Show when={note.files && note.files.length > 0 ? note.files : undefined} keyed>
+                          {(files) => (
+                            <div class={`mizuna-note-files-grid count-${Math.min(files.length, 4)}`}>
+                              <For each={files}>
+                                {(file, fileIdx) => renderAttachmentThumb(file, files, fileIdx())}
+                              </For>
+                            </div>
+                          )}
                         </Show>
                       </Show>
 
@@ -1271,14 +1273,16 @@ export function HistoryView() {
                                         innerHTML={childNote.text ? renderMfm(childNote.text, childNote.emojis, mfmOptions()) : ''}
                                       />
 
-                                      <Show when={childNote.files && childNote.files.length > 0}>
-                                        <div class={`mizuna-note-files-grid count-${Math.min(childNote.files!.length, 4)}`}>
-                                          <For each={childNote.files}>
-                                            {(file, fileIdx) =>
-                                              renderAttachmentThumb(file, childNote.files!, fileIdx())
-                                            }
-                                          </For>
-                                        </div>
+                                      <Show when={childNote.files && childNote.files.length > 0 ? childNote.files : undefined} keyed>
+                                        {(childFiles) => (
+                                          <div class={`mizuna-note-files-grid count-${Math.min(childFiles.length, 4)}`}>
+                                            <For each={childFiles}>
+                                              {(file, fileIdx) =>
+                                                renderAttachmentThumb(file, childFiles, fileIdx())
+                                              }
+                                            </For>
+                                          </div>
+                                        )}
                                       </Show>
 
                                       <div class="mizuna-reply-actions">

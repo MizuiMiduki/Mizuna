@@ -5,6 +5,7 @@ import {
   comparisonVersion,
   hasDrivePermission,
   hasHistoryPermission,
+  hasChannelPermission,
   getMissingPermissions,
 } from '../src/utils/version';
 
@@ -71,24 +72,73 @@ describe('comparisonVersion', () => {
     });
   });
 
+  describe('hasChannelPermission', () => {
+    it('6.7.0 未満のアカウントでは false を返すこと', () => {
+      expect(hasChannelPermission('6.6.0')).toBe(false);
+      expect(hasChannelPermission('4.0.0')).toBe(false);
+      expect(hasChannelPermission(null)).toBe(false);
+    });
+
+    it('6.7.0 以上のバージョンでは true を返すこと', () => {
+      expect(hasChannelPermission('6.7.0')).toBe(true);
+      expect(hasChannelPermission('6.8.0')).toBe(true);
+    });
+  });
+
   describe('getMissingPermissions', () => {
-    it('3.5.0 未満のアカウントでは write:drive, read:notes, read:notifications を含むこと', () => {
-      expect(getMissingPermissions('3.4.0')).toEqual(['write:drive', 'read:notes', 'read:notifications']);
-      expect(getMissingPermissions('1.0.0')).toEqual(['write:drive', 'read:notes', 'read:notifications']);
-      expect(getMissingPermissions(null)).toEqual(['write:drive', 'read:notes', 'read:notifications']);
+    it('3.5.0 未満のアカウントでは write:drive, read:notes, read:notifications, read:channels を含むこと', () => {
+      expect(getMissingPermissions('3.4.0')).toEqual([
+        'write:drive',
+        'read:notes',
+        'read:notifications',
+        'read:channels',
+      ]);
+      expect(getMissingPermissions('1.0.0')).toEqual([
+        'write:drive',
+        'read:notes',
+        'read:notifications',
+        'read:channels',
+      ]);
+      expect(getMissingPermissions(null)).toEqual([
+        'write:drive',
+        'read:notes',
+        'read:notifications',
+        'read:channels',
+      ]);
     });
 
-    it('3.5.0 以上 4.0.0 未満のバージョンでは read:notes と read:notifications が不足すること', () => {
-      expect(getMissingPermissions('3.5.0')).toEqual(['read:notes', 'read:notifications']);
-      expect(getMissingPermissions('3.13.0')).toEqual(['read:notes', 'read:notifications']);
-      expect(getMissingPermissions('3.14.0')).toEqual(['read:notes', 'read:notifications']);
-      expect(getMissingPermissions('3.15.0')).toEqual(['read:notes', 'read:notifications']);
+    it('3.5.0 以上 4.0.0 未満のバージョンでは read:notes, read:notifications, read:channels が不足すること', () => {
+      expect(getMissingPermissions('3.5.0')).toEqual([
+        'read:notes',
+        'read:notifications',
+        'read:channels',
+      ]);
+      expect(getMissingPermissions('3.13.0')).toEqual([
+        'read:notes',
+        'read:notifications',
+        'read:channels',
+      ]);
+      expect(getMissingPermissions('3.14.0')).toEqual([
+        'read:notes',
+        'read:notifications',
+        'read:channels',
+      ]);
+      expect(getMissingPermissions('3.15.0')).toEqual([
+        'read:notes',
+        'read:notifications',
+        'read:channels',
+      ]);
     });
 
-    it('4.0.0 以上のバージョンでは空配列を返すこと', () => {
-      expect(getMissingPermissions('4.0.0')).toEqual([]);
-      expect(getMissingPermissions('4.0.1')).toEqual([]);
-      expect(getMissingPermissions('4.1.0')).toEqual([]);
+    it('4.0.0 以上 6.7.0 未満のバージョンでは read:channels のみ不足すること', () => {
+      expect(getMissingPermissions('4.0.0')).toEqual(['read:channels']);
+      expect(getMissingPermissions('4.0.1')).toEqual(['read:channels']);
+      expect(getMissingPermissions('6.6.0')).toEqual(['read:channels']);
+    });
+
+    it('6.7.0 以上のバージョンでは空配列を返すこと', () => {
+      expect(getMissingPermissions('6.7.0')).toEqual([]);
+      expect(getMissingPermissions('6.8.0')).toEqual([]);
     });
   });
 

@@ -1,10 +1,23 @@
-import { createSignal, For, onSettled, Show } from 'solid-js';
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { escapeHtml } from '../utils/mfm';
-import { hasDrivePermission, hasHistoryPermission, getMissingPermissions } from '../utils/version';
-import { getAccountPlatform, isBlueskyAccount, isMastodonAccount, type AccountRecord } from '../db/database';
+import { getMissingPermissions } from '../utils/version';
+import {
+  createAccountGroupPreset,
+  filterValidGroupAccountIds,
+  removeAccountGroup,
+  upsertAccountGroup,
+} from '../utils/accountGroups';
+import {
+  getAccountPlatform,
+  isBlueskyAccount,
+  isMastodonAccount,
+  type AccountGroupPreset,
+  type AccountRecord,
+} from '../db/database';
 import { PlatformIcon } from './PlatformIcon';
+import { AccountGroupModal } from './AccountGroupModal';
 import { EASING, prefersReducedMotion, safeAnimate } from '../utils/animation';
 
 export function AccountView() {
@@ -12,6 +25,7 @@ export function AccountView() {
     accounts,
     currentUser,
     settings,
+    updateSettings,
     switchAccount,
     deleteSelectedAccounts,
     reorderAccounts,
@@ -20,12 +34,93 @@ export function AccountView() {
     showToast,
   } = useApp();
 
+  const [activeTab, setActiveTab] = createSignal<'accounts' | 'groups'>('accounts');
   const [isDeleteMode, setIsDeleteMode] = createSignal(false);
   const [isReorderMode, setIsReorderMode] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal<number[]>([]);
   const [draggedIndex, setDraggedIndex] = createSignal<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = createSignal<number | null>(null);
   let listRef: HTMLDivElement | undefined;
+
+  // アカウントグループ管理
+  const accountGroups = createMemo(() => settings().account_groups ?? []);
+  const [isGroupModalOpen, setIsGroupModalOpen] = createSignal(false);
+  const [editingGroup, setEditingGroup] = createSignal<AccountGroupPreset | null>(null);
+  const [groupNameInput, setGroupNameInput] = createSignal('');
+  const [groupAccountIdsInput, setGroupAccountIdsInput] = createSignal<number[]>([]);
+
+  const openCreateGroupModal = () => {
+    setEditingGroup(null);
+    setGroupNameInput('');
+    const currentId = currentUser()?.id;
+    setGroupAccountIdsInput(currentId !== undefined ? [currentId] : []);
+    setIsGroupModalOpen(true);
+  };
+
+  const openEditGroupModal = (group: AccountGroupPreset) => {
+    setEditingGroup(group);
+    setGroupNameInput(group.name);
+    setGroupAccountIdsInput(filterValidGroupAccountIds(group.accountIds, accounts()));
+    setIsGroupModalOpen(true);
+  };
+
+  const toggleGroupAccountId = (accountId: number | undefined) => {
+    if (accountId === undefined) return;
+    setGroupAccountIdsInput((prev) =>
+      prev.includes(accountId) ? prev.filter((id) => id !== accountId) : [...prev, accountId]
+    );
+  };
+
+  const handleSaveGroup = async (e?: Event) => {
+    e?.preventDefault();
+    const trimmed = groupNameInput().trim();
+    if (!trimmed) {
+      showToast('グループ名を入力してください', 'warning');
+      return;
+    }
+    const validIds = filterValidGroupAccountIds(groupAccountIdsInput(), accounts());
+    if (validIds.length === 0) {
+      showToast('グループに含めるアカウントを1件以上選択してください', 'warning');
+      return;
+    }
+    const target = editingGroup();
+    const nextGroup = target
+      ? { ...target, name: trimmed, accountIds: validIds }
+      : createAccountGroupPreset(trimmed, validIds, accounts());
+    await updateSettings({
+      account_groups: upsertAccountGroup(accountGroups(), nextGroup),
+    });
+    showToast(
+      target ? `グループ「${trimmed}」を更新しました` : `グループ「${trimmed}」を作成しました`,
+      'success'
+    );
+    setIsGroupModalOpen(false);
+  };
+
+  const handleDeleteGroup = (group: AccountGroupPreset) => {
+    openDialog({
+      title: 'グループの削除',
+      icon: 'delete_outline',
+      tone: 'danger',
+      contentText: `グループ「${group.name}」を削除してもよろしいですか？（アカウント自体は削除されません）`,
+      buttons: [
+        { label: 'キャンセル', variant: 'border' },
+        {
+          label: '削除する',
+          variant: 'error',
+          onClick: async () => {
+            await updateSettings({
+              account_groups: removeAccountGroup(accountGroups(), group.id),
+            });
+            showToast(`グループ「${group.name}」を削除しました`, 'info');
+            if (isGroupModalOpen() && editingGroup()?.id === group.id) {
+              setIsGroupModalOpen(false);
+            }
+          },
+        },
+      ],
+    });
+  };
 
   onSettled(() => {
     if (listRef) {
@@ -50,6 +145,15 @@ export function AccountView() {
     }
   });
 
+  const selectTab = (tab: 'accounts' | 'groups') => {
+    setIsDeleteMode(false);
+    setIsReorderMode(false);
+    setSelectedIds([]);
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+    setActiveTab(tab);
+  };
+
   const toggleDeleteMode = () => {
     setIsDeleteMode((prev) => !prev);
     setIsReorderMode(false);
@@ -67,9 +171,10 @@ export function AccountView() {
   const showPermissionNotice = (account: AccountRecord) => {
     const missingPerms = getMissingPermissions(account.add_mizuna_versinon);
     const permDescriptions: Record<string, string> = {
-      'write:drive': 'ドライブへの画像アップロード権限',
-      'read:notes': '投稿履歴・リプライ閲覧権限',
-      'read:notifications': 'メンション一覧取得権限',
+      'write:drive': '画像・動画の添付（ドライブへのアップロード）',
+      'read:notes': '投稿履歴・リプライの閲覧',
+      'read:notifications': 'メンション一覧の取得',
+      'read:channels': 'チャンネル一覧の取得・チャンネル投稿',
     };
 
     const safeUser = escapeHtml(account.username);
@@ -86,7 +191,7 @@ export function AccountView() {
           <strong>@${safeUser}@${safeAddr}</strong> は <strong>v${safeVer}</strong> で追加されたため、最新の機能に必要な権限が不足しています。
         </div>
         <div class="mizuna-modal-AlertBox" style="margin-bottom: 12px;">
-          <div style="font-weight: 700; margin-bottom: 6px;">不足している権限:</div>
+          <div style="font-weight: 700; margin-bottom: 6px;">利用できない機能・不足している権限:</div>
           <ul style="margin: 0; padding-left: 20px; line-height: 1.5;">
             ${missingPerms
               .map(
@@ -97,7 +202,7 @@ export function AccountView() {
           </ul>
         </div>
         <div style="font-size: 0.85rem; color: var(--on-surface-variant); line-height: 1.5;">
-          ※ 画像付きノートの投稿や投稿履歴の閲覧を行うには、アカウント追加画面から同一サーバーで再度認証を行ってください（現在のトークンや設定は最新の権限で上書き更新されます）。
+          ※ 画像付きノートの投稿、投稿履歴の閲覧、チャンネル一覧の取得を行うには、アカウント追加画面から同一サーバーで再度認証を行ってください（現在のトークンや設定は最新の権限で上書き更新されます）。
         </div>
       `,
       buttons: [
@@ -225,45 +330,89 @@ export function AccountView() {
         </div>
 
         <div class="mizuna-header-actions">
-          <Show when={!isDeleteMode()}>
-            <button
-              type="button"
-              class={`mizuna-btn ${isReorderMode() ? 'mizuna-btn-primary' : 'mizuna-btn-outline'}`}
-              onClick={toggleReorderMode}
-              disabled={accounts().length <= 1}
-              title="アカウントの表示順を並べ替え"
-            >
-              <i>{isReorderMode() ? 'check' : 'swap_vert'}</i>
-              <span>{isReorderMode() ? '完了' : '並べ替え'}</span>
-            </button>
+          <Show when={activeTab() === 'accounts'}>
+            <Show when={!isDeleteMode()}>
+              <button
+                type="button"
+                class={`mizuna-btn ${isReorderMode() ? 'mizuna-btn-primary' : 'mizuna-btn-outline'}`}
+                onClick={toggleReorderMode}
+                disabled={accounts().length <= 1}
+                title="アカウントの表示順を並べ替え"
+              >
+                <i>{isReorderMode() ? 'check' : 'swap_vert'}</i>
+                <span>{isReorderMode() ? '完了' : '並べ替え'}</span>
+              </button>
+            </Show>
+
+            <Show when={!isReorderMode()}>
+              <button
+                type="button"
+                class={`mizuna-btn ${isDeleteMode() ? 'mizuna-btn-tonal' : 'mizuna-btn-outline'}`}
+                onClick={toggleDeleteMode}
+              >
+                <i>{isDeleteMode() ? 'close' : 'delete_outline'}</i>
+                <span>{isDeleteMode() ? 'キャンセル' : '選択削除'}</span>
+              </button>
+            </Show>
+
+            <Show when={!isDeleteMode() && !isReorderMode()}>
+              <button
+                type="button"
+                class="add_account_floating_button mizuna-btn mizuna-btn-primary"
+                onClick={() => setCurrentView('add_account')}
+              >
+                <i>person_add</i>
+                <span>アカウント追加</span>
+              </button>
+            </Show>
           </Show>
 
-          <Show when={!isReorderMode()}>
+          <Show when={activeTab() === 'groups'}>
             <button
               type="button"
-              class={`mizuna-btn ${isDeleteMode() ? 'mizuna-btn-tonal' : 'mizuna-btn-outline'}`}
-              onClick={toggleDeleteMode}
+              id="create_account_group_btn"
+              class="mizuna-btn mizuna-btn-primary"
+              disabled={accounts().length === 0}
+              onClick={openCreateGroupModal}
             >
-              <i>{isDeleteMode() ? 'close' : 'delete_outline'}</i>
-              <span>{isDeleteMode() ? 'キャンセル' : '選択削除'}</span>
-            </button>
-          </Show>
-
-          <Show when={!isDeleteMode() && !isReorderMode()}>
-            <button
-              type="button"
-              class="add_account_floating_button mizuna-btn mizuna-btn-primary"
-              onClick={() => setCurrentView('add_account')}
-            >
-              <i>person_add</i>
-              <span>アカウント追加</span>
+              <i>add</i>
+              <span>グループ作成</span>
             </button>
           </Show>
         </div>
       </div>
 
-      {/* 削除モード時のアクションバー */}
-      <Show when={isDeleteMode()}>
+      {/* タブ切り替え（アカウント / グループ） */}
+      <div class="mizuna-acc-tabs" role="tablist" aria-label="アカウント管理の切り替え">
+        <button
+          type="button"
+          role="tab"
+          id="account_tab_accounts"
+          aria-selected={activeTab() === 'accounts' ? 'true' : 'false'}
+          class={`mizuna-acc-tab ${activeTab() === 'accounts' ? 'is-active' : ''}`}
+          onClick={() => selectTab('accounts')}
+        >
+          <i>group</i>
+          <span>アカウント</span>
+          <span class="mizuna-acc-tab-count">{accounts().length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="account_tab_groups"
+          aria-selected={activeTab() === 'groups' ? 'true' : 'false'}
+          class={`mizuna-acc-tab ${activeTab() === 'groups' ? 'is-active' : ''}`}
+          onClick={() => selectTab('groups')}
+        >
+          <i>bookmarks</i>
+          <span>グループ</span>
+          <span class="mizuna-acc-tab-count">{accountGroups().length}</span>
+        </button>
+      </div>
+
+      <Show when={activeTab() === 'accounts'}>
+        {/* 削除モード時のアクションバー */}
+        <Show when={isDeleteMode()}>
         <div class="mizuna-delete-banner">
           <span>
             削除するアカウントを選択してください（現在 <b>{selectedIds().length}</b> 件選択中）
@@ -343,6 +492,28 @@ export function AccountView() {
                 <div class="mizuna-acc-body">
                   <div class="mizuna-acc-toprow">
                     <span class="mizuna-acc-name">{account.name}</span>
+                    <Show when={!isReorderMode()}>
+                      <Show
+                        when={
+                          !isBlueskyAccount(account) &&
+                          !isMastodonAccount(account) &&
+                          getMissingPermissions(account.add_mizuna_versinon).length > 0
+                        }
+                      >
+                        <button
+                          type="button"
+                          class="mizuna-perm-warning-badge"
+                          title="利用できない機能があります（タップして詳細を確認）"
+                          aria-label="利用できない機能を確認"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            showPermissionNotice(account);
+                          }}
+                        >
+                          <i>warning</i>
+                        </button>
+                      </Show>
+                    </Show>
                     <span
                       class={`mizuna-platform-icon-badge ${
                         isBlueskyAccount(account)
@@ -368,6 +539,11 @@ export function AccountView() {
                     >
                       <PlatformIcon platform={getAccountPlatform(account)} size={14} />
                     </span>
+                    <Show when={!isReorderMode()}>
+                      <span class="mizuna-ver-tag" title="追加時のMizunaバージョン">
+                        v{account.add_mizuna_versinon}
+                      </span>
+                    </Show>
                     <Show when={isActive()}>
                       <span class="mizuna-active-pill">ACTIVE</span>
                     </Show>
@@ -390,59 +566,100 @@ export function AccountView() {
                     </span>
                   </div>
                 </Show>
-
-                <Show when={!isReorderMode()}>
-                  <div class="mizuna-acc-meta">
-                    <Show
-                      when={
-                        !isBlueskyAccount(account) &&
-                        !isMastodonAccount(account) &&
-                        !hasDrivePermission(account.add_mizuna_versinon)
-                      }
-                    >
-                      <button
-                        type="button"
-                        class="mizuna-perm-warning-badge drive"
-                        title="画像添付権限が不足しています（タップして詳細を確認）"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          showPermissionNotice(account);
-                        }}
-                      >
-                        <i>warning</i>
-                        <span>画像非対応</span>
-                      </button>
-                    </Show>
-                    <Show
-                      when={
-                        !isBlueskyAccount(account) &&
-                        !isMastodonAccount(account) &&
-                        !hasHistoryPermission(account.add_mizuna_versinon)
-                      }
-                    >
-                      <button
-                        type="button"
-                        class="mizuna-perm-warning-badge history"
-                        title="投稿履歴閲覧権限が不足しています（タップして詳細を確認）"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          showPermissionNotice(account);
-                        }}
-                      >
-                        <i>lock</i>
-                        <span>履歴非対応</span>
-                      </button>
-                    </Show>
-                    <span class="mizuna-ver-tag" title="追加時のMizunaバージョン">
-                      v{account.add_mizuna_versinon}
-                    </span>
-                  </div>
-                </Show>
               </div>
             );
           }}
         </For>
-      </div>
+        </div>
+      </Show>
+
+      {/* 投稿先アカウントグループ管理タブ */}
+      <Show when={activeTab() === 'groups'}>
+        <section class="mizuna-acc-groups-section" aria-label="投稿先アカウントグループ">
+          <Show
+            when={accountGroups().length > 0}
+            fallback={
+              <p class="mizuna-acc-groups-empty">
+                よく使う複数アカウントの組み合わせをグループとして保存し、投稿画面から切り替えられます。
+              </p>
+            }
+          >
+            <div class="mizuna-acc-groups-list">
+              <For each={accountGroups()}>
+                {(group) => {
+                  const memberAccounts = () =>
+                    group.accountIds
+                      .map((id) => accounts().find((a) => a.id === id))
+                      .filter((a): a is AccountRecord => Boolean(a));
+                  return (
+                    <div class="mizuna-acc-group-card">
+                      <div class="mizuna-acc-group-info">
+                        <div class="mizuna-acc-group-name-row">
+                          <span class="mizuna-acc-group-name">{group.name}</span>
+                          <span class="mizuna-acc-group-count">{memberAccounts().length}件</span>
+                        </div>
+                        <div class="mizuna-acc-group-members">
+                          <Show
+                            when={memberAccounts().length > 0}
+                            fallback={<span>有効なアカウントがありません</span>}
+                          >
+                            <For each={memberAccounts()}>
+                              {(member) => (
+                                <span class="mizuna-acc-group-member-chip">
+                                  <img
+                                    src={getDisplayAvatarUrl(member.avatarurl, settings().is_visible_icon)}
+                                    alt=""
+                                    class="mizuna-acc-group-member-avatar"
+                                  />
+                                  <span>{member.name}</span>
+                                </span>
+                              )}
+                            </For>
+                          </Show>
+                        </div>
+                      </div>
+                      <div class="mizuna-acc-group-actions">
+                        <button
+                          type="button"
+                          class="mizuna-icon-btn-sm"
+                          title={`グループ「${group.name}」を編集`}
+                          aria-label={`グループ「${group.name}」を編集`}
+                          onClick={() => openEditGroupModal(group)}
+                        >
+                          <i>edit</i>
+                        </button>
+                        <button
+                          type="button"
+                          class="mizuna-icon-btn-sm is-danger"
+                          title={`グループ「${group.name}」を削除`}
+                          aria-label={`グループ「${group.name}」を削除`}
+                          onClick={() => handleDeleteGroup(group)}
+                        >
+                          <i>delete_outline</i>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
+        </section>
+      </Show>
+
+      <AccountGroupModal
+        isOpen={isGroupModalOpen()}
+        editingGroup={editingGroup()}
+        groupName={groupNameInput()}
+        selectedAccountIds={groupAccountIdsInput()}
+        accounts={accounts()}
+        isVisibleIcon={settings().is_visible_icon}
+        onChangeName={setGroupNameInput}
+        onToggleAccountId={toggleGroupAccountId}
+        onSave={(e) => void handleSaveGroup(e)}
+        onDelete={handleDeleteGroup}
+        onClose={() => setIsGroupModalOpen(false)}
+      />
     </div>
   );
 }
