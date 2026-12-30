@@ -3000,7 +3000,7 @@ body.dark .mizuna-custom-css-warnings {
   border-radius: 24px;
   background: var(--surface-container-low);
   overflow: hidden;
-  height: calc(100dvh - 184px);
+  height: calc(100dvh - 102px - env(safe-area-inset-bottom, 0px));
   min-height: 200px;
 }
 

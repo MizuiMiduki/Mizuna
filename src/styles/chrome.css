@@ -28,6 +28,14 @@ html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
   transform: translate3d(0, 120%, 0) !important;
 }
 
+html.mizuna-dm-room-open .mizuna-dock-wrapper {
+  display: none !important;
+}
+
+html.mizuna-dm-room-open .mizuna-app-shell {
+  padding-bottom: 12px !important;
+}
+
 .mizuna-floating-dock {
   position: relative;
   pointer-events: auto;
@@ -474,6 +482,14 @@ html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
   opacity: 0 !important;
   pointer-events: none !important;
   transform: translate3d(0, 120%, 0) !important;
+}
+
+html.mizuna-dm-room-open .mizuna-dock-wrapper {
+  display: none !important;
+}
+
+html.mizuna-dm-room-open .mizuna-app-shell {
+  padding-bottom: 12px !important;
 }
 
 .mizuna-toast-progress-bar.is-success {

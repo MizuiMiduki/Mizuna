@@ -218,6 +218,7 @@ export function DmView() {
     }
     window.removeEventListener('resize', syncDmKeyboardState);
     document.documentElement.classList.remove('mizuna-dm-keyboard-open');
+    document.documentElement.classList.remove('mizuna-dm-room-open');
     revokeAttachmentUrls();
   });
 
@@ -266,11 +267,12 @@ export function DmView() {
     }
   );
 
-  // Android 戻るボタン対応：トークルームからトーク一覧へ戻る
+  // Android 戻るボタン対応：トークルームからトーク一覧へ戻る + 下部ドック非表示制御
   createEffect(
     () => Boolean(activePartner()),
     (inRoom) => {
       if (!inRoom) {
+        document.documentElement.classList.remove('mizuna-dm-room-open');
         document.documentElement.classList.remove('mizuna-dm-keyboard-open');
         setKeyboardRoomHeight(null);
         if (typeof window !== 'undefined' && window.scrollY !== 0) {
@@ -278,6 +280,7 @@ export function DmView() {
         }
         return;
       }
+      document.documentElement.classList.add('mizuna-dm-room-open');
       return pushModalBackHandler(() => {
         setActivePartner(null);
       });
