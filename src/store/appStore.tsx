@@ -15,6 +15,7 @@ import type { JSX } from '@solidjs/web';
 import { MIZUNA_VERSION, mizuna_options } from '../config/mizunaOptions';
 import {
   db,
+  DEFAULT_MIZUNA_SIGNATURE,
   DEFAULT_USER_SETTINGS,
   loadOrCreateSettings,
   updateSettingDb,
@@ -2875,6 +2876,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       default_visibility: current.default_visibility,
       default_local_only: current.default_local_only ?? false,
       is_note_end_mizuna: current.is_note_end_mizuna,
+      note_end_mizuna_text: current.note_end_mizuna_text ?? DEFAULT_MIZUNA_SIGNATURE,
       is_visible_icon: current.is_visible_icon,
       ui_mode: current.ui_mode,
       is_darkmode: current.is_darkmode,
@@ -2944,6 +2946,9 @@ export function AppProvider(props: { children: JSX.Element }) {
               }
               if (typeof parsed.is_note_end_mizuna === 'boolean') {
                 changes.is_note_end_mizuna = parsed.is_note_end_mizuna;
+              }
+              if (typeof parsed.note_end_mizuna_text === 'string') {
+                changes.note_end_mizuna_text = parsed.note_end_mizuna_text;
               }
               if (typeof parsed.is_visible_icon === 'boolean') {
                 changes.is_visible_icon = parsed.is_visible_icon;

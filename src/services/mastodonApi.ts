@@ -1,4 +1,4 @@
-import type { AccountRecord } from '../db/database';
+import { resolveMizunaSignature, type AccountRecord } from '../db/database';
 import { setBoundedMapEntry } from '../utils/cache';
 import type {
   CustomEmojiItem,
@@ -414,14 +414,16 @@ export async function createMastodonStatus(
     fallbackFiles?: MisskeyFile[];
     replyNote?: MisskeyNote | null;
     poll?: MisskeyPollParam;
+    mizunaSignature?: string;
   }
 ): Promise<MisskeyNote> {
   const serviceUrl = buildMastodonServiceUrl(account.address);
-  const suffix = appendFromMizuna ? '\n(from Mizuna)' : '';
+  const sig = resolveMizunaSignature(options?.mizunaSignature);
+  const suffix = appendFromMizuna ? `\n${sig}` : '';
   const finalText = noteContent
     ? noteContent + suffix
     : appendFromMizuna
-    ? '(from Mizuna)'
+    ? sig
     : '';
 
   const uploadFiles = options?.files ?? [];

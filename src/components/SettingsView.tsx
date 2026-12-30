@@ -6,6 +6,7 @@ import { clearAppCacheAndReload } from '../utils/cacheClear';
 import { safeSessionStorage } from '../utils/storage';
 import { animateViewEnter } from '../utils/animation';
 import { PlatformIcon } from './PlatformIcon';
+import { DEFAULT_MIZUNA_SIGNATURE, resolveMizunaSignature } from '../db/database';
 
 type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'data';
 
@@ -72,6 +73,10 @@ export function SettingsView() {
   const [isCssDirty, setIsCssDirty] = createSignal(false);
   const [signatureValue, setSignatureValue] = createSignal(initialSettings.signature_text ?? '');
   const [isSignatureDirty, setIsSignatureDirty] = createSignal(false);
+  const [mizunaSigValue, setMizunaSigValue] = createSignal(
+    initialSettings.note_end_mizuna_text ?? DEFAULT_MIZUNA_SIGNATURE
+  );
+  const [isMizunaSigDirty, setIsMizunaSigDirty] = createSignal(false);
   const [watermarkValue, setWatermarkValue] = createSignal(initialSettings.watermark_text ?? '');
   const [isWatermarkDirty, setIsWatermarkDirty] = createSignal(false);
   const [activeCategory, setActiveCategory] = createSignal<SettingsCategory>('menu');
@@ -82,6 +87,15 @@ export function SettingsView() {
     ([sig, dirty]) => {
       if (!dirty) {
         setSignatureValue(sig ?? '');
+      }
+    }
+  );
+
+  createEffect(
+    () => [settings().note_end_mizuna_text, isMizunaSigDirty()] as const,
+    ([sig, dirty]) => {
+      if (!dirty) {
+        setMizunaSigValue(sig ?? DEFAULT_MIZUNA_SIGNATURE);
       }
     }
   );
@@ -156,7 +170,8 @@ export function SettingsView() {
   };
 
   // 1. 投稿設定（共通）
-  const showAppendMizuna = () => matches(t('settings.group_post'), t('settings.append_mizuna'), 'from mizuna', 'ミズナ');
+  const showAppendMizuna = () =>
+    matches(t('settings.group_post'), t('settings.append_mizuna'), 'from mizuna', 'ミズナ', '署名', 'signature');
   const showEnableHashtag = () => matches(t('settings.group_post'), t('settings.enable_hashtag'), t('settings.enable_hashtag_desc'), 'ハッシュタグ', 'タグ', 'hashtag', 'tag', '通信量');
   const showGroupPost = () => showAppendMizuna() || showEnableHashtag();
 
@@ -595,6 +610,56 @@ export function SettingsView() {
                         onClick={() => updateSettings({ is_note_end_mizuna: true })}
                       >
                         <span>ON</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="mizuna-setting-col" style={{ 'margin-top': '12px' }}>
+                    <div class="mizuna-setting-info">
+                      <div class="mizuna-setting-title">
+                        <i aria-hidden="true">edit</i>
+                        <span>投稿末尾の署名テキスト</span>
+                      </div>
+                      <div class="mizuna-setting-desc">
+                        投稿末尾に付与するテキストを変更できます（空欄時は {DEFAULT_MIZUNA_SIGNATURE} が使用されます）。
+                      </div>
+                    </div>
+                    <div class="mizuna-watermark-input-wrap">
+                      <input
+                        type="text"
+                        id="settings_mizuna_signature_input"
+                        class="mizuna-watermark-input"
+                        maxlength={64}
+                        value={mizunaSigValue()}
+                        placeholder={DEFAULT_MIZUNA_SIGNATURE}
+                        onInput={(e) => {
+                          const nextVal = e.currentTarget.value;
+                          setIsMizunaSigDirty(true);
+                          setMizunaSigValue(nextVal);
+                          void updateSettings({ note_end_mizuna_text: nextVal });
+                        }}
+                        onBlur={async () => {
+                          const resolved = resolveMizunaSignature(mizunaSigValue());
+                          setMizunaSigValue(resolved);
+                          setIsMizunaSigDirty(false);
+                          await updateSettings({ note_end_mizuna_text: resolved });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        id="settings_mizuna_signature_reset_btn"
+                        class="mizuna-btn mizuna-btn-tonal mizuna-watermark-clear-btn"
+                        disabled={resolveMizunaSignature(mizunaSigValue()) === DEFAULT_MIZUNA_SIGNATURE}
+                        title="初期設定（(from Mizuna)）に戻す"
+                        onClick={async () => {
+                          setMizunaSigValue(DEFAULT_MIZUNA_SIGNATURE);
+                          setIsMizunaSigDirty(false);
+                          await updateSettings({ note_end_mizuna_text: DEFAULT_MIZUNA_SIGNATURE });
+                          showToast('署名を初期設定に戻しました', 'info');
+                        }}
+                      >
+                        <i>restart_alt</i>
+                        <span>初期設定に戻す</span>
                       </button>
                     </div>
                   </div>

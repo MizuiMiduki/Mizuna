@@ -11,6 +11,7 @@ import {
   getAccountPlatform,
   isBlueskyAccount,
   isMastodonAccount,
+  resolveMizunaSignature,
   type AccountGroupPreset,
   type AccountRecord,
   type BlueskySelfLabel,
@@ -864,9 +865,19 @@ export function NoteView() {
     }
   );
 
+  const mizunaSignature = createMemo(() =>
+    resolveMizunaSignature(settings().note_end_mizuna_text)
+  );
+  const mizunaSignatureCharLen = createMemo(
+    () =>
+      (platformCaps().usesGraphemeCount
+        ? countBlueskyGraphemes(mizunaSignature())
+        : mizunaSignature().length) + 1
+  );
+
   const maxCharCount = createMemo(() => {
     const base = platformCaps().maxChars;
-    return endMizuna() ? Math.max(1, base - 14) : base;
+    return endMizuna() ? Math.max(1, base - mizunaSignatureCharLen()) : base;
   });
   const isImageSupported = createMemo(() => platformCaps().supportsImageAttachment);
   const noteLength = createMemo(() =>
@@ -877,8 +888,9 @@ export function NoteView() {
   const previewNoteText = createMemo(() => {
     const text = noteText();
     if (!endMizuna()) return text;
-    if (!text) return '(from Mizuna)';
-    return `${text}\n(from Mizuna)`;
+    const sig = mizunaSignature();
+    if (!text) return sig;
+    return `${text}\n${sig}`;
   });
 
   const renderedNoteHtml = createMemo(() => {
@@ -1565,6 +1577,7 @@ export function NoteView() {
               selfLabels: step.blueskyLabels,
               fallbackFiles,
               replyNote,
+              mizunaSignature: mizunaSignature(),
             }
           );
         } else if (isMastodonAccount(targetAcc)) {
@@ -1588,6 +1601,7 @@ export function NoteView() {
               fallbackFiles,
               replyNote,
               poll: pollParam,
+              mizunaSignature: mizunaSignature(),
             }
           );
         } else {
@@ -1680,6 +1694,7 @@ export function NoteView() {
               poll: pollParam,
               channelId: activeChannelTarget?.id ?? null,
               channel: activeChannelTarget,
+              mizunaSignature: mizunaSignature(),
             }
           );
         }
@@ -2695,7 +2710,7 @@ export function NoteView() {
                   const isLast = () => idx() === threadSteps().length - 1;
                   const stepLimit = () =>
                     endMizuna() && isLast()
-                      ? Math.max(1, platformCaps().maxChars - 14)
+                      ? Math.max(1, platformCaps().maxChars - mizunaSignatureCharLen())
                       : platformCaps().maxChars;
                   const isOverLimit = () => stepCharLen() > stepLimit();
                   return (
@@ -3556,7 +3571,7 @@ export function NoteView() {
                 class={`mizuna-tool-icon-action ${endMizuna() ? 'is-active' : ''}`}
                 aria-pressed={endMizuna() ? 'true' : 'false'}
                 onClick={() => setEndMizuna((prev) => !prev)}
-                aria-label="(from Mizuna) を付ける"
+                aria-label={`${mizunaSignature()} を付ける`}
               >
                 <svg
                   class="mizuna-brand-svg-icon"

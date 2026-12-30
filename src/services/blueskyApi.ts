@@ -1,4 +1,4 @@
-import { db, type AccountRecord, type BlueskySelfLabel } from '../db/database';
+import { db, resolveMizunaSignature, type AccountRecord, type BlueskySelfLabel } from '../db/database';
 import { createDpopProof, refreshBlueskyOAuthToken } from './blueskyOAuth';
 import type { MisskeyFile, MisskeyNote } from './misskeyApi';
 import { detectUrlsInText } from '../utils/urlLinks';
@@ -425,14 +425,16 @@ export async function createBlueskyPost(
     selfLabels?: BlueskySelfLabel[];
     fallbackFiles?: MisskeyFile[];
     replyNote?: MisskeyNote | null;
+    mizunaSignature?: string;
   }
 ): Promise<MisskeyNote> {
   const baseBody =
     cwContent && cwContent.trim().length > 0
       ? `[CW: ${cwContent.trim()}]\n${noteContent}`
       : noteContent;
-  const suffix = appendFromMizuna ? '\n(from Mizuna)' : '';
-  const finalText = baseBody ? baseBody + suffix : appendFromMizuna ? '(from Mizuna)' : '';
+  const sig = resolveMizunaSignature(options?.mizunaSignature);
+  const suffix = appendFromMizuna ? `\n${sig}` : '';
+  const finalText = baseBody ? baseBody + suffix : appendFromMizuna ? sig : '';
 
   const facets = await detectBlueskyFacets(finalText, account.address);
 

@@ -1,5 +1,5 @@
 import { mizuna_options } from '../config/mizunaOptions';
-import { type AccountRecord } from '../db/database';
+import { resolveMizunaSignature, type AccountRecord } from '../db/database';
 import { compressAndConvertToWebP } from '../utils/image';
 import { isImageMimeType } from '../utils/fileType';
 import { safeLocalStorage, safeSessionStorage } from '../utils/storage';
@@ -789,10 +789,12 @@ export async function createMisskeyNote(
     poll?: MisskeyPollParam;
     channelId?: string | null;
     channel?: MisskeyChannel | null;
+    mizunaSignature?: string;
   }
 ): Promise<MisskeyNote> {
-  const suffix = appendFromMizuna ? '\n(from Mizuna)' : '';
-  const finalText = noteContent ? noteContent + suffix : appendFromMizuna ? '(from Mizuna)' : '';
+  const sig = resolveMizunaSignature(extra?.mizunaSignature);
+  const suffix = appendFromMizuna ? `\n${sig}` : '';
+  const finalText = noteContent ? noteContent + suffix : appendFromMizuna ? sig : '';
   const param: NoteParam = {
     i: account.token,
     visibility,
