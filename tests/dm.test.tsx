@@ -245,8 +245,9 @@ describe('DM Feature (v6.9.0)', () => {
 
     await fireEvent.click(container.querySelector('#dm_back_btn') as HTMLButtonElement);
     flush();
-    expect(container.textContent).toContain('最近のトーク');
+    expect(container.querySelector('.mizuna-dm-connected-list')).not.toBeNull();
     expect(container.textContent).toContain('Bob');
+    expect(container.textContent).toContain('チャットテスト');
 
     fetchSpy.mockRestore();
   });

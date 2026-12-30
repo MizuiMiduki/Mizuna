@@ -858,7 +858,6 @@ export function DmView() {
                   </div>
                 }
               >
-                <div class="mizuna-dm-section-label">最近のトーク</div>
                 <div class="mizuna-dm-connected-list">
                   <For each={conversations()}>
                     {(convo) => {
