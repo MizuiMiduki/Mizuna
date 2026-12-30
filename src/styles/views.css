@@ -3116,6 +3116,29 @@ body.dark .mizuna-custom-css-warnings {
   color: var(--on-surface-variant);
 }
 
+.mizuna-dm-load-older-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent);
+  background: var(--surface-container);
+  color: var(--on-surface-variant);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mizuna-dm-load-older-btn:hover {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+}
+
+.mizuna-dm-load-older-btn i {
+  font-size: 16px;
+}
+
 .mizuna-dm-bubble-list {
   display: flex;
   flex-direction: column;

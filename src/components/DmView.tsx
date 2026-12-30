@@ -935,10 +935,33 @@ export function DmView() {
                   </div>
                 }
               >
-                <Show when={isLoadingOlder()}>
+                <Show
+                  when={
+                    isLoadingOlder() ||
+                    hasMoreOlder() ||
+                    activeMessages().length > displayedMessages().length
+                  }
+                >
                   <div class="mizuna-dm-older-status">
-                    <div class="mizuna-spinner small" />
-                    <span>過去のメッセージを読み込み中...</span>
+                    <Show
+                      when={!isLoadingOlder()}
+                      fallback={
+                        <>
+                          <div class="mizuna-spinner small" />
+                          <span>過去のメッセージを読み込み中...</span>
+                        </>
+                      }
+                    >
+                      <button
+                        type="button"
+                        id="dm_load_older_btn"
+                        class="mizuna-dm-load-older-btn"
+                        onClick={() => void loadOlderMessages()}
+                      >
+                        <i>history</i>
+                        <span>過去のメッセージを読み込む</span>
+                      </button>
+                    </Show>
                   </div>
                 </Show>
                 <div class="mizuna-dm-bubble-list">
