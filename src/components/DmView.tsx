@@ -219,8 +219,10 @@ export function DmView() {
         </div>
       </Show>
 
-      {/* 宛先バー */}
-      <div class="mizuna-dm-recipient-card">
+      {/* 統合チャットシート */}
+      <div class="mizuna-dm-shell">
+        {/* 宛先バー */}
+        <div class="mizuna-dm-recipient-card">
         <div class="mizuna-dm-recipient-label">
           <i>person_add</i>
           <span>宛先</span>
@@ -347,7 +349,7 @@ export function DmView() {
         <textarea
           id="dm_message_input"
           class="mizuna-dm-textarea"
-          rows={2}
+          rows={1}
           placeholder="メッセージを入力..."
           value={messageText()}
           onInput={(e) => setMessageText(e.currentTarget.value)}
@@ -370,6 +372,7 @@ export function DmView() {
           <span>送信</span>
         </button>
       </form>
+      </div>
     </div>
   );
 }
