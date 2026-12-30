@@ -31,6 +31,9 @@ interface DriveImagePickerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenLocalFilePicker: () => void;
+  onSelectDriveFiles?: (files: MisskeyFile[]) => void;
+  currentAttachedCount?: number;
+  attachedDriveIds?: string[];
 }
 
 type PickerStep = 'choose' | 'drive';
@@ -121,6 +124,9 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
   let cardRef: HTMLDivElement | undefined;
 
   const attachedDriveIds = createMemo(() => {
+    if (props.attachedDriveIds) {
+      return new Set<string>(props.attachedDriveIds);
+    }
     const set = new Set<string>();
     for (const img of attachedImages()) {
       if (img.driveFileId) set.add(img.driveFileId);
@@ -312,7 +318,8 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
       return;
     }
 
-    if (attachedImages().length + currentSelected.length >= 16) {
+    const baseCount = props.currentAttachedCount ?? attachedImages().length;
+    if (baseCount + currentSelected.length >= 16) {
       showToast('画像は16枚までです', 'warning');
       return;
     }
@@ -323,7 +330,11 @@ export function DriveImagePickerModal(props: DriveImagePickerModalProps) {
   const handleConfirmSelection = () => {
     const chosen = selectedFiles();
     if (chosen.length === 0) return;
-    addAttachedDriveFiles(chosen);
+    if (props.onSelectDriveFiles) {
+      props.onSelectDriveFiles(chosen);
+    } else {
+      addAttachedDriveFiles(chosen);
+    }
     props.onClose();
   };
 

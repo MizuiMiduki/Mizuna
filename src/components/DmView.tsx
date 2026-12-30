@@ -13,14 +13,30 @@ import {
   type DmThreadMessage,
 } from '../services/dmService';
 import { createMastodonStatus } from '../services/mastodonApi';
-import { createMisskeyNote, uploadImagesToDrive } from '../services/misskeyApi';
+import { createMisskeyNote, uploadImagesToDrive, type MisskeyFile } from '../services/misskeyApi';
 import { useApp } from '../store/appStore';
 import { animateViewEnter } from '../utils/animation';
 import { getDisplayAvatarUrl } from '../utils/image';
+import { lazyView } from '../utils/lazyView';
 import { isSafeHttpUrl } from '../utils/mfm';
 import { safeLocalStorage } from '../utils/storage';
 import { detectUrlsInText } from '../utils/urlLinks';
 import { hasBlueskyChatPermission } from '../utils/version';
+
+const DriveImagePickerModal = lazyView(
+  () => import('./DriveImagePickerModal'),
+  'DriveImagePickerModal'
+);
+
+interface DmPendingAttachment {
+  id: string;
+  file?: File;
+  driveFile?: MisskeyFile;
+  previewUrl: string;
+  name: string;
+  mimeType: string;
+  isVideo: boolean;
+}
 
 const DM_STORAGE_PREFIX = 'mizuna_dm_convos_v1_';
 
@@ -156,9 +172,8 @@ export function DmView() {
   const [hasMoreOlder, setHasMoreOlder] = createSignal(false);
   const [isLoadingOlder, setIsLoadingOlder] = createSignal(false);
   const [messageText, setMessageText] = createSignal('');
-  const [attachedFiles, setAttachedFiles] = createSignal<
-    Array<{ file: File; previewUrl: string; isVideo: boolean }>
-  >([]);
+  const [attachedFiles, setAttachedFiles] = createSignal<DmPendingAttachment[]>([]);
+  const [isDrivePickerOpen, setIsDrivePickerOpen] = createSignal(false);
   const [isSending, setIsSending] = createSignal(false);
   const [keyboardRoomHeight, setKeyboardRoomHeight] = createSignal<number | null>(null);
   let baseViewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
@@ -198,7 +213,9 @@ export function DmView() {
 
   const revokeAttachmentUrls = () => {
     for (const item of untrack(attachedFiles)) {
-      URL.revokeObjectURL(item.previewUrl);
+      if (item.file && item.previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
     }
   };
 
@@ -481,28 +498,68 @@ export function DmView() {
     }
   };
 
+  const getMaxAttachments = () => {
+    const acc = currentUser();
+    if (acc && isMastodonAccount(acc)) {
+      return acc.mastodonMaxMedia || 4;
+    }
+    return 16;
+  };
+
   const handleFileSelect = (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const current = attachedFiles();
-    const remaining = Math.max(0, 4 - current.length);
+    const maxCount = getMaxAttachments();
+    const remaining = Math.max(0, maxCount - current.length);
     if (remaining === 0) {
-      showToast('添付できるファイルは最大 4 件までです', 'warning');
+      showToast(`添付できるファイルは最大 ${maxCount} 件までです`, 'warning');
       return;
     }
-    const added = Array.from(files)
+    const added: DmPendingAttachment[] = Array.from(files)
       .slice(0, remaining)
       .map((file) => ({
+        id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         file,
         previewUrl: URL.createObjectURL(file),
+        name: file.name,
+        mimeType: file.type,
         isVideo: file.type.startsWith('video/'),
       }));
     setAttachedFiles([...current, ...added]);
   };
 
+  const handleSelectDriveFiles = (files: MisskeyFile[]) => {
+    if (!files || files.length === 0) return;
+    const current = attachedFiles();
+    const existingDriveIds = new Set(
+      current.map((a) => a.driveFile?.id).filter((id): id is string => Boolean(id))
+    );
+    const maxCount = getMaxAttachments();
+    const remaining = Math.max(0, maxCount - current.length);
+    if (remaining === 0) {
+      showToast(`添付できるファイルは最大 ${maxCount} 件までです`, 'warning');
+      return;
+    }
+    const added: DmPendingAttachment[] = files
+      .filter((f) => !existingDriveIds.has(f.id))
+      .slice(0, remaining)
+      .map((f) => ({
+        id: `drive_${f.id}`,
+        driveFile: f,
+        previewUrl: f.thumbnailUrl || f.url,
+        name: f.name,
+        mimeType: f.type,
+        isVideo: f.type.startsWith('video/'),
+      }));
+    if (added.length > 0) {
+      setAttachedFiles([...current, ...added]);
+    }
+  };
+
   const removeAttachment = (index: number) => {
     const current = attachedFiles();
     const target = current[index];
-    if (target) {
+    if (target?.file && target.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(target.previewUrl);
     }
     setAttachedFiles(current.filter((_, i) => i !== index));
@@ -530,14 +587,19 @@ export function DmView() {
 
     setIsSending(true);
     try {
-      const filesToSend = attachments.map((a) => a.file);
+      const localFilesToSend = attachments
+        .map((a) => a.file)
+        .filter((f): f is File => Boolean(f));
+      const driveFileIds = attachments
+        .map((a) => a.driveFile?.id)
+        .filter((id): id is string => Boolean(id));
       let sentMedia: DmMediaItem[] | undefined;
 
       if (isBlueskyAccount(acc)) {
         await sendBlueskyDirectMessage(acc, body, [partner.id], { appendFromMizuna: false });
       } else if (isMastodonAccount(acc)) {
         const res = await createMastodonStatus(acc, body, null, 'specified', false, {
-          files: filesToSend.length > 0 ? filesToSend : undefined,
+          files: localFilesToSend.length > 0 ? localFilesToSend : undefined,
           dmRecipientAccts: [partner.acct],
         });
         if (res.files && res.files.length > 0) {
@@ -549,15 +611,16 @@ export function DmView() {
           }));
         }
       } else {
-        const fileIds =
-          filesToSend.length > 0 ? await uploadImagesToDrive(filesToSend, acc) : undefined;
+        const uploadedIds =
+          localFilesToSend.length > 0 ? await uploadImagesToDrive(localFilesToSend, acc) : [];
+        const allFileIds = [...driveFileIds, ...uploadedIds];
         const created = await createMisskeyNote(
           acc,
           body,
           null,
           'specified',
           false,
-          fileIds,
+          allFileIds.length > 0 ? allFileIds : undefined,
           undefined,
           {
             visibleUserIds: [partner.id],
@@ -575,10 +638,10 @@ export function DmView() {
 
       if (!sentMedia && attachments.length > 0) {
         sentMedia = attachments.map((a) => ({
-          url: a.previewUrl,
+          url: a.driveFile?.url || a.previewUrl,
           thumbnailUrl: a.previewUrl,
-          type: a.file.type,
-          name: a.file.name,
+          type: a.mimeType,
+          name: a.name,
         }));
       }
 
@@ -956,7 +1019,7 @@ export function DmView() {
                     <div class="mizuna-dm-attach-thumb">
                       <Show
                         when={item.isVideo}
-                        fallback={<img src={item.previewUrl} alt={item.file.name} />}
+                        fallback={<img src={item.previewUrl} alt={item.name} />}
                       >
                         <video src={item.previewUrl} muted />
                       </Show>
@@ -981,7 +1044,6 @@ export function DmView() {
                   ref={fileInputRef}
                   id="dm_file_input"
                   type="file"
-                  accept="image/*,video/*"
                   multiple
                   style={{ display: 'none' }}
                   onChange={(e) => {
@@ -993,12 +1055,20 @@ export function DmView() {
                   type="button"
                   id="dm_attach_btn"
                   class="mizuna-dm-attach-btn"
-                  aria-label="画像や動画を添付"
-                  title="画像や動画を添付"
-                  disabled={isSending() || attachedFiles().length >= 4}
-                  onClick={() => fileInputRef?.click()}
+                  aria-label="メディアを添付"
+                  title="メディアを添付"
+                  disabled={isSending() || attachedFiles().length >= getMaxAttachments()}
+                  onClick={() => {
+                    const acc = currentUser();
+                    if (!acc) return;
+                    if (isMastodonAccount(acc)) {
+                      fileInputRef?.click();
+                      return;
+                    }
+                    setIsDrivePickerOpen(true);
+                  }}
                 >
-                  <i>add_photo_alternate</i>
+                  <i>image</i>
                 </button>
               </Show>
               <textarea
@@ -1052,6 +1122,18 @@ export function DmView() {
                 <i>{isSending() ? 'hourglass_top' : 'send'}</i>
               </button>
             </form>
+
+            {/* Misskey ドライブ / 端末ファイル選択モーダル */}
+            <DriveImagePickerModal
+              isOpen={isDrivePickerOpen()}
+              onClose={() => setIsDrivePickerOpen(false)}
+              onOpenLocalFilePicker={() => fileInputRef?.click()}
+              onSelectDriveFiles={handleSelectDriveFiles}
+              currentAttachedCount={attachedFiles().length}
+              attachedDriveIds={attachedFiles()
+                .map((a) => a.driveFile?.id)
+                .filter((id): id is string => Boolean(id))}
+            />
           </div>
         )}
       </Show>
