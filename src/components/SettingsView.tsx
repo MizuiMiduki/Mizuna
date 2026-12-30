@@ -9,7 +9,7 @@ import { PlatformIcon } from './PlatformIcon';
 import { AccountAuthPanel } from './AccountAuthPanel';
 import { DEFAULT_MIZUNA_SIGNATURE, resolveMizunaSignature } from '../db/database';
 
-type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'css' | 'data' | 'auth';
+type SettingsCategory = 'menu' | 'post' | 'misskey' | 'media' | 'appearance' | 'data' | 'auth' | 'css';
 
 const SETTINGS_CATEGORIES: Array<{
   id: Exclude<SettingsCategory, 'menu'>;
@@ -42,12 +42,6 @@ const SETTINGS_CATEGORIES: Array<{
     desc: 'テーマカラー、ダークモード、表示サイズ、言語',
   },
   {
-    id: 'css',
-    icon: 'code',
-    label: 'カスタムCSS',
-    desc: 'カスタムCSSの編集・適用',
-  },
-  {
     id: 'data',
     icon: 'tune',
     label: 'データ管理',
@@ -58,6 +52,12 @@ const SETTINGS_CATEGORIES: Array<{
     icon: 'key',
     label: '認証管理',
     desc: 'アカウント別再認証、連携トークン管理',
+  },
+  {
+    id: 'css',
+    icon: 'code',
+    label: 'カスタムCSS',
+    desc: 'カスタムCSSの編集・適用（サポート対象外）',
   },
 ];
 
