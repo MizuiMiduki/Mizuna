@@ -73,7 +73,7 @@ describe('PWA & Service Worker 整合性テスト', () => {
       expect(swContent).toContain("url.pathname === '/maintenance.html'");
       expect(swContent).toContain('!networkResponse.redirected');
       expect(maintenanceHtml).toContain('recoverFromMaintenance');
-      expect(maintenanceHtml).toContain("window.location.replace('/')");
+      expect(maintenanceHtml).toContain("window.location.replace('/?t='");
     });
   });
 });

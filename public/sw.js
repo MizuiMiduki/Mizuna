@@ -161,7 +161,7 @@ self.addEventListener('fetch', (event) => {
 
         if (isAuthCallback) {
           try {
-            const networkResponse = await fetch(request);
+            const networkResponse = await fetch(request.url, { cache: 'no-store' });
             return networkResponse;
           } catch {
             // オフライン時はキャッシュへフォールバック
