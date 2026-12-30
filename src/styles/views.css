@@ -1701,27 +1701,77 @@ body.dark .mizuna-custom-css-warnings {
 }
 
 .mizuna-donation-chips {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 4px;
+  width: 100%;
+  margin-top: 6px;
 }
 
 .mizuna-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-container-high) 80%, transparent);
+  color: var(--on-surface);
   font-size: 0.78rem;
   font-weight: 600;
-  padding: 6px 13px;
-  border-radius: var(--mizuna-radius-pill);
-  background: var(--surface-container-high);
-  color: var(--on-surface);
   text-decoration: none;
-  border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent);
-  transition: all 0.16s ease;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.mizuna-link-pill.is-wide {
+  grid-column: 1 / -1;
+}
+
+.mizuna-link-pill > i {
+  font-size: 16px !important;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mizuna-link-pill > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mizuna-link-pill > .mizuna-link-pill-ext {
+  font-size: 14px !important;
+  color: var(--on-surface-variant);
+  opacity: 0.7;
 }
 
 .mizuna-link-pill:hover {
   border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface-container-high));
   color: var(--primary);
+}
+
+.mizuna-link-pill:hover > .mizuna-link-pill-ext {
+  color: var(--primary);
+  opacity: 1;
+}
+
+@media (max-width: 400px) {
+  .mizuna-link-pill {
+    padding: 8px 9px;
+    gap: 5px;
+    font-size: 0.74rem;
+  }
+
+  .mizuna-link-pill > .mizuna-link-pill-ext {
+    display: none;
+  }
 }
 
 /* 静的な案内枠（サークルHP / Tools / 支援 / 関連リンク）。高さ固定で表示サイズが安定する */

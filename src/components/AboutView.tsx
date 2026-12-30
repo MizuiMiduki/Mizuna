@@ -249,7 +249,9 @@ export function AboutView() {
               target="_blank"
               class="mizuna-link-pill"
             >
-              PIXIV FANBOX
+              <i aria-hidden="true">favorite</i>
+              <span>PIXIV FANBOX</span>
+              <i class="mizuna-link-pill-ext" aria-hidden="true">open_in_new</i>
             </a>
             <a
               href="https://ofuse.me/mizuimiduki"
@@ -257,15 +259,9 @@ export function AboutView() {
               target="_blank"
               class="mizuna-link-pill"
             >
-              OFUSE
-            </a>
-            <a
-              href="https://www.amazon.jp/hz/wishlist/ls/2LHL5U5HV3N5X?ref_=wl_share"
-              rel="noopener noreferrer"
-              target="_blank"
-              class="mizuna-link-pill"
-            >
-              Amazon 欲しいものリスト
+              <i aria-hidden="true">volunteer_activism</i>
+              <span>OFUSE</span>
+              <i class="mizuna-link-pill-ext" aria-hidden="true">open_in_new</i>
             </a>
             <a
               href="https://giftee.com/u/mizui_miduki"
@@ -273,7 +269,9 @@ export function AboutView() {
               target="_blank"
               class="mizuna-link-pill"
             >
-              giftee
+              <i aria-hidden="true">redeem</i>
+              <span>giftee</span>
+              <i class="mizuna-link-pill-ext" aria-hidden="true">open_in_new</i>
             </a>
             <a
               href="https://amzn.to/3APogAd"
@@ -281,7 +279,19 @@ export function AboutView() {
               target="_blank"
               class="mizuna-link-pill"
             >
-              Amazonアソシエイト
+              <i aria-hidden="true">shopping_bag</i>
+              <span>Amazonアソシエイト</span>
+              <i class="mizuna-link-pill-ext" aria-hidden="true">open_in_new</i>
+            </a>
+            <a
+              href="https://www.amazon.jp/hz/wishlist/ls/2LHL5U5HV3N5X?ref_=wl_share"
+              rel="noopener noreferrer"
+              target="_blank"
+              class="mizuna-link-pill is-wide"
+            >
+              <i aria-hidden="true">card_giftcard</i>
+              <span>Amazon 欲しいものリスト</span>
+              <i class="mizuna-link-pill-ext" aria-hidden="true">open_in_new</i>
             </a>
           </div>
         </div>
