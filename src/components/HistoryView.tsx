@@ -1181,9 +1181,18 @@ export function HistoryView() {
                             class={`mizuna-note-action-chip ${replyState()?.isOpen ? 'is-active' : ''}`}
                             onClick={() => toggleReplies(note.id)}
                             title={t('history.show_replies')}
+                            aria-label={
+                              repliesCount() > 0 ? String(repliesCount()) : t('history.show_replies')
+                            }
                           >
                             <i>chat_bubble_outline</i>
-                            <span>
+                            <span
+                              class={
+                                repliesCount() > 0
+                                  ? 'mizuna-note-action-count'
+                                  : 'mizuna-note-action-label-desktop'
+                              }
+                            >
                               {repliesCount() > 0 ? repliesCount() : t('history.show_replies')}
                             </span>
                           </button>
@@ -1194,6 +1203,7 @@ export function HistoryView() {
                             class="mizuna-note-action-chip"
                             onClick={() => handleReplyClick(note)}
                             title={t('history.reply_to')}
+                            aria-label={t('history.reply_to')}
                           >
                             <i>reply</i>
                             <span>{t('history.reply_to')}</span>
