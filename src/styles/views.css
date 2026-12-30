@@ -3009,6 +3009,8 @@ body.dark .mizuna-custom-css-warnings {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
+  min-height: 56px;
+  flex-shrink: 0;
   background: var(--surface-container);
 }
 
@@ -3234,6 +3236,7 @@ body.dark .mizuna-custom-css-warnings {
   align-items: center;
   gap: 8px;
   padding: 6px 14px 4px;
+  flex-shrink: 0;
   overflow-x: auto;
 }
 
@@ -3304,6 +3307,7 @@ body.dark .mizuna-custom-css-warnings {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
   margin: 0 10px 10px;
   padding: 6px 6px 6px 16px;
   border-radius: 9999px;
