@@ -804,6 +804,43 @@ export function HistoryView() {
     }
   };
 
+  const handleRepostClick = (note: MisskeyNote) => {
+    if (!isOwnNote(note)) {
+      void copyNoteToComposer(note);
+      return;
+    }
+    openDialog({
+      title: '再投稿の方法を選択',
+      icon: 'content_copy',
+      tone: 'primary',
+      contentText:
+        '元の投稿を残したままコピーして投稿するか、新しい投稿の送信成功後に元の投稿を削除するかを選べます。',
+      buttons: [
+        {
+          label: t('common.cancel'),
+          variant: 'text',
+          onClick: () => closeDialog(),
+        },
+        {
+          label: 'コピーして投稿',
+          variant: 'border',
+          onClick: () => {
+            closeDialog();
+            void copyNoteToComposer(note);
+          },
+        },
+        {
+          label: '元投稿を削除して再投稿',
+          variant: 'error',
+          onClick: () => {
+            closeDialog();
+            void copyNoteToComposer(note, { deleteOriginalAfterPost: true });
+          },
+        },
+      ],
+    });
+  };
+
   const handleDeleteNoteClick = (note: MisskeyNote) => {
     openDialog({
       title: t('history.delete_confirm_title'),
@@ -1214,7 +1251,7 @@ export function HistoryView() {
                             <button
                               type="button"
                               class="mizuna-note-action-chip"
-                              onClick={() => void copyNoteToComposer(note)}
+                              onClick={() => handleRepostClick(note)}
                               title="コピーして再投稿"
                               aria-label="コピーして再投稿"
                             >

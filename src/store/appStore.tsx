@@ -35,6 +35,7 @@ import {
   type PollExpirationMode,
 } from '../db/database';
 import {
+  deleteBlueskyPost,
   fetchBlueskyProfile,
 } from '../services/blueskyApi';
 import {
@@ -43,6 +44,7 @@ import {
 } from '../services/blueskyOAuth';
 import {
   buildMastodonAuthorizeUrl,
+  deleteMastodonStatus,
   exchangeMastodonCode,
   fetchMastodonProfile,
   normalizeMastodonHost,
@@ -51,6 +53,7 @@ import {
 import {
   checkMiAuthSession,
   checkServerExists,
+  deleteMisskeyNote,
   fetchLatestAccountInfo,
   fetchLatestReleaseNote,
   MisskeyApiError,
@@ -324,8 +327,14 @@ interface AppContextValue {
   replyTargetNote: Accessor<MisskeyNote | null>;
   setReplyTargetNote: Setter<MisskeyNote | null>;
   startReply: (note: MisskeyNote) => void;
-  copyNoteToComposer: (note: MisskeyNote) => Promise<boolean>;
+  copyNoteToComposer: (
+    note: MisskeyNote,
+    options?: { deleteOriginalAfterPost?: boolean }
+  ) => Promise<boolean>;
   cancelReply: () => void;
+  repostDeleteTarget: Accessor<RepostDeleteTarget | null>;
+  cancelRepostDelete: () => void;
+  completeRepostDeleteIfNeeded: () => Promise<void>;
 
   // セッション内投稿失敗アカウント追跡
   failedPostAccountIds: Accessor<number[]>;
@@ -333,6 +342,12 @@ interface AppContextValue {
 
   // 多言語対応 (i18n)
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
+}
+
+export interface RepostDeleteTarget {
+  noteId: string;
+  accountId: number;
+  summary: string;
 }
 
 const AppContext = createContext<AppContextValue>();
@@ -428,6 +443,8 @@ export function AppProvider(props: { children: JSX.Element }) {
 
   // リプライ状態 (返信先ノート)
   const [replyTargetNote, setReplyTargetNote] = createSignal<MisskeyNote | null>(null);
+  // 元投稿削除付き再投稿ターゲット
+  const [repostDeleteTarget, setRepostDeleteTarget] = createSignal<RepostDeleteTarget | null>(null);
   // チャンネル投稿先 (Misskey)
   const [selectedChannel, setSelectedChannel] = createSignal<MisskeyChannel | null>(null);
 
@@ -2215,6 +2232,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     setCwText('');
     setNoteText('');
     setReplyTargetNote(null);
+    setRepostDeleteTarget(null);
     setSelectedChannel(null);
     setBlueskyLabels([]);
     resetPollState();
@@ -2265,7 +2283,35 @@ export function AppProvider(props: { children: JSX.Element }) {
     showToast(`@${note.user.username} への返信`, 'info');
   };
 
-  const applyCopiedNoteToComposer = (note: MisskeyNote) => {
+  const cancelRepostDelete = () => {
+    setRepostDeleteTarget(null);
+  };
+
+  const completeRepostDeleteIfNeeded = async (): Promise<void> => {
+    const target = repostDeleteTarget();
+    if (!target) return;
+    setRepostDeleteTarget(null);
+    const acc = accounts().find((a) => a.id === target.accountId);
+    if (!acc) return;
+    try {
+      if (isBlueskyAccount(acc)) {
+        await deleteBlueskyPost(acc, target.noteId);
+      } else if (isMastodonAccount(acc)) {
+        await deleteMastodonStatus(acc, target.noteId);
+      } else {
+        await deleteMisskeyNote(acc, target.noteId);
+      }
+      showToast('元の投稿を削除しました', 'info');
+    } catch (err) {
+      console.error('Failed to delete original note after repost:', err);
+      showToast('再投稿は完了しましたが、元の投稿の削除に失敗しました', 'warning');
+    }
+  };
+
+  const applyCopiedNoteToComposer = (
+    note: MisskeyNote,
+    options?: { deleteOriginalAfterPost?: boolean }
+  ) => {
     clearNoteForm(false);
     setNoteText(note.text || '');
     if (note.cw) {
@@ -2295,11 +2341,32 @@ export function AppProvider(props: { children: JSX.Element }) {
       addAttachedDriveFiles(note.files);
     }
 
+    if (options?.deleteOriginalAfterPost && user?.id !== undefined) {
+      const summary = note.cw
+        ? `[CW] ${note.cw}`
+        : note.text || '（添付画像またはファイル）';
+      setRepostDeleteTarget({
+        noteId: note.id,
+        accountId: user.id,
+        summary,
+      });
+    } else {
+      setRepostDeleteTarget(null);
+    }
+
     setCurrentViewInternal('note');
-    showToast('投稿内容をノート欄にコピーしました', 'success');
+    showToast(
+      options?.deleteOriginalAfterPost
+        ? '送信成功時に元の投稿を削除します'
+        : '投稿内容をノート欄にコピーしました',
+      options?.deleteOriginalAfterPost ? 'info' : 'success'
+    );
   };
 
-  const copyNoteToComposer = async (note: MisskeyNote): Promise<boolean> => {
+  const copyNoteToComposer = async (
+    note: MisskeyNote,
+    options?: { deleteOriginalAfterPost?: boolean }
+  ): Promise<boolean> => {
     const hasCurrentContent =
       noteText().trim().length > 0 ||
       cwText().trim().length > 0 ||
@@ -2333,7 +2400,7 @@ export function AppProvider(props: { children: JSX.Element }) {
               variant: 'fill',
               onClick: () => {
                 closeDialog();
-                applyCopiedNoteToComposer(note);
+                applyCopiedNoteToComposer(note, options);
                 resolve(true);
               },
             },
@@ -2342,7 +2409,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       });
     }
 
-    applyCopiedNoteToComposer(note);
+    applyCopiedNoteToComposer(note, options);
     return true;
   };
 
@@ -3368,6 +3435,9 @@ export function AppProvider(props: { children: JSX.Element }) {
     startReply,
     copyNoteToComposer,
     cancelReply,
+    repostDeleteTarget,
+    cancelRepostDelete,
+    completeRepostDeleteIfNeeded,
     failedPostAccountIds,
     setFailedPostAccountIds,
     t,

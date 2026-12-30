@@ -176,6 +176,9 @@ export function NoteView() {
     setPendingOpenDraftsModal,
     replyTargetNote,
     cancelReply,
+    repostDeleteTarget,
+    cancelRepostDelete,
+    completeRepostDeleteIfNeeded,
     failedPostAccountIds,
     setFailedPostAccountIds,
     showToast,
@@ -1751,6 +1754,7 @@ export function NoteView() {
         setUploadFolderId(null);
         setMultiAccountIds([]);
         cancelReply();
+        await completeRepostDeleteIfNeeded();
         setShowPreview(false);
         if (fileInputRef) {
           fileInputRef.value = '';
@@ -1798,6 +1802,7 @@ export function NoteView() {
           clearNoteForm(false);
           setMultiAccountIds([]);
           cancelReply();
+          await completeRepostDeleteIfNeeded();
           setShowPreview(false);
           if (fileInputRef) {
             fileInputRef.value = '';
@@ -2639,6 +2644,30 @@ export function NoteView() {
                 onClick={cancelReply}
                 title={t('history.cancel_reply')}
                 aria-label={t('history.cancel_reply')}
+              >
+                <i>close</i>
+              </button>
+            </div>
+          )}
+        </Show>
+
+        {/* 元投稿削除付き再投稿バナー */}
+        <Show when={repostDeleteTarget()} keyed>
+          {(target) => (
+            <div class="mizuna-reply-target-card" role="status">
+              <div class="mizuna-reply-target-main">
+                <i class="mizuna-reply-target-icon">delete_sweep</i>
+                <div class="mizuna-reply-target-content">
+                  <span class="mizuna-reply-target-user">元投稿を削除して再投稿（送信成功時に削除）</span>
+                  <p class="mizuna-reply-target-text">{target.summary}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="mizuna-reply-cancel-btn"
+                onClick={cancelRepostDelete}
+                title="元投稿の削除をキャンセル"
+                aria-label="元投稿の削除をキャンセル"
               >
                 <i>close</i>
               </button>
