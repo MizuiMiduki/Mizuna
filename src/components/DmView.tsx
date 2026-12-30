@@ -1,17 +1,19 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 import { isBlueskyAccount, isMastodonAccount } from '../db/database';
 import { sendBlueskyDirectMessage } from '../services/blueskyApi';
 import {
-  fetchDmRoomMessages,
+  DM_PAGE_SIZE,
+  fetchDmRoomMessagesPage,
   fetchIncomingDmConversations,
   searchDmRecipients,
   stripSelfMentionsFromDmText,
+  type DmMediaItem,
   type DmRecipient,
   type DmThreadConversation,
   type DmThreadMessage,
 } from '../services/dmService';
 import { createMastodonStatus } from '../services/mastodonApi';
-import { createMisskeyNote } from '../services/misskeyApi';
+import { createMisskeyNote, uploadImagesToDrive } from '../services/misskeyApi';
 import { useApp } from '../store/appStore';
 import { animateViewEnter } from '../utils/animation';
 import { getDisplayAvatarUrl } from '../utils/image';
@@ -137,7 +139,9 @@ export function DmView() {
   } = useApp();
 
   let containerRef: HTMLDivElement | undefined;
+  let roomCanvasRef: HTMLDivElement | undefined;
   let threadEndRef: HTMLDivElement | undefined;
+  let fileInputRef: HTMLInputElement | undefined;
   let searchTimer: number | undefined;
 
   const [conversations, setConversations] = createSignal<DmThreadConversation[]>([]);
@@ -147,17 +151,74 @@ export function DmView() {
   const [isSearching, setIsSearching] = createSignal(false);
   const [searchError, setSearchError] = createSignal<string | null>(null);
   const [isLoadingInbox, setIsLoadingInbox] = createSignal(false);
+  const [visibleCount, setVisibleCount] = createSignal(DM_PAGE_SIZE);
+  const [olderCursor, setOlderCursor] = createSignal<string | undefined>(undefined);
+  const [hasMoreOlder, setHasMoreOlder] = createSignal(false);
+  const [isLoadingOlder, setIsLoadingOlder] = createSignal(false);
   const [messageText, setMessageText] = createSignal('');
+  const [attachedFiles, setAttachedFiles] = createSignal<
+    Array<{ file: File; previewUrl: string; isVideo: boolean }>
+  >([]);
   const [isSending, setIsSending] = createSignal(false);
+  const [keyboardRoomHeight, setKeyboardRoomHeight] = createSignal<number | null>(null);
+  let baseViewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
+
+  const syncDmKeyboardState = () => {
+    if (typeof window === 'undefined') return;
+    const vv = window.visualViewport;
+    const currentH = vv ? vv.height : window.innerHeight;
+    if (currentH > baseViewportHeight) {
+      baseViewportHeight = currentH;
+    }
+    const isFocusedInDm = document.activeElement?.id === 'dm_message_input';
+    const isShrunk = currentH < baseViewportHeight * 0.82;
+    const isKeyboardActive = Boolean(activePartner()) && (isShrunk || (isFocusedInDm && window.innerWidth <= 768));
+
+    if (isKeyboardActive) {
+      document.documentElement.classList.add('mizuna-dm-keyboard-open');
+      setKeyboardRoomHeight(Math.max(200, Math.round(currentH - 86)));
+    } else {
+      document.documentElement.classList.remove('mizuna-dm-keyboard-open');
+      setKeyboardRoomHeight(null);
+      if (window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+    }
+  };
 
   onSettled(() => {
     animateViewEnter(containerRef);
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', syncDmKeyboardState);
+      vv.addEventListener('scroll', syncDmKeyboardState);
+    }
+    window.addEventListener('resize', syncDmKeyboardState);
   });
+
+  const revokeAttachmentUrls = () => {
+    for (const item of untrack(attachedFiles)) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  };
+
+  const clearAttachments = () => {
+    revokeAttachmentUrls();
+    setAttachedFiles([]);
+  };
 
   onCleanup(() => {
     if (searchTimer !== undefined) {
       window.clearTimeout(searchTimer);
     }
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.removeEventListener('resize', syncDmKeyboardState);
+      vv.removeEventListener('scroll', syncDmKeyboardState);
+    }
+    window.removeEventListener('resize', syncDmKeyboardState);
+    document.documentElement.classList.remove('mizuna-dm-keyboard-open');
+    revokeAttachmentUrls();
   });
 
   const needsBlueskyReauth = createMemo(() => {
@@ -198,6 +259,7 @@ export function DmView() {
       setSearchResults([]);
       setSearchError(null);
       setMessageText('');
+      clearAttachments();
       if (accId !== undefined) {
         void loadIncomingDms(true);
       }
@@ -208,7 +270,14 @@ export function DmView() {
   createEffect(
     () => Boolean(activePartner()),
     (inRoom) => {
-      if (!inRoom) return;
+      if (!inRoom) {
+        document.documentElement.classList.remove('mizuna-dm-keyboard-open');
+        setKeyboardRoomHeight(null);
+        if (typeof window !== 'undefined' && window.scrollY !== 0) {
+          window.scrollTo(0, 0);
+        }
+        return;
+      }
       return pushModalBackHandler(() => {
         setActivePartner(null);
       });
@@ -222,11 +291,26 @@ export function DmView() {
   });
 
   const activeMessages = createMemo(() => activeConversation()?.messages ?? []);
+  const displayedMessages = createMemo(() => {
+    const msgs = activeMessages();
+    const count = visibleCount();
+    return msgs.length <= count ? msgs : msgs.slice(msgs.length - count);
+  });
 
-  const scrollThreadToBottom = () => {
+  const scrollThreadToBottom = (instant = false) => {
     requestAnimationFrame(() => {
+      if (roomCanvasRef) {
+        if (instant) {
+          roomCanvasRef.scrollTop = roomCanvasRef.scrollHeight;
+        } else if (typeof roomCanvasRef.scrollTo === 'function') {
+          roomCanvasRef.scrollTo({ top: roomCanvasRef.scrollHeight, behavior: 'smooth' });
+        } else {
+          roomCanvasRef.scrollTop = roomCanvasRef.scrollHeight;
+        }
+        return;
+      }
       if (threadEndRef && typeof threadEndRef.scrollIntoView === 'function') {
-        threadEndRef.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        threadEndRef.scrollIntoView({ behavior: instant ? 'auto' : 'smooth', block: 'end' });
       }
     });
   };
@@ -279,19 +363,83 @@ export function DmView() {
     const convo = conversations().find((c) => c.partner.id === partner.id);
     if (!convo) return;
     try {
-      const roomMsgs = await fetchDmRoomMessages(acc, convo);
+      const page = await fetchDmRoomMessagesPage(acc, convo, { limit: DM_PAGE_SIZE });
+      setOlderCursor(page.cursor);
+      setHasMoreOlder(page.hasMore);
       setConversations((prev) => {
         const next = prev.map((c) =>
           c.partner.id === partner.id
-            ? { ...c, messages: mergeMessages(c.messages, roomMsgs), unread: false }
+            ? { ...c, messages: mergeMessages(c.messages, page.messages), unread: false }
             : c
         );
         saveAccountConversations(acc.id, next);
         return next;
       });
-      scrollThreadToBottom();
+      scrollThreadToBottom(false);
     } catch {
       // ignore room fetch errors
+    }
+  };
+
+  const loadOlderMessages = async () => {
+    const acc = currentUser();
+    const partner = activePartner();
+    const convo = activeConversation();
+    const canvas = roomCanvasRef;
+    if (!acc || !partner || !convo) return;
+
+    const prevScrollHeight = canvas?.scrollHeight ?? 0;
+    const prevScrollTop = canvas?.scrollTop ?? 0;
+
+    // 1. ローカルに未表示の古いメッセージがあれば通信せずに展開
+    if (convo.messages.length > visibleCount()) {
+      setVisibleCount((c) => c + DM_PAGE_SIZE);
+      requestAnimationFrame(() => {
+        if (canvas) {
+          canvas.scrollTop = prevScrollTop + (canvas.scrollHeight - prevScrollHeight);
+        }
+      });
+      return;
+    }
+
+    // 2. サーバーにさらに古いメッセージがあればページング取得
+    if (!hasMoreOlder() || isLoadingOlder()) return;
+    setIsLoadingOlder(true);
+    try {
+      const page = await fetchDmRoomMessagesPage(acc, convo, {
+        limit: DM_PAGE_SIZE,
+        cursor: olderCursor(),
+      });
+      setOlderCursor(page.cursor);
+      setHasMoreOlder(page.hasMore);
+      if (page.messages.length > 0) {
+        setConversations((prev) => {
+          const next = prev.map((c) =>
+            c.partner.id === partner.id
+              ? { ...c, messages: mergeMessages(c.messages, page.messages) }
+              : c
+          );
+          saveAccountConversations(acc.id, next);
+          return next;
+        });
+        setVisibleCount((c) => c + page.messages.length);
+        requestAnimationFrame(() => {
+          if (canvas) {
+            canvas.scrollTop = prevScrollTop + (canvas.scrollHeight - prevScrollHeight);
+          }
+        });
+      }
+    } catch {
+      // ignore pagination errors
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  };
+
+  const handleRoomScroll = (e: Event) => {
+    const el = e.currentTarget as HTMLDivElement;
+    if (el.scrollTop <= 48) {
+      void loadOlderMessages();
     }
   };
 
@@ -300,26 +448,61 @@ export function DmView() {
     setSearchQuery('');
     setSearchResults([]);
     setSearchError(null);
-    scrollThreadToBottom();
+    setVisibleCount(DM_PAGE_SIZE);
+    setOlderCursor(undefined);
+    setIsLoadingOlder(false);
+    clearAttachments();
 
     const acc = currentUser();
     const convo = conversations().find((c) => c.partner.id === partner.id);
-    if (acc && convo && (convo.convoId || convo.lastStatusId)) {
-      void fetchDmRoomMessages(acc, convo)
-        .then((roomMsgs) => {
+    setHasMoreOlder(Boolean(acc && !isMastodonAccount(acc)));
+    scrollThreadToBottom(true);
+
+    if (acc && convo && (convo.convoId || convo.lastStatusId || !isBlueskyAccount(acc))) {
+      void fetchDmRoomMessagesPage(acc, convo, { limit: DM_PAGE_SIZE })
+        .then((page) => {
+          setOlderCursor(page.cursor);
+          setHasMoreOlder(page.hasMore);
           setConversations((prev) => {
             const next = prev.map((c) =>
               c.partner.id === partner.id
-                ? { ...c, messages: mergeMessages(c.messages, roomMsgs), unread: false }
+                ? { ...c, messages: mergeMessages(c.messages, page.messages), unread: false }
                 : c
             );
             saveAccountConversations(acc.id, next);
             return next;
           });
-          scrollThreadToBottom();
+          scrollThreadToBottom(true);
         })
         .catch(() => {});
     }
+  };
+
+  const handleFileSelect = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const current = attachedFiles();
+    const remaining = Math.max(0, 4 - current.length);
+    if (remaining === 0) {
+      showToast('添付できるファイルは最大 4 件までです', 'warning');
+      return;
+    }
+    const added = Array.from(files)
+      .slice(0, remaining)
+      .map((file) => ({
+        file,
+        previewUrl: URL.createObjectURL(file),
+        isVideo: file.type.startsWith('video/'),
+      }));
+    setAttachedFiles([...current, ...added]);
+  };
+
+  const removeAttachment = (index: number) => {
+    const current = attachedFiles();
+    const target = current[index];
+    if (target) {
+      URL.revokeObjectURL(target.previewUrl);
+    }
+    setAttachedFiles(current.filter((_, i) => i !== index));
   };
 
   const handleSend = async (e?: Event) => {
@@ -329,25 +512,71 @@ export function DmView() {
     if (!acc || !partner || isSending()) return;
 
     const body = messageText().trim();
-    if (!body) return;
+    const attachments = attachedFiles();
+    if (!body && attachments.length === 0) return;
 
     if (needsBlueskyReauth()) {
       showToast('Bluesky DM を送信するには再認証が必要です', 'warning');
       return;
     }
 
+    if (isBlueskyAccount(acc) && attachments.length > 0) {
+      showToast('Bluesky の DM はテキスト送信のみ対応しています', 'warning');
+      return;
+    }
+
     setIsSending(true);
     try {
+      const filesToSend = attachments.map((a) => a.file);
+      let sentMedia: DmMediaItem[] | undefined;
+
       if (isBlueskyAccount(acc)) {
         await sendBlueskyDirectMessage(acc, body, [partner.id], { appendFromMizuna: false });
       } else if (isMastodonAccount(acc)) {
-        await createMastodonStatus(acc, body, null, 'specified', false, {
+        const res = await createMastodonStatus(acc, body, null, 'specified', false, {
+          files: filesToSend.length > 0 ? filesToSend : undefined,
           dmRecipientAccts: [partner.acct],
         });
+        if (res.files && res.files.length > 0) {
+          sentMedia = res.files.map((f) => ({
+            url: f.url,
+            thumbnailUrl: f.thumbnailUrl || f.url,
+            type: f.type,
+            name: f.name,
+          }));
+        }
       } else {
-        await createMisskeyNote(acc, body, null, 'specified', false, undefined, undefined, {
-          visibleUserIds: [partner.id],
-        });
+        const fileIds =
+          filesToSend.length > 0 ? await uploadImagesToDrive(filesToSend, acc) : undefined;
+        const created = await createMisskeyNote(
+          acc,
+          body,
+          null,
+          'specified',
+          false,
+          fileIds,
+          undefined,
+          {
+            visibleUserIds: [partner.id],
+          }
+        );
+        if (created.files && created.files.length > 0) {
+          sentMedia = created.files.map((f) => ({
+            url: f.url,
+            thumbnailUrl: f.thumbnailUrl || f.url,
+            type: f.type,
+            name: f.name,
+          }));
+        }
+      }
+
+      if (!sentMedia && attachments.length > 0) {
+        sentMedia = attachments.map((a) => ({
+          url: a.previewUrl,
+          thumbnailUrl: a.previewUrl,
+          type: a.file.type,
+          name: a.file.name,
+        }));
       }
 
       const now = new Date().toISOString();
@@ -356,6 +585,7 @@ export function DmView() {
         text: body,
         createdAt: now,
         isMine: true,
+        media: sentMedia,
       };
 
       setConversations((prev) => {
@@ -378,6 +608,11 @@ export function DmView() {
       });
 
       setMessageText('');
+      if (sentMedia?.every((m) => !m.url.startsWith('blob:'))) {
+        clearAttachments();
+      } else {
+        setAttachedFiles([]);
+      }
       scrollThreadToBottom();
     } catch (err: any) {
       console.error('Failed to send DM:', err);
@@ -546,7 +781,8 @@ export function DmView() {
                             </div>
                             <span class="mizuna-dm-row-sub">
                               {lastMsg()
-                                ? stripSelfMentionsFromDmText(lastMsg()!.text, currentUser())
+                                ? stripSelfMentionsFromDmText(lastMsg()!.text, currentUser()) ||
+                                  (lastMsg()!.media?.length ? '（画像・ファイル）' : '')
                                 : convo.partner.acct}
                             </span>
                           </div>
@@ -570,7 +806,14 @@ export function DmView() {
           /* =========================================
              2. トークルーム画面 (LINE/Messenger × M3E)
              ========================================= */
-          <div class="mizuna-dm-room">
+          <div
+            class="mizuna-dm-room"
+            style={
+              keyboardRoomHeight() !== null
+                ? { height: `${keyboardRoomHeight()}px` }
+                : undefined
+            }
+          >
             {/* トークヘッダー */}
             <div class="mizuna-dm-room-bar">
               <button
@@ -604,9 +847,13 @@ export function DmView() {
             </div>
 
             {/* チャットバブルエリア */}
-            <div class="mizuna-dm-room-canvas">
+            <div
+              ref={roomCanvasRef}
+              class="mizuna-dm-room-canvas"
+              onScroll={handleRoomScroll}
+            >
               <Show
-                when={activeMessages().length > 0}
+                when={displayedMessages().length > 0}
                 fallback={
                   <div class="mizuna-dm-room-intro">
                     <img
@@ -622,8 +869,14 @@ export function DmView() {
                   </div>
                 }
               >
+                <Show when={isLoadingOlder()}>
+                  <div class="mizuna-dm-older-status">
+                    <div class="mizuna-spinner small" />
+                    <span>過去のメッセージを読み込み中...</span>
+                  </div>
+                </Show>
                 <div class="mizuna-dm-bubble-list">
-                  <For each={activeMessages()}>
+                  <For each={displayedMessages()}>
                     {(msg) => (
                       <div class={`mizuna-dm-bubble-row ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
                         <Show when={msg.isMine}>
@@ -635,11 +888,46 @@ export function DmView() {
                           </span>
                         </Show>
                         <div class={`mizuna-dm-bubble ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
-                          <p class="mizuna-dm-bubble-text">
-                            {renderDmTextWithLinks(
-                              stripSelfMentionsFromDmText(msg.text, currentUser())
-                            )}
-                          </p>
+                          <Show when={msg.media && msg.media.length > 0}>
+                            <div class="mizuna-dm-bubble-media">
+                              <For each={msg.media}>
+                                {(mediaItem) => (
+                                  <Show
+                                    when={mediaItem.type?.startsWith('video/')}
+                                    fallback={
+                                      <a
+                                        href={mediaItem.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="mizuna-dm-media-link"
+                                      >
+                                        <img
+                                          src={mediaItem.thumbnailUrl || mediaItem.url}
+                                          alt={mediaItem.name || '添付画像'}
+                                          class="mizuna-dm-media-img"
+                                          loading="lazy"
+                                        />
+                                      </a>
+                                    }
+                                  >
+                                    <video
+                                      src={mediaItem.url}
+                                      controls
+                                      playsinline
+                                      class="mizuna-dm-media-video"
+                                    />
+                                  </Show>
+                                )}
+                              </For>
+                            </div>
+                          </Show>
+                          <Show when={msg.text.trim().length > 0}>
+                            <p class="mizuna-dm-bubble-text">
+                              {renderDmTextWithLinks(
+                                stripSelfMentionsFromDmText(msg.text, currentUser())
+                              )}
+                            </p>
+                          </Show>
                         </div>
                         <Show when={!msg.isMine}>
                           <span class="mizuna-dm-bubble-time">
@@ -657,8 +945,59 @@ export function DmView() {
               <div ref={threadEndRef} />
             </div>
 
+            {/* 添付ファイルプレビュー */}
+            <Show when={attachedFiles().length > 0}>
+              <div class="mizuna-dm-attachments">
+                <For each={attachedFiles()}>
+                  {(item, idx) => (
+                    <div class="mizuna-dm-attach-thumb">
+                      <Show
+                        when={item.isVideo}
+                        fallback={<img src={item.previewUrl} alt={item.file.name} />}
+                      >
+                        <video src={item.previewUrl} muted />
+                      </Show>
+                      <button
+                        type="button"
+                        class="mizuna-dm-attach-remove"
+                        aria-label="添付を削除"
+                        onClick={() => removeAttachment(idx())}
+                      >
+                        <i>close</i>
+                      </button>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </Show>
+
             {/* 下部 M3E ピル型メッセージ入力バー */}
             <form class="mizuna-dm-composer" onSubmit={handleSend}>
+              <Show when={!isBlueskyAccount(currentUser())}>
+                <input
+                  ref={fileInputRef}
+                  id="dm_file_input"
+                  type="file"
+                  accept="image/*,video/*"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    handleFileSelect(e.currentTarget.files);
+                    e.currentTarget.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  id="dm_attach_btn"
+                  class="mizuna-dm-attach-btn"
+                  aria-label="画像や動画を添付"
+                  title="画像や動画を添付"
+                  disabled={isSending() || attachedFiles().length >= 4}
+                  onClick={() => fileInputRef?.click()}
+                >
+                  <i>add_photo_alternate</i>
+                </button>
+              </Show>
               <textarea
                 id="dm_message_input"
                 class="mizuna-dm-textarea"
@@ -673,6 +1012,21 @@ export function DmView() {
                   el.style.height = `${nextHeight}px`;
                   el.style.overflowY = el.scrollHeight > 96 ? 'auto' : 'hidden';
                 }}
+                onFocus={() => {
+                  syncDmKeyboardState();
+                  window.setTimeout(() => {
+                    syncDmKeyboardState();
+                    scrollThreadToBottom(true);
+                  }, 120);
+                }}
+                onBlur={() => {
+                  window.setTimeout(() => {
+                    syncDmKeyboardState();
+                    if (typeof window !== 'undefined') {
+                      window.scrollTo(0, 0);
+                    }
+                  }, 80);
+                }}
                 onKeyDown={(e) => {
                   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                     e.preventDefault();
@@ -685,7 +1039,11 @@ export function DmView() {
                 type="submit"
                 id="dm_send_btn"
                 class="mizuna-dm-send-fab"
-                disabled={isSending() || !messageText().trim() || needsBlueskyReauth()}
+                disabled={
+                  isSending() ||
+                  (!messageText().trim() && attachedFiles().length === 0) ||
+                  needsBlueskyReauth()
+                }
                 aria-label="DM を送信"
               >
                 <i>{isSending() ? 'hourglass_top' : 'send'}</i>

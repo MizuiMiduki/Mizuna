@@ -8,6 +8,13 @@ import {
 import { fetchMyUserId, fetchUserMentions } from './misskeyApi';
 
 const BSKY_CHAT_PROXY = 'did:web:api.bsky.chat#bsky_chat';
+export const DM_PAGE_SIZE = 15;
+
+export interface DmRoomMessagesPage {
+  messages: DmThreadMessage[];
+  cursor?: string;
+  hasMore: boolean;
+}
 
 export interface DmRecipient {
   id: string;
@@ -17,11 +24,19 @@ export interface DmRecipient {
   avatarUrl?: string;
 }
 
+export interface DmMediaItem {
+  url: string;
+  thumbnailUrl?: string;
+  type?: string;
+  name?: string;
+}
+
 export interface DmThreadMessage {
   id: string;
   text: string;
   createdAt: string;
   isMine: boolean;
+  media?: DmMediaItem[];
 }
 
 export interface DmThreadConversation {
@@ -270,6 +285,12 @@ export async function fetchIncomingDmConversations(
         created_at?: string;
         content?: string;
         account?: { username?: string; acct?: string };
+        media_attachments?: Array<{
+          url?: string;
+          preview_url?: string;
+          type?: string;
+          description?: string | null;
+        }>;
       } | null;
     }>;
 
@@ -291,13 +312,22 @@ export async function fetchIncomingDmConversations(
       const rawText = last?.content ? stripMastodonHtml(last.content) : '';
       const text = rawText ? stripSelfMentionsFromDmText(rawText, account) : '';
       const senderAcct = (last?.account?.acct || last?.account?.username || '').toLowerCase();
+      const media: DmMediaItem[] = (last?.media_attachments ?? [])
+        .filter((m) => Boolean(m.url))
+        .map((m) => ({
+          url: m.url!,
+          thumbnailUrl: m.preview_url || m.url!,
+          type: m.type === 'video' || m.type === 'gifv' ? 'video/mp4' : 'image/jpeg',
+          name: m.description || undefined,
+        }));
       const messages: DmThreadMessage[] = last?.id
         ? [
             {
               id: last.id,
-              text: text || '（添付ファイル）',
+              text: text || (media.length > 0 ? '' : '（添付ファイル）'),
               createdAt: last.created_at || new Date().toISOString(),
               isMine: senderAcct === myAcctLower,
+              media: media.length > 0 ? media : undefined,
             },
           ]
         : [];
@@ -314,7 +344,7 @@ export async function fetchIncomingDmConversations(
 
   // Misskey: /api/notes/mentions から visibility === 'specified' を抽出
   const myId = await fetchMyUserId(account);
-  const mentions = await fetchUserMentions(account, { limit: 30 });
+  const mentions = await fetchUserMentions(account, { limit: DM_PAGE_SIZE });
   const dmNotes = mentions.filter((n) => n.visibility === 'specified');
 
   const grouped = new Map<string, DmThreadConversation>();
@@ -330,12 +360,23 @@ export async function fetchIncomingDmConversations(
       name: u.name || u.username,
       avatarUrl: u.avatarUrl,
     };
-    const rawBody = note.cw ? `[CW: ${note.cw}]\n${note.text || ''}` : note.text || '（添付ファイル）';
+    const media: DmMediaItem[] = (note.files ?? [])
+      .filter((f) => Boolean(f.url))
+      .map((f) => ({
+        url: f.url,
+        thumbnailUrl: f.thumbnailUrl || f.url,
+        type: f.type,
+        name: f.name,
+      }));
+    const rawBody = note.cw
+      ? `[CW: ${note.cw}]\n${note.text || ''}`
+      : note.text || (media.length > 0 ? '' : '（添付ファイル）');
     const msg: DmThreadMessage = {
       id: note.id,
-      text: stripSelfMentionsFromDmText(rawBody, account),
+      text: rawBody ? stripSelfMentionsFromDmText(rawBody, account) : '',
       createdAt: note.createdAt,
       isMine: false,
+      media: media.length > 0 ? media : undefined,
     };
     const existing = grouped.get(partner.id);
     if (existing) {
@@ -359,17 +400,21 @@ export async function fetchIncomingDmConversations(
 }
 
 /**
- * 特定トークルームのメッセージ履歴を取得する（Bluesky / Mastodon 対応）
+ * 特定トークルームのメッセージ履歴をページング取得する（Bluesky / Mastodon / Misskey 対応）
  */
-export async function fetchDmRoomMessages(
+export async function fetchDmRoomMessagesPage(
   account: AccountRecord,
-  convo: DmThreadConversation
-): Promise<DmThreadMessage[]> {
+  convo: DmThreadConversation,
+  options?: { limit?: number; cursor?: string }
+): Promise<DmRoomMessagesPage> {
+  const limit = options?.limit ?? DM_PAGE_SIZE;
+
   if (isBlueskyAccount(account) && convo.convoId) {
     const myDid = account.did || account.username;
+    const cursorParam = options?.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : '';
     const res = await fetchBlueskyWithAuth(
       account,
-      `/xrpc/chat.bsky.convo.getMessages?convoId=${encodeURIComponent(convo.convoId)}&limit=30`,
+      `/xrpc/chat.bsky.convo.getMessages?convoId=${encodeURIComponent(convo.convoId)}&limit=${limit}${cursorParam}`,
       {
         method: 'GET',
         headers: {
@@ -377,8 +422,11 @@ export async function fetchDmRoomMessages(
         },
       }
     );
-    if (!res.ok) return convo.messages;
+    if (!res.ok) {
+      return { messages: options?.cursor ? [] : convo.messages, hasMore: false };
+    }
     const data = (await res.json()) as {
+      cursor?: string;
       messages?: Array<{
         id?: string;
         text?: string;
@@ -386,7 +434,7 @@ export async function fetchDmRoomMessages(
         sender?: { did?: string };
       }>;
     };
-    return (data.messages ?? [])
+    const messages = (data.messages ?? [])
       .filter((m) => Boolean(m.id && m.text))
       .map((m) => ({
         id: m.id!,
@@ -395,23 +443,98 @@ export async function fetchDmRoomMessages(
         isMine: m.sender?.did === myDid,
       }))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+    return {
+      messages,
+      cursor: data.cursor,
+      hasMore: Boolean(data.cursor && messages.length > 0),
+    };
   }
 
-  if (isMastodonAccount(account) && convo.lastStatusId) {
+  if (isMastodonAccount(account)) {
+    if (options?.cursor || !convo.lastStatusId) {
+      return { messages: [], hasMore: false };
+    }
     const myAcctLower = account.username.toLowerCase();
     const all = await fetchMastodonStatusContext(account, convo.lastStatusId);
-    const mapped = all.map((n) => ({
-      id: n.id,
-      text: stripSelfMentionsFromDmText(n.text || '（添付ファイル）', account),
-      createdAt: n.createdAt,
-      isMine: n.user.username.toLowerCase() === myAcctLower,
-    }));
-    const existingIds = new Set(mapped.map((m) => m.id));
-    for (const m of convo.messages) {
-      if (!existingIds.has(m.id)) mapped.push(m);
-    }
-    return mapped.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const mapped = all.map((n) => {
+      const media: DmMediaItem[] = (n.files ?? [])
+        .filter((f) => Boolean(f.url))
+        .map((f) => ({
+          url: f.url,
+          thumbnailUrl: f.thumbnailUrl || f.url,
+          type: f.type,
+          name: f.name,
+        }));
+      return {
+        id: n.id,
+        text: n.text
+          ? stripSelfMentionsFromDmText(n.text, account)
+          : media.length > 0
+          ? ''
+          : '（添付ファイル）',
+        createdAt: n.createdAt,
+        isMine: n.user.username.toLowerCase() === myAcctLower,
+        media: media.length > 0 ? media : undefined,
+      };
+    });
+    return {
+      messages: mapped.sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      hasMore: false,
+    };
   }
 
-  return convo.messages;
+  // Misskey: untilId で過去のメンションから指定相手との DM を順に取得
+  const mentions = await fetchUserMentions(account, {
+    limit,
+    untilId: options?.cursor,
+  });
+  const partnerMessages: DmThreadMessage[] = mentions
+    .filter((n) => n.visibility === 'specified' && n.userId === convo.partner.id)
+    .map((note) => {
+      const media: DmMediaItem[] = (note.files ?? [])
+        .filter((f) => Boolean(f.url))
+        .map((f) => ({
+          url: f.url,
+          thumbnailUrl: f.thumbnailUrl || f.url,
+          type: f.type,
+          name: f.name,
+        }));
+      const rawBody = note.cw
+        ? `[CW: ${note.cw}]\n${note.text || ''}`
+        : note.text || (media.length > 0 ? '' : '（添付ファイル）');
+      return {
+        id: note.id,
+        text: rawBody ? stripSelfMentionsFromDmText(rawBody, account) : '',
+        createdAt: note.createdAt,
+        isMine: false,
+        media: media.length > 0 ? media : undefined,
+      };
+    })
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  const nextCursor =
+    mentions.length >= limit ? mentions[mentions.length - 1]?.id : undefined;
+
+  return {
+    messages: partnerMessages,
+    cursor: nextCursor,
+    hasMore: Boolean(nextCursor),
+  };
+}
+
+/**
+ * 特定トークルームのメッセージ履歴を取得する（Bluesky / Mastodon 対応）
+ */
+export async function fetchDmRoomMessages(
+  account: AccountRecord,
+  convo: DmThreadConversation
+): Promise<DmThreadMessage[]> {
+  const page = await fetchDmRoomMessagesPage(account, convo);
+  const existingIds = new Set(page.messages.map((m) => m.id));
+  const merged = [...page.messages];
+  for (const m of convo.messages) {
+    if (!existingIds.has(m.id)) merged.push(m);
+  }
+  return merged.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }

@@ -3001,7 +3001,7 @@ body.dark .mizuna-custom-css-warnings {
   background: var(--surface-container-low);
   overflow: hidden;
   height: calc(100dvh - 184px);
-  min-height: 360px;
+  min-height: 200px;
 }
 
 .mizuna-dm-room-bar {
@@ -3106,6 +3106,16 @@ body.dark .mizuna-custom-css-warnings {
   color: var(--on-surface-variant);
 }
 
+.mizuna-dm-older-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 0 10px;
+  font-size: 0.76rem;
+  color: var(--on-surface-variant);
+}
+
 .mizuna-dm-bubble-list {
   display: flex;
   flex-direction: column;
@@ -3168,6 +3178,103 @@ body.dark .mizuna-custom-css-warnings {
 
 .mizuna-dm-bubble.is-theirs .mizuna-dm-link {
   color: var(--primary);
+}
+
+.mizuna-dm-bubble-media {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.mizuna-dm-bubble-media:last-child {
+  margin-bottom: 0;
+}
+
+.mizuna-dm-media-link {
+  display: block;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.mizuna-dm-media-img,
+.mizuna-dm-media-video {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.mizuna-dm-attachments {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 4px;
+  overflow-x: auto;
+}
+
+.mizuna-dm-attach-thumb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+}
+
+.mizuna-dm-attach-thumb img,
+.mizuna-dm-attach-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mizuna-dm-attach-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.mizuna-dm-attach-remove i {
+  font-size: 14px;
+}
+
+.mizuna-dm-attach-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.mizuna-dm-attach-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mizuna-dm-attach-btn i {
+  font-size: 20px;
 }
 
 .mizuna-dm-composer {

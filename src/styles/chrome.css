@@ -17,6 +17,15 @@
   transform: translate3d(0, 0, 0);
   -webkit-transform: translate3d(0, 0, 0);
   will-change: transform;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translate3d(0, 120%, 0) !important;
 }
 
 .mizuna-floating-dock {
@@ -456,6 +465,15 @@ html.ui-size-large .mizuna-m3e-label {
   height: 100%;
   transform-origin: left center;
   will-change: transform;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translate3d(0, 120%, 0) !important;
 }
 
 .mizuna-toast-progress-bar.is-success {

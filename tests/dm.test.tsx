@@ -7,7 +7,12 @@ import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
 import { createMisskeyNote } from '../src/services/misskeyApi';
 import { createMastodonStatus } from '../src/services/mastodonApi';
 import { sendBlueskyDirectMessage } from '../src/services/blueskyApi';
-import { fetchIncomingDmConversations, stripSelfMentionsFromDmText } from '../src/services/dmService';
+import {
+  DM_PAGE_SIZE,
+  fetchDmRoomMessagesPage,
+  fetchIncomingDmConversations,
+  stripSelfMentionsFromDmText,
+} from '../src/services/dmService';
 import { hasBlueskyChatPermission } from '../src/utils/version';
 
 describe('DM Feature (v6.9.0)', () => {
@@ -405,6 +410,126 @@ describe('DM Feature (v6.9.0)', () => {
     expect(links[0].getAttribute('href')).toBe('https://example.com/info');
     expect(links[1].getAttribute('href')).toBe('https://docs.example.org');
     expect(links[0].getAttribute('target')).toBe('_blank');
+
+    fetchSpy.mockRestore();
+  });
+
+  it('DmView shows latest 15 messages first and loads older messages on upward scroll', async () => {
+    const accId = await db.account.add({
+      token: 'tok_dm_paging',
+      name: 'DM Paging',
+      username: 'paging_me',
+      address: 'misskey.dmpaging.test',
+      avatarurl: '',
+      add_mizuna_versinon: '6.9.0',
+    });
+    await db.setting.update(1, { select_user: accId as number });
+
+    const page1Notes = Array.from({ length: DM_PAGE_SIZE }, (_, idx) => {
+      const n = 20 - idx; // n=20..6 (newest 15)
+      return {
+        id: `mk_note_${n}`,
+        createdAt: `2026-12-31T00:${String(n).padStart(2, '0')}:00.000Z`,
+        text: `メッセージ ${n}`,
+        cw: null,
+        visibility: 'specified',
+        userId: 'u_alice',
+        user: { id: 'u_alice', username: 'alice', host: null, name: 'Alice', avatarUrl: '' },
+      };
+    });
+
+    const page2Notes = Array.from({ length: 5 }, (_, idx) => {
+      const n = 5 - idx; // n=5..1 (older 5)
+      return {
+        id: `mk_note_${n}`,
+        createdAt: `2026-12-31T00:${String(n).padStart(2, '0')}:00.000Z`,
+        text: `メッセージ ${n}`,
+        cw: null,
+        visibility: 'specified',
+        userId: 'u_alice',
+        user: { id: 'u_alice', username: 'alice', host: null, name: 'Alice', avatarUrl: '' },
+      };
+    });
+
+    const requestedUntilIds: Array<string | undefined> = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.endsWith('/api/i')) {
+        return new Response(JSON.stringify({ id: 'u_me', username: 'paging_me' }), { status: 200 });
+      }
+      if (url.endsWith('/api/notes/mentions')) {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        requestedUntilIds.push(body.untilId);
+        expect(body.limit).toBe(DM_PAGE_SIZE);
+        return new Response(
+          JSON.stringify(body.untilId ? page2Notes : page1Notes),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    let ctxRef: ReturnType<typeof useApp> | undefined;
+    function Probe() {
+      ctxRef = useApp();
+      return null;
+    }
+
+    const { container } = render(() => (
+      <AppProvider>
+        <Probe />
+        <DmView />
+      </AppProvider>
+    ));
+
+    await vi.waitFor(() => {
+      expect(ctxRef?.isInitializing()).toBe(false);
+      expect(container.textContent).toContain('Alice');
+    });
+
+    await fireEvent.click(container.querySelector('.mizuna-dm-convo-row') as HTMLButtonElement);
+    flush();
+
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll('.mizuna-dm-bubble-row')).toHaveLength(DM_PAGE_SIZE);
+      expect(requestedUntilIds.length).toBeGreaterThanOrEqual(2);
+    });
+    // openChatRoom 内の fetchDmRoomMessagesPage の then ブロック完了を待つ
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container.textContent).toContain('メッセージ 20');
+    expect(container.textContent).not.toContain('メッセージ 1\n');
+    expect(container.textContent).not.toContain('メッセージ 5');
+
+    // 上端へスクロールして古いページを読み込む
+    const canvas = container.querySelector('.mizuna-dm-room-canvas') as HTMLDivElement;
+    Object.defineProperty(canvas, 'scrollTop', { value: 0, writable: true });
+    await fireEvent.scroll(canvas);
+
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll('.mizuna-dm-bubble-row')).toHaveLength(20);
+    });
+    expect(requestedUntilIds).toContain('mk_note_6');
+    expect(container.textContent).toContain('メッセージ 1');
+
+    // fetchDmRoomMessagesPage 単体でも limit と cursor が効く
+    const page = await fetchDmRoomMessagesPage(
+      {
+        token: 'tok_dm_paging',
+        name: 'DM Paging',
+        username: 'paging_me',
+        address: 'misskey.dmpaging.test',
+        avatarurl: '',
+        add_mizuna_versinon: '6.9.0',
+      },
+      {
+        partner: { id: 'u_alice', username: 'alice', acct: '@alice', name: 'Alice' },
+        messages: [],
+        updatedAt: '2026-12-31T00:20:00.000Z',
+      }
+    );
+    expect(page.messages).toHaveLength(DM_PAGE_SIZE);
+    expect(page.hasMore).toBe(true);
+    expect(page.cursor).toBe('mk_note_6');
 
     fetchSpy.mockRestore();
   });
