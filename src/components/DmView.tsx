@@ -24,9 +24,7 @@ interface SentDmMessage {
 
 export function DmView() {
   const {
-    accounts,
     currentUser,
-    switchAccount,
     settings,
     showToast,
     reauthenticateAccount,
@@ -196,30 +194,13 @@ export function DmView() {
           <h2 class="mizuna-section-title">ダイレクトメッセージ</h2>
           <p class="mizuna-dm-subtitle">宛先を指定して送信専用の DM を送れます</p>
         </div>
-        <Show when={accounts().length > 1}>
-          <div class="mizuna-dm-account-select-wrap">
-            <Show when={currentUser()} keyed>
-              {(acc) => <PlatformIcon platform={getAccountPlatform(acc)} size={15} />}
-            </Show>
-            <select
-              id="dm_account_select"
-              class="mizuna-dm-account-select"
-              aria-label="DM 送信元アカウント"
-              value={String(currentUser()?.id ?? '')}
-              onChange={(e) => {
-                const id = Number(e.currentTarget.value);
-                if (!Number.isNaN(id)) void switchAccount(id, true);
-              }}
-            >
-              <For each={accounts()}>
-                {(acc) => (
-                  <option value={String(acc.id ?? '')}>
-                    @{acc.username}@{acc.address}
-                  </option>
-                )}
-              </For>
-            </select>
-          </div>
+        <Show when={currentUser()} keyed>
+          {(acc) => (
+            <div class="mizuna-dm-account-select-wrap">
+              <PlatformIcon platform={getAccountPlatform(acc)} size={15} />
+              <span class="mizuna-dm-account-select">@{acc.username}</span>
+            </div>
+          )}
         </Show>
       </div>
 
