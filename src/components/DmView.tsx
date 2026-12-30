@@ -246,6 +246,10 @@ export function DmView() {
     window.removeEventListener('resize', syncDmKeyboardState);
     document.documentElement.classList.remove('mizuna-dm-keyboard-open');
     document.documentElement.classList.remove('mizuna-dm-room-open');
+    const meta = document.querySelector('meta[name="viewport"]');
+    if (meta) {
+      meta.setAttribute('content', 'width=device-width, initial-scale=1.0, interactive-widget=overlays-content');
+    }
     revokeAttachmentUrls();
   });
 
@@ -294,11 +298,15 @@ export function DmView() {
     }
   );
 
-  // Android 戻るボタン対応：トークルームからトーク一覧へ戻る + 下部ドック非表示制御
+  // Android 戻るボタン対応：トークルームからトーク一覧へ戻る + 下部ドック非表示制御 + viewport切替
   createEffect(
     () => Boolean(activePartner()),
     (inRoom) => {
+      const meta = typeof document !== 'undefined' ? document.querySelector('meta[name="viewport"]') : null;
       if (!inRoom) {
+        if (meta) {
+          meta.setAttribute('content', 'width=device-width, initial-scale=1.0, interactive-widget=overlays-content');
+        }
         document.documentElement.classList.remove('mizuna-dm-room-open');
         document.documentElement.classList.remove('mizuna-dm-keyboard-open');
         setKeyboardRoomHeight(null);
@@ -306,6 +314,9 @@ export function DmView() {
           window.scrollTo(0, 0);
         }
         return;
+      }
+      if (meta) {
+        meta.setAttribute('content', 'width=device-width, initial-scale=1.0, interactive-widget=resizes-content');
       }
       document.documentElement.classList.add('mizuna-dm-room-open');
       return pushModalBackHandler(() => {
