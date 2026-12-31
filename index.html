@@ -54,6 +54,27 @@
         robotsMeta.content = 'noindex, nofollow';
         document.head.appendChild(robotsMeta);
       }
+      try {
+        var mode = localStorage.getItem('mizuna_theme_mode_v1');
+        if (mode === 'dark' || mode === 'light') {
+          document.documentElement.classList.remove('light', 'dark');
+          document.documentElement.classList.add(mode);
+        }
+        var parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Tokyo',
+          month: 'numeric',
+          day: 'numeric',
+        }).formatToParts(new Date());
+        var m = 0;
+        var d = 0;
+        for (var i = 0; i < parts.length; i++) {
+          if (parts[i].type === 'month') m = Number(parts[i].value);
+          if (parts[i].type === 'day') d = Number(parts[i].value);
+        }
+        if (m === 1 && d >= 1 && d <= 3) {
+          document.documentElement.classList.add('mizuna-newyear');
+        }
+      } catch (e) {}
     })();
   </script>
   <link href="/icon.png" rel="icon" />

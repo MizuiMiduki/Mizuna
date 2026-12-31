@@ -349,6 +349,7 @@ export async function applyThemeAndMode(
     settings.is_darkmode === 3 || (settings.is_darkmode === 2 && prefersDark);
 
   const activeMode: 'light' | 'dark' = isDark ? 'dark' : 'light';
+  safeLocalStorage.setItem('mizuna_theme_mode_v1', activeMode);
 
   const isNewYear = isNewYearSanganichiJst();
   const defaultThemeHex = isNewYear ? NEW_YEAR_MIZUNA_HEX : DEFAULT_MIZUNA_HEX;

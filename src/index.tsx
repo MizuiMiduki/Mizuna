@@ -2,6 +2,7 @@
 import { render } from '@solidjs/web';
 import App from './App';
 import './styles/app.css';
+import { clearAppCacheAndReload, parsePwaShortcutParam } from './utils/cacheClear';
 
 const root = document.getElementById('root');
 
@@ -27,4 +28,33 @@ if (typeof window !== 'undefined') {
   );
 }
 
-render(() => <App />, root);
+// 初回ペイント前に html のテーマクラスを body へ同期し、起動直後のちらつきを防止
+if (typeof document !== 'undefined') {
+  if (document.documentElement.classList.contains('dark')) {
+    document.body.classList.remove('light');
+    document.body.classList.add('dark');
+  }
+  if (document.documentElement.classList.contains('mizuna-newyear')) {
+    document.body.classList.add('mizuna-newyear');
+  }
+}
+
+const initialShortcut =
+  typeof window !== 'undefined' ? parsePwaShortcutParam(window.location.search) : null;
+
+if (initialShortcut === 'clear_cache') {
+  // キャッシュクリア起動時はヘッダーやフッターを一瞬描画して点滅させず、最小限の待機表示のまま即時リロードへ進む
+  render(
+    () => (
+      <div class="mizuna-app-shell">
+        <div class="mizuna-loading-center center-align middle-align">
+          <div class="mizuna-spinner large" />
+        </div>
+      </div>
+    ),
+    root
+  );
+  void clearAppCacheAndReload();
+} else {
+  render(() => <App />, root);
+}
