@@ -4,7 +4,7 @@ import { normalizeMisskeyAvatarUrl } from './image';
 import { safeLocalStorage } from './storage';
 import { setBoundedMapEntry } from './cache';
 
-const DEFAULT_MIZUNA_HEX = '#2b8cbe';
+const DEFAULT_MIZUNA_HEX = '#c9171e';
 const PALETTE_CACHE_STORAGE_KEY = 'mizuna_avatar_palette_cache_v1';
 
 interface ExtractedPalette {
