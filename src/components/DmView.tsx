@@ -43,6 +43,28 @@ interface DmPendingAttachment {
 }
 
 const DM_STORAGE_PREFIX = 'mizuna_dm_convos_v1_';
+const DM_PINNED_STORAGE_PREFIX = 'mizuna_dm_pinned_v1_';
+
+function loadPinnedPartnerIds(accountId?: number): string[] {
+  if (accountId === undefined) return [];
+  try {
+    const raw = safeLocalStorage.getItem(`${DM_PINNED_STORAGE_PREFIX}${accountId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePinnedPartnerIds(accountId: number | undefined, ids: string[]): void {
+  if (accountId === undefined) return;
+  try {
+    safeLocalStorage.setItem(`${DM_PINNED_STORAGE_PREFIX}${accountId}`, JSON.stringify(ids));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function loadAccountConversations(accountId?: number): DmThreadConversation[] {
   if (accountId === undefined) return [];
@@ -156,6 +178,7 @@ export function DmView() {
     reauthenticateAccount,
     isReauthenticating,
     pushModalBackHandler,
+    setHasUnreadDm,
   } = useApp();
 
   let containerRef: HTMLDivElement | undefined;
@@ -166,6 +189,7 @@ export function DmView() {
   let searchTimer: number | undefined;
 
   const [conversations, setConversations] = createSignal<DmThreadConversation[]>([]);
+  const [pinnedPartnerIds, setPinnedPartnerIds] = createSignal<string[]>([]);
   const [activePartner, setActivePartner] = createSignal<DmRecipient | null>(null);
   const [searchQuery, setSearchQuery] = createSignal('');
   const [searchResults, setSearchResults] = createSignal<DmRecipient[]>([]);
@@ -288,11 +312,12 @@ export function DmView() {
     }
   };
 
-  // アカウント切替時はそのアカウントのトーク履歴を読み込み、新着DMを自動取得
+  // アカウント切替時はそのアカウントのトーク履歴・ピン留めを読み込み、新着DMを自動取得
   createEffect(
     () => currentUser()?.id,
     (accId) => {
       setConversations(loadAccountConversations(accId));
+      setPinnedPartnerIds(loadPinnedPartnerIds(accId));
       setActivePartner(null);
       setSearchQuery('');
       setSearchResults([]);
@@ -304,6 +329,41 @@ export function DmView() {
       }
     }
   );
+
+  // 会話一覧の未読状態を下部メニューの DM 未読バッジへ同期
+  createEffect(
+    () => conversations().some((c) => Boolean(c.unread)),
+    (hasUnread) => {
+      setHasUnreadDm(hasUnread);
+    }
+  );
+
+  const sortedConversations = createMemo(() => {
+    const pinnedSet = new Set(pinnedPartnerIds());
+    const list = conversations();
+    const pinned: DmThreadConversation[] = [];
+    const regular: DmThreadConversation[] = [];
+    for (const c of list) {
+      if (pinnedSet.has(c.partner.id)) {
+        pinned.push(c);
+      } else {
+        regular.push(c);
+      }
+    }
+    return [...pinned, ...regular];
+  });
+
+  const isPartnerPinned = (partnerId: string) => pinnedPartnerIds().includes(partnerId);
+
+  const togglePinPartner = (partnerId: string) => {
+    const acc = currentUser();
+    const current = pinnedPartnerIds();
+    const next = current.includes(partnerId)
+      ? current.filter((id) => id !== partnerId)
+      : [partnerId, ...current];
+    setPinnedPartnerIds(next);
+    savePinnedPartnerIds(acc?.id, next);
+  };
 
   // Android 戻るボタン対応：トークルームからトーク一覧へ戻る + 下部ドック非表示制御 + viewport切替
   createEffect(
@@ -521,6 +581,15 @@ export function DmView() {
 
     const acc = currentUser();
     const convo = conversations().find((c) => c.partner.id === partner.id);
+    if (acc && convo?.unread) {
+      setConversations((prev) => {
+        const next = prev.map((c) =>
+          c.partner.id === partner.id ? { ...c, unread: false } : c
+        );
+        saveAccountConversations(acc.id, next);
+        return next;
+      });
+    }
     setHasMoreOlder(Boolean(acc && !isMastodonAccount(acc)));
     scrollThreadToBottom(true);
 
@@ -914,51 +983,61 @@ export function DmView() {
                 }
               >
                 <div class="mizuna-dm-connected-list">
-                  <For each={conversations()}>
+                  <For each={sortedConversations()}>
                     {(convo) => {
                       const lastMsg = () => convo.messages[convo.messages.length - 1];
+                      const pinned = () => isPartnerPinned(convo.partner.id);
                       return (
-                        <button
-                          type="button"
-                          class="mizuna-dm-convo-row"
-                          onClick={() => openChatRoom(convo.partner)}
-                        >
-                          <img
-                            src={getDisplayAvatarUrl(
-                              convo.partner.avatarUrl,
-                              settings().is_visible_icon
-                            )}
-                            alt=""
-                            class="mizuna-dm-row-avatar"
-                          />
-                          <div class="mizuna-dm-row-body">
-                            <div class="mizuna-dm-row-top">
-                              <span class="mizuna-dm-row-name">{convo.partner.name}</span>
-                              <Show when={lastMsg()}>
-                                {(m) => (
-                                  <span class="mizuna-dm-row-time">
-                                    {new Date(m().createdAt).toLocaleTimeString([], {
-                                      hour: '2-digit',
-                                      minute: '2-digit',
-                                    })}
-                                  </span>
-                                )}
-                              </Show>
+                        <div class={`mizuna-dm-convo-item ${pinned() ? 'is-pinned' : ''}`}>
+                          <button
+                            type="button"
+                            class="mizuna-dm-convo-row"
+                            onClick={() => openChatRoom(convo.partner)}
+                          >
+                            <img
+                              src={getDisplayAvatarUrl(
+                                convo.partner.avatarUrl,
+                                settings().is_visible_icon
+                              )}
+                              alt=""
+                              class="mizuna-dm-row-avatar"
+                            />
+                            <div class="mizuna-dm-row-body">
+                              <div class="mizuna-dm-row-top">
+                                <span class="mizuna-dm-row-name">{convo.partner.name}</span>
+                                <Show when={lastMsg()}>
+                                  {(m) => (
+                                    <span class="mizuna-dm-row-time">
+                                      {new Date(m().createdAt).toLocaleTimeString([], {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
+                                    </span>
+                                  )}
+                                </Show>
+                              </div>
+                              <span class="mizuna-dm-row-sub">
+                                {lastMsg()
+                                  ? stripSelfMentionsFromDmText(lastMsg()!.text, currentUser()) ||
+                                    (lastMsg()!.media?.length ? '（画像・ファイル）' : '')
+                                  : convo.partner.acct}
+                              </span>
                             </div>
-                            <span class="mizuna-dm-row-sub">
-                              {lastMsg()
-                                ? stripSelfMentionsFromDmText(lastMsg()!.text, currentUser()) ||
-                                  (lastMsg()!.media?.length ? '（画像・ファイル）' : '')
-                                : convo.partner.acct}
-                            </span>
-                          </div>
-                          <Show when={convo.unread}>
-                            <span class="mizuna-dm-unread-dot" aria-label="未読" />
-                          </Show>
-                          <i class="mizuna-dm-row-chevron" aria-hidden="true">
-                            chevron_right
-                          </i>
-                        </button>
+                            <Show when={convo.unread}>
+                              <span class="mizuna-dm-unread-dot" aria-label="未読" />
+                            </Show>
+                          </button>
+                          <button
+                            type="button"
+                            class={`mizuna-dm-pin-btn ${pinned() ? 'is-pinned' : ''}`}
+                            aria-label={pinned() ? 'ピン留めを解除' : 'トークをピン留め'}
+                            title={pinned() ? 'ピン留めを解除' : 'トークをピン留め'}
+                            aria-pressed={pinned() ? 'true' : 'false'}
+                            onClick={() => togglePinPartner(convo.partner.id)}
+                          >
+                            <i>push_pin</i>
+                          </button>
+                        </div>
                       );
                     }}
                   </For>
@@ -1000,6 +1079,17 @@ export function DmView() {
                 <span class="mizuna-dm-room-name">{partner.name}</span>
                 <span class="mizuna-dm-room-acct">{partner.acct}</span>
               </div>
+              <button
+                type="button"
+                id="dm_room_pin_btn"
+                class={`mizuna-dm-pin-btn ${isPartnerPinned(partner.id) ? 'is-pinned' : ''}`}
+                aria-label={isPartnerPinned(partner.id) ? 'ピン留めを解除' : 'トークをピン留め'}
+                title={isPartnerPinned(partner.id) ? 'ピン留めを解除' : 'トークをピン留め'}
+                aria-pressed={isPartnerPinned(partner.id) ? 'true' : 'false'}
+                onClick={() => togglePinPartner(partner.id)}
+              >
+                <i>push_pin</i>
+              </button>
               <button
                 type="button"
                 id="dm_room_refresh_btn"

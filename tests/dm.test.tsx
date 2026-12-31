@@ -3,6 +3,7 @@ import { render, fireEvent } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 import { AppProvider, useApp } from '../src/store/appStore';
 import { DmView } from '../src/components/DmView';
+import { FooterNav } from '../src/components/FooterNav';
 import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
 import { createMisskeyNote } from '../src/services/misskeyApi';
 import { createMastodonStatus } from '../src/services/mastodonApi';
@@ -588,6 +589,93 @@ describe('DM Feature (v6.9.0)', () => {
     await ctxRef?.updateSettings({ is_enable_custom_emoji: false });
     flush();
     expect(container.querySelector('#dm_emoji_btn')).toBeNull();
+
+    fetchSpy.mockRestore();
+  });
+
+  it('DmView pins conversations to top and syncs unread badge with FooterNav', async () => {
+    const accId = await db.account.add({
+      token: 'tok_dm_pin',
+      name: 'DM Pin',
+      username: 'pin_me',
+      address: 'misskey.dmpin.test',
+      avatarurl: '',
+      add_mizuna_versinon: '6.10.0',
+    });
+    await db.setting.update(1, { select_user: accId as number });
+
+    window.localStorage.setItem(
+      `mizuna_dm_convos_v1_${accId}`,
+      JSON.stringify([
+        {
+          partner: { id: 'u_newer', username: 'newer', acct: '@newer', name: 'Newer User' },
+          messages: [
+            { id: 'm1', text: '最新メッセージ', createdAt: '2026-12-31T02:00:00.000Z', isMine: false },
+          ],
+          updatedAt: '2026-12-31T02:00:00.000Z',
+          unread: false,
+        },
+        {
+          partner: { id: 'u_older', username: 'older', acct: '@older', name: 'Older User' },
+          messages: [
+            { id: 'm2', text: '未読メッセージ', createdAt: '2026-12-31T01:00:00.000Z', isMine: false },
+          ],
+          updatedAt: '2026-12-31T01:00:00.000Z',
+          unread: true,
+        },
+      ])
+    );
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    let ctxRef: ReturnType<typeof useApp> | undefined;
+    function Probe() {
+      ctxRef = useApp();
+      return null;
+    }
+
+    const { container } = render(() => (
+      <AppProvider>
+        <Probe />
+        <DmView />
+        <FooterNav />
+      </AppProvider>
+    ));
+
+    await vi.waitFor(() => {
+      expect(ctxRef?.isInitializing()).toBe(false);
+      expect(container.querySelectorAll('.mizuna-dm-convo-item')).toHaveLength(2);
+    });
+
+    // 未読があるため下部メニューに未読ドットが表示されている
+    expect(container.querySelector('#dm_icon .mizuna-dock-unread-badge')).not.toBeNull();
+
+    // 初期順は Newer User -> Older User
+    const rowsBefore = Array.from(container.querySelectorAll('.mizuna-dm-row-name')).map(
+      (el) => el.textContent
+    );
+    expect(rowsBefore).toEqual(['Newer User', 'Older User']);
+
+    // Older User をピン留めすると先頭に移動する
+    const pinButtons = container.querySelectorAll('.mizuna-dm-pin-btn');
+    await fireEvent.click(pinButtons[1] as HTMLButtonElement);
+    flush();
+
+    const rowsAfterPin = Array.from(container.querySelectorAll('.mizuna-dm-row-name')).map(
+      (el) => el.textContent
+    );
+    expect(rowsAfterPin).toEqual(['Older User', 'Newer User']);
+
+    // Older User のトークを開くと未読が解除され、下部メニューの未読ドットも消える
+    const firstRowBtn = container.querySelectorAll('.mizuna-dm-convo-row')[0] as HTMLButtonElement;
+    await fireEvent.click(firstRowBtn);
+    flush();
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('#dm_icon .mizuna-dock-unread-badge')).toBeNull();
+    });
 
     fetchSpy.mockRestore();
   });

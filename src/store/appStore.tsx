@@ -206,6 +206,8 @@ interface AppContextValue {
   currentUser: Accessor<AccountRecord | null>;
   currentView: Accessor<ViewType>;
   setCurrentView: (view: ViewType) => void;
+  hasUnreadDm: Accessor<boolean>;
+  setHasUnreadDm: (unread: boolean) => void;
   forceSetCurrentView: (view: ViewType) => void;
 
   // ノート下書き状態（画面切り替え時も保持）
@@ -390,6 +392,19 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [accounts, setAccounts] = createSignal<AccountRecord[]>([]);
   const [currentUser, setCurrentUser] = createSignal<AccountRecord | null>(null);
   const [currentView, setCurrentViewSignal] = createSignal<ViewType>(getSavedView() ?? 'note');
+  const [hasUnreadDm, setHasUnreadDm] = createSignal(false);
+
+  const readDmUnreadFromStorage = (accountId?: number): boolean => {
+    if (accountId === undefined) return false;
+    try {
+      const raw = safeLocalStorage.getItem(`mizuna_dm_convos_v1_${accountId}`);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.some((c: any) => Boolean(c?.unread));
+    } catch {
+      return false;
+    }
+  };
   const [blueskyLabels, setBlueskyLabels] = createSignal<BlueskySelfLabel[]>([]);
   const [pendingOpenDraftsModal, setPendingOpenDraftsModal] = createSignal(false);
 
@@ -959,6 +974,7 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     if (sortedAccounts.length === 0) {
       setCurrentUser(null);
+      setHasUnreadDm(false);
       await applyThemeAndMode(settings(), undefined);
       return [];
     }
@@ -967,6 +983,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     const matched = sortedAccounts.find((a) => a.id === selectedId);
     if (matched) {
       setCurrentUser(matched);
+      setHasUnreadDm(readDmUnreadFromStorage(matched.id));
       await applyThemeAndMode(settings(), matched.avatarurl, matched.address, matched.themeColor);
     } else {
       const firstAccount = sortedAccounts[0];
@@ -974,6 +991,7 @@ export function AppProvider(props: { children: JSX.Element }) {
         await updateSettingDb({ select_user: firstAccount.id });
         setSettings((prev) => ({ ...prev, select_user: firstAccount.id! }));
         setCurrentUser(firstAccount);
+        setHasUnreadDm(readDmUnreadFromStorage(firstAccount.id));
         await applyThemeAndMode(
           { ...settings(), select_user: firstAccount.id },
           firstAccount.avatarurl,
@@ -2685,6 +2703,7 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     const target = accounts().find((a) => a.id === accountId) ?? null;
     setCurrentUser(target);
+    setHasUnreadDm(readDmUnreadFromStorage(target?.id));
     setSelectedChannel(null);
     await applyThemeAndMode(nextSettings, target?.avatarurl, target?.address, target?.themeColor);
     if (!silent) {
@@ -3374,6 +3393,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     currentUser,
     currentView,
     setCurrentView,
+    hasUnreadDm,
+    setHasUnreadDm,
     forceSetCurrentView: setCurrentViewInternal,
     noteText,
     setNoteText,

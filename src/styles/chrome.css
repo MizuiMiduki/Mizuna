@@ -201,6 +201,7 @@ html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
 }
 
 .mizuna-m3e-indicator {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -208,6 +209,18 @@ html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
   height: 26px;
   background: transparent !important;
   box-shadow: none !important;
+}
+
+.mizuna-dock-unread-badge {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--error, #d93025);
+  border: 1.5px solid var(--surface-container-high);
+  pointer-events: none;
 }
 
 .mizuna-m3e-indicator i {

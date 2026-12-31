@@ -2864,6 +2864,79 @@ body.dark .mizuna-custom-css-warnings {
   gap: 3px;
 }
 
+.mizuna-dm-convo-item {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--surface-container-low);
+  overflow: hidden;
+  transition: background-color 0.14s ease;
+}
+
+.mizuna-dm-convo-item:first-child {
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+}
+
+.mizuna-dm-convo-item:last-child {
+  border-bottom-left-radius: 22px;
+  border-bottom-right-radius: 22px;
+}
+
+.mizuna-dm-convo-item:only-child {
+  border-radius: 22px;
+}
+
+.mizuna-dm-convo-item:hover {
+  background: var(--surface-container);
+}
+
+.mizuna-dm-convo-item .mizuna-dm-convo-row {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+.mizuna-dm-convo-item .mizuna-dm-convo-row:hover {
+  background: transparent;
+}
+
+.mizuna-dm-pin-btn {
+  width: 38px;
+  height: 38px;
+  margin-right: 6px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  opacity: 0.55;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.mizuna-dm-pin-btn:hover {
+  opacity: 0.9;
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+}
+
+.mizuna-dm-pin-btn.is-pinned {
+  opacity: 1;
+  color: var(--primary);
+}
+
+.mizuna-dm-pin-btn i {
+  font-size: 19px;
+}
+
+.mizuna-dm-pin-btn.is-pinned i {
+  font-variation-settings: 'FILL' 1, 'wght' 600;
+}
+
 .mizuna-dm-convo-row {
   display: flex;
   align-items: center;
