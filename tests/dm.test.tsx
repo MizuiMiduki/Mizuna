@@ -534,4 +534,61 @@ describe('DM Feature (v6.9.0)', () => {
 
     fetchSpy.mockRestore();
   });
+
+  it('DmView shows custom emoji picker button only when is_enable_custom_emoji is enabled', async () => {
+    const accId = await db.account.add({
+      token: 'tok_dm_emoji',
+      name: 'DM Emoji',
+      username: 'emoji_me',
+      address: 'misskey.dmemoji.test',
+      avatarurl: '',
+      add_mizuna_versinon: '6.10.0',
+    });
+    await db.setting.update(1, { select_user: accId as number, is_enable_custom_emoji: true });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.endsWith('/api/users/search')) {
+        return new Response(
+          JSON.stringify([{ id: 'u_bob', username: 'bob', host: null, name: 'Bob', avatarUrl: '' }]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    let ctxRef: ReturnType<typeof useApp> | undefined;
+    function Probe() {
+      ctxRef = useApp();
+      return null;
+    }
+
+    const { container } = render(() => (
+      <AppProvider>
+        <Probe />
+        <DmView />
+      </AppProvider>
+    ));
+
+    await vi.waitFor(() => {
+      expect(ctxRef?.isInitializing()).toBe(false);
+    });
+
+    await fireEvent.input(container.querySelector('#dm_recipient_search_input') as HTMLInputElement, {
+      target: { value: 'bob' },
+    });
+    await vi.waitFor(() => {
+      expect(container.querySelector('.mizuna-dm-search-item')).not.toBeNull();
+    });
+    await fireEvent.click(container.querySelector('.mizuna-dm-search-item') as HTMLButtonElement);
+    flush();
+
+    expect(container.querySelector('#dm_emoji_btn')).not.toBeNull();
+
+    await ctxRef?.updateSettings({ is_enable_custom_emoji: false });
+    flush();
+    expect(container.querySelector('#dm_emoji_btn')).toBeNull();
+
+    fetchSpy.mockRestore();
+  });
 });

@@ -27,6 +27,10 @@ const DriveImagePickerModal = lazyView(
   () => import('./DriveImagePickerModal'),
   'DriveImagePickerModal'
 );
+const CustomEmojiPickerModal = lazyView(
+  () => import('./CustomEmojiPickerModal'),
+  'CustomEmojiPickerModal'
+);
 
 interface DmPendingAttachment {
   id: string;
@@ -158,6 +162,7 @@ export function DmView() {
   let roomCanvasRef: HTMLDivElement | undefined;
   let threadEndRef: HTMLDivElement | undefined;
   let fileInputRef: HTMLInputElement | undefined;
+  let messageInputRef: HTMLTextAreaElement | undefined;
   let searchTimer: number | undefined;
 
   const [conversations, setConversations] = createSignal<DmThreadConversation[]>([]);
@@ -174,6 +179,7 @@ export function DmView() {
   const [messageText, setMessageText] = createSignal('');
   const [attachedFiles, setAttachedFiles] = createSignal<DmPendingAttachment[]>([]);
   const [isDrivePickerOpen, setIsDrivePickerOpen] = createSignal(false);
+  const [isCustomEmojiPickerOpen, setIsCustomEmojiPickerOpen] = createSignal(false);
   const [isSending, setIsSending] = createSignal(false);
   const [keyboardRoomHeight, setKeyboardRoomHeight] = createSignal<number | null>(null);
   let baseViewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
@@ -624,6 +630,30 @@ export function DmView() {
       URL.revokeObjectURL(target.previewUrl);
     }
     setAttachedFiles(current.filter((_, i) => i !== index));
+  };
+
+  const handleSelectCustomEmoji = (emojiName: string) => {
+    const snippet = `:${emojiName}: `;
+    const el = messageInputRef;
+    const current = messageText();
+    if (el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const nextText = `${current.slice(0, start)}${snippet}${current.slice(end)}`;
+      setMessageText(nextText);
+      requestAnimationFrame(() => {
+        if (!messageInputRef) return;
+        const pos = start + snippet.length;
+        messageInputRef.focus();
+        messageInputRef.setSelectionRange(pos, pos);
+        messageInputRef.style.height = '24px';
+        const nextHeight = Math.min(96, Math.max(24, messageInputRef.scrollHeight));
+        messageInputRef.style.height = `${nextHeight}px`;
+        messageInputRef.style.overflowY = messageInputRef.scrollHeight > 96 ? 'auto' : 'hidden';
+      });
+    } else {
+      setMessageText(`${current}${snippet}`);
+    }
   };
 
   const handleSend = async (e?: Event) => {
@@ -1154,7 +1184,21 @@ export function DmView() {
                   <i>image</i>
                 </button>
               </Show>
+              <Show when={!isBlueskyAccount(currentUser()) && settings().is_enable_custom_emoji}>
+                <button
+                  type="button"
+                  id="dm_emoji_btn"
+                  class="mizuna-dm-attach-btn"
+                  aria-label="カスタム絵文字を挿入"
+                  title="カスタム絵文字を挿入"
+                  disabled={isSending()}
+                  onClick={() => setIsCustomEmojiPickerOpen(true)}
+                >
+                  <i>add_reaction</i>
+                </button>
+              </Show>
               <textarea
+                ref={messageInputRef}
                 id="dm_message_input"
                 class="mizuna-dm-textarea"
                 rows={1}
@@ -1216,6 +1260,13 @@ export function DmView() {
               attachedDriveIds={attachedFiles()
                 .map((a) => a.driveFile?.id)
                 .filter((id): id is string => Boolean(id))}
+            />
+
+            {/* カスタム絵文字ピッカーモーダル */}
+            <CustomEmojiPickerModal
+              isOpen={isCustomEmojiPickerOpen()}
+              onClose={() => setIsCustomEmojiPickerOpen(false)}
+              onSelectEmoji={handleSelectCustomEmoji}
             />
           </div>
         )}
