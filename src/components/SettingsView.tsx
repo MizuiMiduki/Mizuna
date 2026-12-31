@@ -535,12 +535,12 @@ export function SettingsView() {
 
       <div class="mizuna-settings-toolbar">
         <div class="mizuna-settings-search-wrap">
-          <div class="mizuna-settings-search-bar">
-            <i class="mizuna-search-icon">search</i>
+          <div class="mizuna-gdrive-search-pill">
+            <i class="mizuna-gdrive-search-icon" aria-hidden="true">search</i>
             <input
               type="text"
               id="settings_search_input"
-              class="mizuna-settings-search-input"
+              class="mizuna-gdrive-search-input"
               value={searchQuery()}
               onInput={(e) => setSearchQuery(e.currentTarget.value)}
               placeholder={t('settings.search_placeholder') || '設定を検索...'}
@@ -549,7 +549,7 @@ export function SettingsView() {
             <Show when={searchQuery().trim().length > 0}>
               <button
                 type="button"
-                class="mizuna-search-clear-btn"
+                class="mizuna-gdrive-icon-circle"
                 onClick={() => setSearchQuery('')}
                 title={t('settings.search_clear') || 'クリア'}
                 aria-label={t('settings.search_clear') || 'クリア'}

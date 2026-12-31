@@ -827,15 +827,15 @@ export function DmView() {
               </button>
             </div>
 
-            {/* M3E ピル型検索バー */}
-            <div class="mizuna-dm-search-pill">
-              <i class="mizuna-dm-search-icon" aria-hidden="true">
+            {/* ドライブと統一されたピル型検索バー */}
+            <div class="mizuna-gdrive-search-pill">
+              <i class="mizuna-gdrive-search-icon" aria-hidden="true">
                 search
               </i>
               <input
                 id="dm_recipient_search_input"
                 type="text"
-                class="mizuna-dm-search-input"
+                class="mizuna-gdrive-search-input"
                 placeholder="ユーザーを検索してトークを開始..."
                 value={searchQuery()}
                 onInput={(e) => handleSearchInput(e.currentTarget.value)}
@@ -843,6 +843,16 @@ export function DmView() {
               />
               <Show when={isSearching()}>
                 <div class="mizuna-spinner small" />
+              </Show>
+              <Show when={searchQuery().length > 0 && !isSearching()}>
+                <button
+                  type="button"
+                  class="mizuna-gdrive-icon-circle"
+                  aria-label="検索をクリア"
+                  onClick={() => handleSearchInput('')}
+                >
+                  <i>close</i>
+                </button>
               </Show>
             </div>
 
