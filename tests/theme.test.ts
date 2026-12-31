@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { applyColorVisionPresetClass, applyThemeAndMode } from '../src/utils/theme';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { applyColorVisionPresetClass, applyThemeAndMode, isNewYearSanganichiJst } from '../src/utils/theme';
 import { DEFAULT_USER_SETTINGS, db, type SettingRecord } from '../src/db/database';
 
 describe('theme utilities', () => {
@@ -88,6 +88,37 @@ describe('theme utilities', () => {
 
       applyColorVisionPresetClass('none');
       expect(document.documentElement.classList.contains('cv-preset-blue-yellow')).toBe(false);
+    });
+  });
+
+  describe('isNewYearSanganichiJst', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('日本時間の1月1日〜1月3日のみ true を返し、それ以外は false を返すこと', () => {
+      // 2026-12-31 23:59:59 JST (= 2026-12-31 14:59:59 UTC)
+      expect(isNewYearSanganichiJst(new Date('2026-12-31T14:59:59Z'))).toBe(false);
+      // 2027-01-01 00:00:00 JST (= 2026-12-31 15:00:00 UTC)
+      expect(isNewYearSanganichiJst(new Date('2026-12-31T15:00:00Z'))).toBe(true);
+      // 2027-01-03 23:59:59 JST (= 2027-01-03 14:59:59 UTC)
+      expect(isNewYearSanganichiJst(new Date('2027-01-03T14:59:59Z'))).toBe(true);
+      // 2027-01-04 00:00:00 JST (= 2027-01-03 15:00:00 UTC)
+      expect(isNewYearSanganichiJst(new Date('2027-01-03T15:00:00Z'))).toBe(false);
+    });
+
+    it('三が日の間は applyThemeAndMode が mizuna-newyear クラスを付与し、期間外では外すこと', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2027-01-01T09:00:00+09:00'));
+
+      await applyThemeAndMode({ ...DEFAULT_USER_SETTINGS, id: 1, is_darkmode: 1 });
+      expect(document.documentElement.classList.contains('mizuna-newyear')).toBe(true);
+      expect(document.body.classList.contains('mizuna-newyear')).toBe(true);
+
+      vi.setSystemTime(new Date('2027-01-04T00:00:00+09:00'));
+      await applyThemeAndMode({ ...DEFAULT_USER_SETTINGS, id: 1, is_darkmode: 1 });
+      expect(document.documentElement.classList.contains('mizuna-newyear')).toBe(false);
+      expect(document.body.classList.contains('mizuna-newyear')).toBe(false);
     });
   });
 });

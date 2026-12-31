@@ -5,7 +5,27 @@ import { safeLocalStorage } from './storage';
 import { setBoundedMapEntry } from './cache';
 
 const DEFAULT_MIZUNA_HEX = '#2b8cbe';
+export const NEW_YEAR_MIZUNA_HEX = '#c9171e';
 const PALETTE_CACHE_STORAGE_KEY = 'mizuna_avatar_palette_cache_v1';
+
+/**
+ * 日本時間（Asia/Tokyo）で三が日（1月1日〜1月3日）かどうかを判定する
+ */
+export function isNewYearSanganichiJst(now: Date = new Date()): boolean {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Tokyo',
+      month: 'numeric',
+      day: 'numeric',
+    }).formatToParts(now);
+    const month = Number(parts.find((p) => p.type === 'month')?.value);
+    const day = Number(parts.find((p) => p.type === 'day')?.value);
+    return month === 1 && day >= 1 && day <= 3;
+  } catch {
+    const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+    return jst.getUTCMonth() === 0 && jst.getUTCDate() >= 1 && jst.getUTCDate() <= 3;
+  }
+}
 
 interface ExtractedPalette {
   hex: string;
@@ -330,11 +350,16 @@ export async function applyThemeAndMode(
 
   const activeMode: 'light' | 'dark' = isDark ? 'dark' : 'light';
 
+  const isNewYear = isNewYearSanganichiJst();
+  const defaultThemeHex = isNewYear ? NEW_YEAR_MIZUNA_HEX : DEFAULT_MIZUNA_HEX;
+
   if (typeof document !== 'undefined') {
     document.body.classList.remove('light', 'dark');
     document.body.classList.add(activeMode);
     document.documentElement.classList.remove('light', 'dark');
     document.documentElement.classList.add(activeMode);
+    document.body.classList.toggle('mizuna-newyear', isNewYear);
+    document.documentElement.classList.toggle('mizuna-newyear', isNewYear);
   }
 
   // 2. テーマカラーの適用
@@ -344,12 +369,12 @@ export async function applyThemeAndMode(
       : (settings.custom_theme_color?.trim() || '');
   const manualHex = /^#[0-9a-fA-F]{6}$/.test(rawManualColor) ? rawManualColor : '';
 
-  let themeHex = manualHex || DEFAULT_MIZUNA_HEX;
+  let themeHex = manualHex || defaultThemeHex;
   let updatedLatestColors: [string | null, string | null, string | null] =
     settings.latest_theme_color ?? ['lightblue', 'black', 'black'];
 
   if (!settings.is_pick_theme_color || !settings.is_visible_icon) {
-    themeHex = manualHex || DEFAULT_MIZUNA_HEX;
+    themeHex = manualHex || defaultThemeHex;
     if (typeof document !== 'undefined') {
       document.documentElement.style.setProperty(
         '--main_color',

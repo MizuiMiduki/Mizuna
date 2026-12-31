@@ -58,6 +58,13 @@ html.mizuna-dm-keyboard-open .mizuna-dock-wrapper {
   cursor: grabbing;
 }
 
+html.mizuna-newyear .mizuna-floating-dock {
+  border: 1px solid color-mix(in srgb, #c9171e 28%, color-mix(in srgb, var(--outline-variant) 60%, transparent));
+  box-shadow:
+    0 14px 36px -6px color-mix(in srgb, #c9171e 12%, rgba(0, 0, 0, 0.14)),
+    0 2px 10px rgba(201, 23, 30, 0.08);
+}
+
 /* スライドするアクティブインジケーター（ピルハイライト） */
 .mizuna-dock-active-pill {
   position: absolute;
