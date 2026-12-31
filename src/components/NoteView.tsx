@@ -78,6 +78,11 @@ import {
   applyHashtagSuggestion,
   extractHashtagsFromText,
 } from '../utils/hashtagAutocomplete';
+import {
+  applyMentionSuggestion,
+  getMentionTriggerInfo,
+} from '../utils/mentionAutocomplete';
+import { searchDmRecipients, type DmRecipient } from '../services/dmService';
 import { getRecentHashtags, addRecentHashtag } from '../utils/hashtagStorage';
 import { addRecentEmoji, extractCustomEmojisFromText } from '../utils/customEmojiStorage';
 import { getCaretCoordinates } from '../utils/caretCoordinates';
@@ -660,6 +665,18 @@ export function NoteView() {
   const [recentHashtags, setRecentHashtags] = createSignal<string[]>([]);
   const [isLoadingHashtags, setIsLoadingHashtags] = createSignal(false);
   let lastHashtagFetchAddress = '';
+
+  // @メンション予測変換（オートコンプリート）ステート
+  const [mtActive, setMtActive] = createSignal(false);
+  const [mtQuery, setMtQuery] = createSignal('');
+  const [mtStartPos, setMtStartPos] = createSignal(-1);
+  const [mtIndex, setMtIndex] = createSignal(0);
+  const [mtField, setMtField] = createSignal<'note' | 'cw'>('note');
+  const [mtPos, setMtPos] = createSignal<{ top: number; left: number }>({ top: 90, left: 16 });
+  const [mtSuggestions, setMtSuggestions] = createSignal<DmRecipient[]>([]);
+  const [isLoadingMentions, setIsLoadingMentions] = createSignal(false);
+  const mentionSearchCache = new Map<string, DmRecipient[]>();
+  let mentionSearchTimer: number | undefined;
   let isPopupInteracting = false;
   let popupBlurTimer: number | undefined;
   let popupInteractResetTimer: number | undefined;
@@ -693,6 +710,7 @@ export function NoteView() {
       if (isPopupInteracting) return;
       setAcActive(false);
       setHtActive(false);
+      setMtActive(false);
     }, 200);
   };
 
@@ -1154,9 +1172,74 @@ export function NoteView() {
       setHtField(field);
       updateAutocompletePosition(targetEl, ht.startPos, setHtPos);
       void ensureHashtagCandidatesLoaded();
+      setMtActive(false);
     } else {
       setHtActive(false);
     }
+
+    if (settings().is_enable_mention_autocomplete && !ht.active) {
+      const mt = getMentionTriggerInfo(text, cursorPos);
+      if (mt.active) {
+        setMtActive(true);
+        setMtQuery(mt.query);
+        setMtStartPos(mt.startPos);
+        setMtIndex(0);
+        setMtField(field);
+        updateAutocompletePosition(targetEl, mt.startPos, setMtPos);
+
+        const user = currentUser();
+        const cacheKey = `${user?.id ?? 'none'}:${mt.query.toLowerCase()}`;
+        const cached = mentionSearchCache.get(cacheKey);
+        if (cached) {
+          setMtSuggestions(cached);
+          setIsLoadingMentions(false);
+        } else if (user) {
+          if (mentionSearchTimer) window.clearTimeout(mentionSearchTimer);
+          setIsLoadingMentions(true);
+          const queryVal = mt.query;
+          mentionSearchTimer = window.setTimeout(async () => {
+            try {
+              const list = await searchDmRecipients(user, queryVal, 8);
+              mentionSearchCache.set(cacheKey, list);
+              if (mtActive() && mtQuery() === queryVal) {
+                setMtSuggestions(list);
+              }
+            } catch {
+              if (mtActive() && mtQuery() === queryVal) {
+                setMtSuggestions([]);
+              }
+            } finally {
+              setIsLoadingMentions(false);
+            }
+          }, 260);
+        }
+        return;
+      }
+    }
+    setMtActive(false);
+  };
+
+  const handleApplyMentionSuggestion = (
+    _field: 'note' | 'cw',
+    suggestion: DmRecipient,
+    targetRef: HTMLTextAreaElement,
+    currentText: string,
+    setText: (v: string) => void
+  ) => {
+    const cursorPos = targetRef.selectionStart ?? currentText.length;
+    const { newText, newCursorPos } = applyMentionSuggestion(
+      currentText,
+      mtStartPos(),
+      cursorPos,
+      suggestion.acct
+    );
+    setText(newText);
+    setMtActive(false);
+
+    setTimeout(() => {
+      targetRef.focus();
+      targetRef.setSelectionRange(newCursorPos, newCursorPos);
+    }, 0);
   };
 
   const handleApplySuggestion = (
@@ -1258,6 +1341,30 @@ export function NoteView() {
         const selected = list[htIndex()];
         if (selected && targetRef) {
           handleApplyHashtagSuggestion(field, selected, targetRef, text, setText);
+        }
+      }
+    }
+
+    if (mtActive() && mtField() === field) {
+      const list = mtSuggestions();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMtActive(false);
+        return;
+      }
+      if (list.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setMtIndex((prev) => (prev + 1) % list.length);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setMtIndex((prev) => (prev - 1 + list.length) % list.length);
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        const selected = list[mtIndex()];
+        if (selected && targetRef) {
+          handleApplyMentionSuggestion(field, selected, targetRef, text, setText);
         }
       }
     }
@@ -2379,6 +2486,68 @@ export function NoteView() {
             </div>
           </div>
         </Show>
+        {/* @メンション予測変換（オートコンプリート）サジェストポップアップ */}
+        <Show
+          when={
+            mtActive() &&
+            settings().is_enable_mention_autocomplete &&
+            (mtSuggestions().length > 0 || isLoadingMentions())
+          }
+        >
+          <div
+            class="mizuna-mfm-autocomplete-popup mizuna-hashtag-autocomplete-popup"
+            role="listbox"
+            aria-label="Mention Suggestions"
+            style={{
+              top: `${mtPos().top}px`,
+              left: `${mtPos().left}px`,
+            }}
+            onTouchStart={markPopupInteracting}
+            onTouchEnd={releasePopupInteracting}
+            onTouchCancel={releasePopupInteracting}
+          >
+            <div class="mizuna-mfm-ac-list">
+              <Show when={isLoadingMentions() && mtSuggestions().length === 0}>
+                <div class="mizuna-hashtag-ac-loading">
+                  <span class="mizuna-hashtag-ac-tag">ユーザーを検索中...</span>
+                </div>
+              </Show>
+              <For each={mtSuggestions()}>
+                {(item, index) => (
+                  <div
+                    class={`mizuna-mfm-ac-item mizuna-hashtag-ac-item ${
+                      index() === mtIndex() ? 'is-selected' : ''
+                    }`}
+                    role="option"
+                    aria-selected={index() === mtIndex() ? 'true' : 'false'}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      markPopupInteracting();
+                    }}
+                    onMouseUp={releasePopupInteracting}
+                    onClick={() => {
+                      releasePopupInteracting();
+                      const targetRef = mtField() === 'cw' ? cwInputRef : noteInputRef;
+                      const text = mtField() === 'cw' ? cwText() : noteText();
+                      const setText = mtField() === 'cw' ? setCwText : setNoteText;
+                      if (targetRef) {
+                        handleApplyMentionSuggestion(mtField(), item, targetRef, text, setText);
+                      }
+                    }}
+                  >
+                    <img
+                      src={getDisplayAvatarUrl(item.avatarUrl, settings().is_visible_icon)}
+                      alt=""
+                      class="mizuna-dm-chip-avatar"
+                    />
+                    <span class="mizuna-hashtag-ac-tag">{item.acct}</span>
+                    <span class="mizuna-hashtag-ac-badge">{item.name}</span>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </Show>
         {/* ハッシュタグ予測変換（オートコンプリート）サジェストポップアップ */}
         <Show
           when={
@@ -2432,6 +2601,68 @@ export function NoteView() {
                     <Show when={item.isRecent}>
                       <span class="mizuna-hashtag-ac-badge">{t('note.hashtag_recent')}</span>
                     </Show>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </Show>
+        {/* @メンション予測変換（オートコンプリート）サジェストポップアップ */}
+        <Show
+          when={
+            mtActive() &&
+            settings().is_enable_mention_autocomplete &&
+            (mtSuggestions().length > 0 || isLoadingMentions())
+          }
+        >
+          <div
+            class="mizuna-mfm-autocomplete-popup mizuna-hashtag-autocomplete-popup"
+            role="listbox"
+            aria-label="Mention Suggestions"
+            style={{
+              top: `${mtPos().top}px`,
+              left: `${mtPos().left}px`,
+            }}
+            onTouchStart={markPopupInteracting}
+            onTouchEnd={releasePopupInteracting}
+            onTouchCancel={releasePopupInteracting}
+          >
+            <div class="mizuna-mfm-ac-list">
+              <Show when={isLoadingMentions() && mtSuggestions().length === 0}>
+                <div class="mizuna-hashtag-ac-loading">
+                  <span class="mizuna-hashtag-ac-tag">ユーザーを検索中...</span>
+                </div>
+              </Show>
+              <For each={mtSuggestions()}>
+                {(item, index) => (
+                  <div
+                    class={`mizuna-mfm-ac-item mizuna-hashtag-ac-item ${
+                      index() === mtIndex() ? 'is-selected' : ''
+                    }`}
+                    role="option"
+                    aria-selected={index() === mtIndex() ? 'true' : 'false'}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      markPopupInteracting();
+                    }}
+                    onMouseUp={releasePopupInteracting}
+                    onClick={() => {
+                      releasePopupInteracting();
+                      const targetRef = mtField() === 'cw' ? cwInputRef : noteInputRef;
+                      const text = mtField() === 'cw' ? cwText() : noteText();
+                      const setText = mtField() === 'cw' ? setCwText : setNoteText;
+                      if (targetRef) {
+                        handleApplyMentionSuggestion(mtField(), item, targetRef, text, setText);
+                      }
+                    }}
+                  >
+                    <img
+                      src={getDisplayAvatarUrl(item.avatarUrl, settings().is_visible_icon)}
+                      alt=""
+                      class="mizuna-dm-chip-avatar"
+                    />
+                    <span class="mizuna-hashtag-ac-tag">{item.acct}</span>
+                    <span class="mizuna-hashtag-ac-badge">{item.name}</span>
                   </div>
                 )}
               </For>
@@ -2975,6 +3206,68 @@ export function NoteView() {
                     </button>
                   );
                 }}
+              </For>
+            </div>
+          </div>
+        </Show>
+        {/* @メンション予測変換（オートコンプリート）サジェストポップアップ */}
+        <Show
+          when={
+            mtActive() &&
+            settings().is_enable_mention_autocomplete &&
+            (mtSuggestions().length > 0 || isLoadingMentions())
+          }
+        >
+          <div
+            class="mizuna-mfm-autocomplete-popup mizuna-hashtag-autocomplete-popup"
+            role="listbox"
+            aria-label="Mention Suggestions"
+            style={{
+              top: `${mtPos().top}px`,
+              left: `${mtPos().left}px`,
+            }}
+            onTouchStart={markPopupInteracting}
+            onTouchEnd={releasePopupInteracting}
+            onTouchCancel={releasePopupInteracting}
+          >
+            <div class="mizuna-mfm-ac-list">
+              <Show when={isLoadingMentions() && mtSuggestions().length === 0}>
+                <div class="mizuna-hashtag-ac-loading">
+                  <span class="mizuna-hashtag-ac-tag">ユーザーを検索中...</span>
+                </div>
+              </Show>
+              <For each={mtSuggestions()}>
+                {(item, index) => (
+                  <div
+                    class={`mizuna-mfm-ac-item mizuna-hashtag-ac-item ${
+                      index() === mtIndex() ? 'is-selected' : ''
+                    }`}
+                    role="option"
+                    aria-selected={index() === mtIndex() ? 'true' : 'false'}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      markPopupInteracting();
+                    }}
+                    onMouseUp={releasePopupInteracting}
+                    onClick={() => {
+                      releasePopupInteracting();
+                      const targetRef = mtField() === 'cw' ? cwInputRef : noteInputRef;
+                      const text = mtField() === 'cw' ? cwText() : noteText();
+                      const setText = mtField() === 'cw' ? setCwText : setNoteText;
+                      if (targetRef) {
+                        handleApplyMentionSuggestion(mtField(), item, targetRef, text, setText);
+                      }
+                    }}
+                  >
+                    <img
+                      src={getDisplayAvatarUrl(item.avatarUrl, settings().is_visible_icon)}
+                      alt=""
+                      class="mizuna-dm-chip-avatar"
+                    />
+                    <span class="mizuna-hashtag-ac-tag">{item.acct}</span>
+                    <span class="mizuna-hashtag-ac-badge">{item.name}</span>
+                  </div>
+                )}
               </For>
             </div>
           </div>

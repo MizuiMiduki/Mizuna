@@ -31,6 +31,8 @@ export function getViewMetadata(view: ViewType): { path: string; title: string }
       return { path: '/privacy', title: `プライバシーポリシー | ${appName}` };
     case 'drive':
       return { path: '/drive', title: `ドライブ管理 | ${appName}` };
+    case 'dm':
+      return { path: '/dm', title: `ダイレクトメッセージ | ${appName}` };
     case 'note':
     default:
       return { path: '/', title: `${appName} - 投稿専用SNSクライアント` };

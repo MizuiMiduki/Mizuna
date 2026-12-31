@@ -1,7 +1,62 @@
-import { safeSessionStorage } from './storage';
+import { safeLocalStorage, safeSessionStorage } from './storage';
+
+const LOCAL_CACHE_EXACT_KEYS = new Set(['mizuna_avatar_palette_cache_v1']);
+const LOCAL_CACHE_PREFIXES = ['mizuna_dm_convos_v1_', 'misskey_user_id_'];
+
+function clearLocalPageCaches(): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (!key) continue;
+      if (
+        LOCAL_CACHE_EXACT_KEYS.has(key) ||
+        LOCAL_CACHE_PREFIXES.some((prefix) => key.startsWith(prefix))
+      ) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      safeLocalStorage.removeItem(key);
+    }
+  } catch {
+    // ignore localStorage access errors
+  }
+}
+
+async function revalidateHttpPageCache(pageUrl: URL): Promise<void> {
+  if (typeof fetch !== 'function') return;
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? window.setTimeout(() => controller.abort(), 1500) : undefined;
+    try {
+      const cleanPageUrl = new URL(pageUrl.pathname || '/', pageUrl.origin).toString();
+      const versionUrl = new URL('/version.json', pageUrl.origin).toString();
+      await Promise.allSettled([
+        fetch(cleanPageUrl, {
+          cache: 'reload',
+          credentials: 'same-origin',
+          signal: controller?.signal,
+        }),
+        fetch(versionUrl, {
+          cache: 'reload',
+          credentials: 'same-origin',
+          signal: controller?.signal,
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+    }
+  } catch {
+    // ignore network errors during cache revalidation
+  }
+}
 
 /**
- * Service Worker 登録解除・CacheStorage 消去・セッションクリアを行い、最新状態でリロードする
+ * Service Worker 登録解除・CacheStorage 消去・ページ/セッションキャッシュクリア・HTTP キャッシュ再検証を行い、最新状態でリロードする
  * （アカウント情報・下書き・設定を保存している IndexedDB は保持する）
  */
 export async function clearAppCacheAndReload(): Promise<void> {
@@ -25,9 +80,12 @@ export async function clearAppCacheAndReload(): Promise<void> {
     }
 
     safeSessionStorage.clear();
+    clearLocalPageCaches();
 
     const url = new URL(window.location.href);
     url.searchParams.delete('shortcut');
+    await revalidateHttpPageCache(url);
+
     url.searchParams.set('reload', Date.now().toString());
     window.location.replace(url.toString());
   } catch (e) {

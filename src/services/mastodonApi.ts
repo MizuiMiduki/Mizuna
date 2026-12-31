@@ -44,10 +44,11 @@ export function buildMastodonServiceUrl(host: string): string {
 }
 
 export function mapVisibilityToMastodon(
-  visibility: 'public' | 'home' | 'followers'
-): 'public' | 'unlisted' | 'private' {
+  visibility: 'public' | 'home' | 'followers' | 'specified'
+): 'public' | 'unlisted' | 'private' | 'direct' {
   if (visibility === 'home') return 'unlisted';
   if (visibility === 'followers') return 'private';
+  if (visibility === 'specified') return 'direct';
   return 'public';
 }
 
@@ -406,7 +407,7 @@ export async function createMastodonStatus(
   account: AccountRecord,
   noteContent: string,
   cwContent: string | null,
-  visibility: 'public' | 'home' | 'followers',
+  visibility: 'public' | 'home' | 'followers' | 'specified',
   appendFromMizuna: boolean,
   options?: {
     files?: File[];
@@ -414,17 +415,27 @@ export async function createMastodonStatus(
     fallbackFiles?: MisskeyFile[];
     replyNote?: MisskeyNote | null;
     poll?: MisskeyPollParam;
+    dmRecipientAccts?: string[];
     mizunaSignature?: string;
   }
 ): Promise<MisskeyNote> {
   const serviceUrl = buildMastodonServiceUrl(account.address);
   const sig = resolveMizunaSignature(options?.mizunaSignature);
   const suffix = appendFromMizuna ? `\n${sig}` : '';
-  const finalText = noteContent
+  let finalText = noteContent
     ? noteContent + suffix
     : appendFromMizuna
     ? sig
     : '';
+
+  if (visibility === 'specified' && options?.dmRecipientAccts && options.dmRecipientAccts.length > 0) {
+    const missingMentions = options.dmRecipientAccts
+      .map((acct) => (acct.startsWith('@') ? acct : `@${acct}`))
+      .filter((mention) => !finalText.toLowerCase().includes(mention.toLowerCase()));
+    if (missingMentions.length > 0) {
+      finalText = finalText ? `${missingMentions.join(' ')} ${finalText}` : missingMentions.join(' ');
+    }
+  }
 
   const uploadFiles = options?.files ?? [];
   const maxMedia = account.mastodonMaxMedia || 4;

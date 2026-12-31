@@ -1,7 +1,7 @@
 import { db, type AccountRecord } from '../db/database';
 import { safeLocalStorage } from '../utils/storage';
 
-export const BSKY_OAUTH_SCOPE = 'atproto transition:generic';
+export const BSKY_OAUTH_SCOPE = 'atproto transition:generic transition:chat.bsky';
 const BSKY_OAUTH_PENDING_KEY = 'mizuna_bsky_oauth_pending';
 
 export interface PendingBlueskyOAuthState {

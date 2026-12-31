@@ -8,6 +8,7 @@ import { useApp } from '../store/appStore';
 import { getDisplayAvatarUrl } from '../utils/image';
 import {
   getMissingPermissions,
+  hasBlueskyChatPermission,
   hasChannelPermission,
   hasDrivePermission,
   hasHistoryPermission,
@@ -34,8 +35,13 @@ export function AccountAuthPanel() {
 
   const outdatedCount = createMemo(
     () =>
-      misskeyAccounts().filter((acc) => getMissingPermissions(acc.add_mizuna_versinon).length > 0)
-        .length
+      accounts().filter((acc) => {
+        if (isBlueskyAccount(acc)) {
+          return !hasBlueskyChatPermission(acc.add_mizuna_versinon);
+        }
+        if (isMastodonAccount(acc)) return false;
+        return getMissingPermissions(acc.add_mizuna_versinon).length > 0;
+      }).length
   );
 
   const [selectedMisskeyId, setSelectedMisskeyId] = createSignal<number | null>(null);
@@ -98,7 +104,12 @@ export function AccountAuthPanel() {
                   : isMasto
                   ? 'Mastodon OAuth 2.0'
                   : 'Misskey MiAuth';
-                const missing = () => (isMisskey ? getMissingPermissions(acc.add_mizuna_versinon) : []);
+                const missing = () =>
+                  isMisskey
+                    ? getMissingPermissions(acc.add_mizuna_versinon)
+                    : isBsky && !hasBlueskyChatPermission(acc.add_mizuna_versinon)
+                    ? ['transition:chat.bsky']
+                    : [];
                 const capabilities = () =>
                   isMisskey
                     ? [
@@ -106,10 +117,18 @@ export function AccountAuthPanel() {
                         { label: 'ドライブ・画像', ok: hasDrivePermission(acc.add_mizuna_versinon) },
                         { label: '投稿履歴', ok: hasHistoryPermission(acc.add_mizuna_versinon) },
                         { label: 'チャンネル', ok: hasChannelPermission(acc.add_mizuna_versinon) },
+                        { label: 'DM送信', ok: true },
+                      ]
+                    : isBsky
+                    ? [
+                        { label: '投稿・メディア', ok: true },
+                        { label: '投稿履歴', ok: true },
+                        { label: 'DM送信', ok: hasBlueskyChatPermission(acc.add_mizuna_versinon) },
                       ]
                     : [
                         { label: '投稿・メディア', ok: true },
                         { label: '投稿履歴', ok: true },
+                        { label: 'DM送信', ok: true },
                       ];
 
                 return (

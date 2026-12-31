@@ -77,6 +77,7 @@ import {
 
 export type ViewType =
   | 'note'
+  | 'dm'
   | 'accounts'
   | 'add_account'
   | 'settings'
@@ -355,6 +356,7 @@ const AppContext = createContext<AppContextValue>();
 const VIEW_STORAGE_KEY = 'mizuna_current_view';
 const VALID_VIEWS: ViewType[] = [
   'note',
+  'dm',
   'accounts',
   'add_account',
   'settings',
@@ -3011,6 +3013,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       signature_position: current.signature_position ?? 'none',
       is_enable_custom_emoji: current.is_enable_custom_emoji ?? false,
       is_enable_hashtag: current.is_enable_hashtag ?? false,
+      is_enable_mention_autocomplete: current.is_enable_mention_autocomplete ?? false,
       image_compression_enabled: current.image_compression_enabled ?? true,
       video_compression_enabled: current.video_compression_enabled ?? true,
       image_compression_rate: current.image_compression_rate ?? 25,
@@ -3146,6 +3149,9 @@ export function AppProvider(props: { children: JSX.Element }) {
               }
               if (typeof parsed.is_enable_hashtag === 'boolean') {
                 changes.is_enable_hashtag = parsed.is_enable_hashtag;
+              }
+              if (typeof parsed.is_enable_mention_autocomplete === 'boolean') {
+                changes.is_enable_mention_autocomplete = parsed.is_enable_mention_autocomplete;
               }
 
               // アカウント順序や選択ユーザーは、端末に存在するアカウントIDと照合して安全に復元

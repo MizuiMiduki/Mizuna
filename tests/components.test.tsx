@@ -340,13 +340,13 @@ describe('UI Components', () => {
 
       expect(currentAppView()).toBe('note');
 
-      // note から右へ大きくスワイプ (dx: +200) -> 右端（history）でバウンドして history に着地
+      // note から右へ大きくスワイプ (dx: +200) -> 右端（dm）でバウンドして dm に着地
       fireEvent(dock, new PointerEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100, button: 0 }));
       fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 300, clientY: 100 }));
       fireEvent(dock, new PointerEvent('pointerup', { bubbles: true, clientX: 300, clientY: 100 }));
       flush();
 
-      expect(currentAppView()).toBe('history');
+      expect(currentAppView()).toBe('dm');
 
       // 再度 note に戻す
       forceSetView('note');
@@ -374,15 +374,15 @@ describe('UI Components', () => {
 
       expect(currentAppView()).toBe('accounts');
 
-      // 左端（accounts）から右端（history）まで思いっきり引っ張ったら、右端から2番目ではなく右端（history）に着地すること
+      // 左端（accounts）から右端（dm）まで思いっきり引っ張ったら、右端から2番目ではなく右端（dm）に着地すること
       fireEvent(dock, new PointerEvent('pointerdown', { bubbles: true, clientX: 50, clientY: 100, button: 0 }));
       fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 250, clientY: 100 }));
       fireEvent(dock, new PointerEvent('pointerup', { bubbles: true, clientX: 250, clientY: 100 }));
       flush();
 
-      expect(currentAppView()).toBe('history');
+      expect(currentAppView()).toBe('dm');
 
-      // 右端（history）から左端（accounts）まで思いっきり引っ張ったら、左端から2番目ではなく左端（accounts）に着地すること
+      // 右端（dm）から左端（accounts）まで思いっきり引っ張ったら、左端から2番目ではなく左端（accounts）に着地すること
       fireEvent(dock, new PointerEvent('pointerdown', { bubbles: true, clientX: 250, clientY: 100, button: 0 }));
       fireEvent(dock, new PointerEvent('pointermove', { bubbles: true, clientX: 50, clientY: 100 }));
       fireEvent(dock, new PointerEvent('pointerup', { bubbles: true, clientX: 50, clientY: 100 }));

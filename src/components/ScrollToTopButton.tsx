@@ -2,7 +2,7 @@ import { createEffect, createSignal, onSettled, Show } from 'solid-js';
 import { useApp, type ViewType } from '../store/appStore';
 import { prefersReducedMotion } from '../utils/animation';
 
-const DOCK_VISIBLE_VIEWS: readonly ViewType[] = ['note', 'accounts', 'history', 'settings', 'drive'];
+const DOCK_VISIBLE_VIEWS: readonly ViewType[] = ['note', 'dm', 'accounts', 'history', 'settings', 'drive'];
 const SHOW_THRESHOLD_PX = 240;
 
 export function ScrollToTopButton() {

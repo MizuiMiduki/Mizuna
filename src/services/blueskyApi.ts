@@ -146,7 +146,7 @@ export async function detectBlueskyFacets(
   return facets;
 }
 
-async function fetchBlueskyWithAuth(
+export async function fetchBlueskyWithAuth(
   account: AccountRecord,
   xrpcPath: string,
   init: RequestInit = {}
@@ -731,4 +731,110 @@ export async function deleteBlueskyPost(account: AccountRecord, atUri: string): 
   if (!res.ok) {
     throw new Error(`Bluesky deleteRecord failed: HTTP ${res.status}`);
   }
+}
+
+const BSKY_CHAT_PROXY = 'did:web:api.bsky.chat#bsky_chat';
+
+/**
+ * Bluesky DM (chat.bsky.convo.sendMessage) を送信する
+ */
+export async function sendBlueskyDirectMessage(
+  account: AccountRecord,
+  noteContent: string,
+  recipientDids: string[],
+  options?: {
+    appendFromMizuna?: boolean;
+    mizunaSignature?: string;
+  }
+): Promise<MisskeyNote> {
+  if (recipientDids.length === 0) {
+    throw new Error('DM の宛先を選択してください');
+  }
+
+  const sig = resolveMizunaSignature(options?.mizunaSignature);
+  const suffix = options?.appendFromMizuna ? `\n${sig}` : '';
+  const finalText = noteContent
+    ? noteContent + suffix
+    : options?.appendFromMizuna
+    ? sig
+    : '';
+
+  if (!finalText.trim()) {
+    throw new Error('メッセージ本文を入力してください');
+  }
+
+  const myDid = account.did || account.username;
+  let lastMessageId = `bsky_dm_${Date.now()}`;
+  let lastSentAt = new Date().toISOString();
+
+  for (const memberDid of recipientDids) {
+    const membersQuery = [myDid, memberDid]
+      .filter(Boolean)
+      .map((d) => `members=${encodeURIComponent(d)}`)
+      .join('&');
+
+    const convoRes = await fetchBlueskyWithAuth(
+      account,
+      `/xrpc/chat.bsky.convo.getConvoForMembers?${membersQuery}`,
+      {
+        method: 'GET',
+        headers: {
+          'Atproto-Proxy': BSKY_CHAT_PROXY,
+        },
+      }
+    );
+
+    if (!convoRes.ok) {
+      if (convoRes.status === 400 || convoRes.status === 401 || convoRes.status === 403) {
+        throw new Error(
+          'Bluesky DM の送信権限がありません。設定 ＞ 認証管理からアカウントを再認証してください。'
+        );
+      }
+      throw new Error(`Bluesky DM convo error: HTTP ${convoRes.status}`);
+    }
+
+    const convoData = (await convoRes.json()) as { convo?: { id?: string } };
+    const convoId = convoData.convo?.id;
+    if (!convoId) {
+      throw new Error('Bluesky DM 会話の取得に失敗しました');
+    }
+
+    const msgRes = await fetchBlueskyWithAuth(account, '/xrpc/chat.bsky.convo.sendMessage', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Atproto-Proxy': BSKY_CHAT_PROXY,
+      },
+      body: JSON.stringify({
+        convoId,
+        message: {
+          text: finalText,
+        },
+      }),
+    });
+
+    if (!msgRes.ok) {
+      throw new Error(`Bluesky DM send failed: HTTP ${msgRes.status}`);
+    }
+
+    const msgData = (await msgRes.json()) as { id?: string; sentAt?: string };
+    if (msgData.id) lastMessageId = msgData.id;
+    if (msgData.sentAt) lastSentAt = msgData.sentAt;
+  }
+
+  return {
+    id: lastMessageId,
+    createdAt: lastSentAt,
+    text: finalText,
+    cw: null,
+    userId: myDid,
+    user: {
+      id: myDid,
+      name: account.name,
+      username: account.username,
+      avatarUrl: account.avatarurl,
+    },
+    visibility: 'specified',
+    localOnly: false,
+  };
 }

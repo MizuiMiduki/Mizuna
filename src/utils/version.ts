@@ -47,9 +47,19 @@ export function hasHistoryPermission(addVersion?: string | null): boolean {
 /**
  * 指定されたアカウント追加バージョンがチャンネル一覧取得（read:channels）権限を保持しているか判定
  */
+export const BSKY_CHAT_PERMISSION_REQUIRED_VERSION = '6.9.0';
+
 export function hasChannelPermission(addVersion?: string | null): boolean {
   if (!addVersion) return false;
   return comparisonVersion(CHANNEL_PERMISSION_REQUIRED_VERSION, addVersion) <= 0;
+}
+
+/**
+ * 指定されたアカウント追加バージョンが Bluesky DM (transition:chat.bsky) 権限を保持しているか判定
+ */
+export function hasBlueskyChatPermission(addVersion?: string | null): boolean {
+  if (!addVersion) return false;
+  return comparisonVersion(BSKY_CHAT_PERMISSION_REQUIRED_VERSION, addVersion) <= 0;
 }
 
 /**

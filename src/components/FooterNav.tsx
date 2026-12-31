@@ -4,8 +4,8 @@ import { isBlueskyAccount, isMastodonAccount } from '../db/database';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { HoldHoverTip } from './HoldHoverTip';
 
-const BASE_DOCK_VIEWS: ViewType[] = ['accounts', 'note', 'history'];
-const MISSKEY_DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history'];
+const BASE_DOCK_VIEWS: ViewType[] = ['accounts', 'note', 'history', 'dm'];
+const MISSKEY_DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history', 'dm'];
 
 function FooterNavContent() {
   const { accounts, currentUser, settings, currentView, setCurrentView, t } = useApp();
@@ -13,6 +13,7 @@ function FooterNavContent() {
   let dockRef: HTMLDivElement | undefined;
   let avatarBtnRef: HTMLButtonElement | undefined;
   let noteBtnRef: HTMLButtonElement | undefined;
+  let dmBtnRef: HTMLButtonElement | undefined;
   let historyBtnRef: HTMLButtonElement | undefined;
   let driveBtnRef: HTMLButtonElement | undefined;
 
@@ -54,13 +55,14 @@ function FooterNavContent() {
 
   const getTabBoundaries = () => {
     const viewCount = dockViews().length;
-    if (!dockRef || !avatarBtnRef || !historyBtnRef) {
+    const rightMostBtn = dmBtnRef ?? historyBtnRef;
+    if (!dockRef || !avatarBtnRef || !rightMostBtn) {
       const step = 64;
       return { minX: 0, maxX: step * (viewCount - 1), step };
     }
     const dockRect = dockRef.getBoundingClientRect();
     const minX = avatarBtnRef.getBoundingClientRect().left - dockRect.left;
-    const maxX = historyBtnRef.getBoundingClientRect().left - dockRect.left;
+    const maxX = rightMostBtn.getBoundingClientRect().left - dockRect.left;
     if (maxX <= minX + 20) {
       const step = 64;
       return { minX: 0, maxX: step * (viewCount - 1), step };
@@ -286,6 +288,8 @@ function FooterNavContent() {
       targetEl = avatarBtnRef;
     } else if (view === 'note') {
       targetEl = noteBtnRef;
+    } else if (view === 'dm') {
+      targetEl = dmBtnRef;
     } else if (view === 'history') {
       targetEl = historyBtnRef;
     } else if (view === 'drive') {
@@ -340,6 +344,7 @@ function FooterNavContent() {
       ro.observe(dockRef);
       if (avatarBtnRef) ro.observe(avatarBtnRef);
       if (noteBtnRef) ro.observe(noteBtnRef);
+      if (dmBtnRef) ro.observe(dmBtnRef);
       if (historyBtnRef) ro.observe(historyBtnRef);
       if (driveBtnRef) ro.observe(driveBtnRef);
     }
@@ -491,13 +496,28 @@ function FooterNavContent() {
               <span class="mizuna-m3e-label">{t('dock.history')}</span>
             </button>
           </HoldHoverTip>
+
+          <HoldHoverTip label="DM" sublabel="ダイレクトメッセージ送信" placement="top">
+            <button
+              ref={dmBtnRef}
+              type="button"
+              id="dm_icon"
+              class={`mizuna-m3e-item ${currentView() === 'dm' ? 'is-active' : ''}`}
+              onClick={() => handleNavClick('dm')}
+            >
+              <span class="mizuna-m3e-indicator">
+                <i>mail</i>
+              </span>
+              <span class="mizuna-m3e-label">DM</span>
+            </button>
+          </HoldHoverTip>
         </div>
       </div>
     </div>
   );
 }
 
-const MENU_BAR_VIEWS: ViewType[] = ['note', 'accounts', 'history', 'settings', 'drive'];
+const MENU_BAR_VIEWS: ViewType[] = ['note', 'dm', 'accounts', 'history', 'settings', 'drive'];
 
 export function FooterNav() {
   const { accounts, currentView } = useApp();

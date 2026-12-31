@@ -1062,12 +1062,17 @@ export function HistoryView() {
                               <span>{t('history.reply_badge')}</span>
                             </span>
                           </Show>
-                          <span class={`mizuna-note-vis-badge visibility-${note.visibility}`}>
+                          <span
+                            class={`mizuna-note-vis-badge visibility-${note.visibility}`}
+                            title={note.visibility === 'specified' ? 'ダイレクトメッセージ (DM)' : undefined}
+                          >
                             <i>
                               {note.visibility === 'public'
                                 ? 'public'
                                 : note.visibility === 'home'
                                 ? 'home'
+                                : note.visibility === 'specified'
+                                ? 'mail'
                                 : 'lock'}
                             </i>
                           </span>
