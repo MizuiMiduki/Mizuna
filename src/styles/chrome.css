@@ -187,7 +187,9 @@ html.mizuna-newyear .mizuna-floating-dock {
 }
 
 .mizuna-dock-nav {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
@@ -200,10 +202,10 @@ html.mizuna-newyear .mizuna-floating-dock {
   align-items: center;
   justify-content: center;
   gap: 2px;
+  width: 100% !important;
   min-width: 72px !important;
   max-width: 96px !important;
-  padding: 0 14px !important;
-  flex-shrink: 0;
+  padding: 0 12px !important;
   box-sizing: border-box !important;
 }
 
@@ -276,8 +278,9 @@ html.mizuna-newyear .mizuna-floating-dock {
   }
 
   .mizuna-m3e-item {
-    min-width: 54px !important;
-    padding: 0 8px !important;
+    min-width: 56px !important;
+    max-width: none !important;
+    padding: 0 6px !important;
   }
 }
 
@@ -354,10 +357,9 @@ html.ui-size-large .mizuna-m3e-label {
   }
 
   html.ui-size-large .mizuna-m3e-item {
-    flex: 0 1 auto !important;
     min-width: 56px !important;
     max-width: none !important;
-    padding: 0 6px !important;
+    padding: 0 4px !important;
   }
 
   html.ui-size-large .mizuna-m3e-label {
