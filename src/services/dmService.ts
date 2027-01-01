@@ -8,7 +8,7 @@ import {
 import { fetchMyUserId, fetchUserMentions, fetchUserNotes, type MisskeyNote } from './misskeyApi';
 
 const BSKY_CHAT_PROXY = 'did:web:api.bsky.chat#bsky_chat';
-export const DM_PAGE_SIZE = 15;
+export const DM_PAGE_SIZE = 25;
 
 export interface DmRoomMessagesPage {
   messages: DmThreadMessage[];

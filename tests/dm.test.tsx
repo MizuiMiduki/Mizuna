@@ -429,7 +429,7 @@ describe('DM Feature (v6.9.0)', () => {
     await db.setting.update(1, { select_user: accId as number });
 
     const page1Notes = Array.from({ length: DM_PAGE_SIZE }, (_, idx) => {
-      const n = 20 - idx; // n=20..6 (newest 15)
+      const n = DM_PAGE_SIZE + 5 - idx; // newest DM_PAGE_SIZE (above older 5..1)
       return {
         id: `mk_note_${n}`,
         createdAt: `2026-12-31T00:${String(n).padStart(2, '0')}:00.000Z`,
@@ -509,7 +509,7 @@ describe('DM Feature (v6.9.0)', () => {
     await fireEvent.scroll(canvas);
 
     await vi.waitFor(() => {
-      expect(container.querySelectorAll('.mizuna-dm-bubble-row')).toHaveLength(20);
+      expect(container.querySelectorAll('.mizuna-dm-bubble-row')).toHaveLength(DM_PAGE_SIZE + 5);
     });
     expect(requestedUntilIds).toContain('mk_note_6');
     expect(container.textContent).toContain('メッセージ 1');

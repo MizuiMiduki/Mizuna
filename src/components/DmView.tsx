@@ -91,7 +91,7 @@ function loadAccountConversations(accountId?: number): DmThreadConversation[] {
 function saveAccountConversations(accountId: number | undefined, list: DmThreadConversation[]): void {
   if (accountId === undefined) return;
   try {
-    safeLocalStorage.setItem(`${DM_STORAGE_PREFIX}${accountId}`, JSON.stringify(list.slice(0, 30)));
+    safeLocalStorage.setItem(`${DM_STORAGE_PREFIX}${accountId}`, JSON.stringify(list.slice(0, 50)));
   } catch {
     // ignore storage quota errors
   }
