@@ -7,6 +7,8 @@ import { setBoundedMapEntry } from './cache';
 const DEFAULT_MIZUNA_HEX = '#2b8cbe';
 export const NEW_YEAR_MIZUNA_HEX = '#c9171e';
 const PALETTE_CACHE_STORAGE_KEY = 'mizuna_avatar_palette_cache_v1';
+const THEME_TOKENS_CACHE_KEY = 'mizuna_theme_tokens_v1';
+const COLOR_VISION_CACHE_KEY = 'mizuna_cv_preset_v1';
 
 /**
  * 日本時間（Asia/Tokyo）で三が日（1月1日〜1月3日）かどうかを判定する
@@ -46,6 +48,7 @@ let currentDynamicTheme: any = null;
 function applyDynamicColorTokens(tokens: Record<string, any>): void {
   if (typeof document === 'undefined') return;
   const target = document.documentElement;
+  const cachedTokens: Record<string, string> = {};
   for (const [key, value] of Object.entries(tokens)) {
     if (typeof value === 'string') {
       let kebab = kebabKeyCache.get(key);
@@ -53,8 +56,15 @@ function applyDynamicColorTokens(tokens: Record<string, any>): void {
         kebab = key.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2').toLowerCase();
         setBoundedMapEntry(kebabKeyCache, key, kebab, 128);
       }
-      target.style.setProperty(`--${kebab}`, value);
+      const cssVar = `--${kebab}`;
+      target.style.setProperty(cssVar, value);
+      cachedTokens[cssVar] = value;
     }
+  }
+  try {
+    safeLocalStorage.setItem(THEME_TOKENS_CACHE_KEY, JSON.stringify(cachedTokens));
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -322,12 +332,14 @@ const COLOR_VISION_CLASSES = [
  */
 export function applyColorVisionPresetClass(preset?: ColorVisionPreset): void {
   if (typeof document === 'undefined') return;
+  const normalized = preset ?? 'none';
+  safeLocalStorage.setItem(COLOR_VISION_CACHE_KEY, normalized);
   const targets = [document.documentElement, document.body];
   for (const el of targets) {
     el.classList.remove(...COLOR_VISION_CLASSES);
-    if (preset === 'red_green') el.classList.add('cv-preset-red-green');
-    else if (preset === 'blue_yellow') el.classList.add('cv-preset-blue-yellow');
-    else if (preset === 'high_contrast') el.classList.add('cv-preset-high-contrast');
+    if (normalized === 'red_green') el.classList.add('cv-preset-red-green');
+    else if (normalized === 'blue_yellow') el.classList.add('cv-preset-blue-yellow');
+    else if (normalized === 'high_contrast') el.classList.add('cv-preset-high-contrast');
   }
 }
 

@@ -60,6 +60,23 @@
           document.documentElement.classList.remove('light', 'dark');
           document.documentElement.classList.add(mode);
         }
+        var rawTokens = localStorage.getItem('mizuna_theme_tokens_v1');
+        if (rawTokens) {
+          var tokens = JSON.parse(rawTokens);
+          if (tokens && typeof tokens === 'object') {
+            var tokenKeys = Object.keys(tokens);
+            for (var t = 0; t < tokenKeys.length; t++) {
+              var k = tokenKeys[t];
+              if (k.indexOf('--') === 0 && typeof tokens[k] === 'string') {
+                document.documentElement.style.setProperty(k, tokens[k]);
+              }
+            }
+          }
+        }
+        var cvPreset = localStorage.getItem('mizuna_cv_preset_v1');
+        if (cvPreset === 'red_green') document.documentElement.classList.add('cv-preset-red-green');
+        else if (cvPreset === 'blue_yellow') document.documentElement.classList.add('cv-preset-blue-yellow');
+        else if (cvPreset === 'high_contrast') document.documentElement.classList.add('cv-preset-high-contrast');
         var parts = new Intl.DateTimeFormat('en-US', {
           timeZone: 'Asia/Tokyo',
           month: 'numeric',

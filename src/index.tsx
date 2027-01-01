@@ -34,8 +34,10 @@ if (typeof document !== 'undefined') {
     document.body.classList.remove('light');
     document.body.classList.add('dark');
   }
-  if (document.documentElement.classList.contains('mizuna-newyear')) {
-    document.body.classList.add('mizuna-newyear');
+  for (const cls of ['mizuna-newyear', 'cv-preset-red-green', 'cv-preset-blue-yellow', 'cv-preset-high-contrast']) {
+    if (document.documentElement.classList.contains(cls)) {
+      document.body.classList.add(cls);
+    }
   }
 }
 

@@ -184,7 +184,9 @@ function MainContent() {
 
   return (
     <div class={appShellClasses()}>
-      <Header />
+      <Show when={!isInitializing()}>
+        <Header />
+      </Show>
 
       <main ref={mainContainerRef} class="main_column mizuna-main-container">
         <Show
