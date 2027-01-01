@@ -3191,6 +3191,25 @@ body.dark .mizuna-custom-css-warnings {
   color: var(--on-surface-variant);
 }
 
+.mizuna-dm-date-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.mizuna-dm-date-divider > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+  background: color-mix(in srgb, var(--surface-container-high) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+}
+
 .mizuna-dm-load-older-btn {
   display: inline-flex;
   align-items: center;

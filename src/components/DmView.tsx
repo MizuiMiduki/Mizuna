@@ -170,6 +170,34 @@ function renderDmTextWithLinks(text: string) {
   return <>{parts}</>;
 }
 
+function getDmDateKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+function formatDmDateDivider(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+function formatDmListTimestamp(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  if (
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  ) {
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  if (d.getFullYear() === now.getFullYear()) {
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+
 export function DmView() {
   const {
     currentUser,
@@ -1014,32 +1042,6 @@ export function DmView() {
                     )}
                   </For>
                 </div>
-                <Show when={hasMoreList()}>
-                  <div class="mizuna-dm-older-status">
-                    <button
-                      type="button"
-                      id="dm_load_more_convos_btn"
-                      class="mizuna-dm-load-older-btn"
-                      disabled={isLoadingMoreList()}
-                      onClick={() => void loadMoreConversations()}
-                    >
-                      <Show
-                        when={!isLoadingMoreList()}
-                        fallback={
-                          <>
-                            <div class="mizuna-spinner small" />
-                            <span>読み込み中...</span>
-                          </>
-                        }
-                      >
-                        <>
-                          <i>history</i>
-                          <span>過去のトークを読み込む</span>
-                        </>
-                      </Show>
-                    </button>
-                  </div>
-                </Show>
               </Show>
             </Show>
 
@@ -1085,10 +1087,7 @@ export function DmView() {
                                 <Show when={lastMsg()}>
                                   {(m) => (
                                     <span class="mizuna-dm-row-time">
-                                      {new Date(m().createdAt).toLocaleTimeString([], {
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                      })}
+                                      {formatDmListTimestamp(m().createdAt)}
                                     </span>
                                   )}
                                 </Show>
@@ -1261,8 +1260,21 @@ export function DmView() {
                 </Show>
                 <div class="mizuna-dm-bubble-list">
                   <For each={displayedMessages()}>
-                    {(msg) => (
-                      <div class={`mizuna-dm-bubble-row ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
+                    {(msg, index) => {
+                      const showDateDivider = () => {
+                        const i = index();
+                        if (i === 0) return true;
+                        const prevMsg = displayedMessages()[i - 1];
+                        return !prevMsg || getDmDateKey(prevMsg.createdAt) !== getDmDateKey(msg.createdAt);
+                      };
+                      return (
+                        <>
+                          <Show when={showDateDivider()}>
+                            <div class="mizuna-dm-date-divider">
+                              <span>{formatDmDateDivider(msg.createdAt)}</span>
+                            </div>
+                          </Show>
+                          <div class={`mizuna-dm-bubble-row ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
                         <Show when={msg.isMine}>
                           <span class="mizuna-dm-bubble-time">
                             {new Date(msg.createdAt).toLocaleTimeString([], {
@@ -1322,35 +1334,11 @@ export function DmView() {
                           </span>
                         </Show>
                       </div>
-                    )}
+                        </>
+                      );
+                    }}
                   </For>
                 </div>
-                <Show when={hasMoreList()}>
-                  <div class="mizuna-dm-older-status">
-                    <button
-                      type="button"
-                      id="dm_load_more_convos_btn"
-                      class="mizuna-dm-load-older-btn"
-                      disabled={isLoadingMoreList()}
-                      onClick={() => void loadMoreConversations()}
-                    >
-                      <Show
-                        when={!isLoadingMoreList()}
-                        fallback={
-                          <>
-                            <div class="mizuna-spinner small" />
-                            <span>読み込み中...</span>
-                          </>
-                        }
-                      >
-                        <>
-                          <i>history</i>
-                          <span>過去のトークを読み込む</span>
-                        </>
-                      </Show>
-                    </button>
-                  </div>
-                </Show>
               </Show>
               <div ref={threadEndRef} />
             </div>

@@ -676,6 +676,9 @@ describe('DM Feature (v6.9.0)', () => {
 
     await vi.waitFor(() => {
       expect(container.querySelector('#dm_icon .mizuna-dock-unread-badge')).toBeNull();
+      expect(container.querySelector('.mizuna-dm-date-divider')?.textContent).toMatch(
+        /\d{4}年\d{1,2}月\d{1,2}日/
+      );
     });
 
     fetchSpy.mockRestore();
