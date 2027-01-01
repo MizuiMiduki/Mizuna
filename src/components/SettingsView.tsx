@@ -569,7 +569,7 @@ export function SettingsView() {
               onClick={() => setActiveCategory('menu')}
             >
               <i aria-hidden="true">arrow_back</i>
-              <span>設定トップ</span>
+              <span>{t('settings.top_label')}</span>
             </button>
             <span class="mizuna-settings-subnav-title">{currentCategoryMeta()?.label}</span>
           </div>
@@ -711,7 +711,7 @@ export function SettingsView() {
                         }}
                       >
                         <i>restart_alt</i>
-                        <span>初期設定に戻す</span>
+                        <span>{t('settings.reset_default')}</span>
                       </button>
                     </div>
                   </div>
@@ -753,8 +753,8 @@ export function SettingsView() {
                 <Show when={showEnableMentionAutocomplete()}>
                   <div class="mizuna-setting-row" id="setting_enable_mention_autocomplete">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title"><i aria-hidden="true">alternate_email</i><span>@メンション候補の自動取得</span></div>
-                      <div class="mizuna-setting-desc">入力欄で @ を入力したときにユーザー候補を検索して表示します。通信量が増加します。</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">alternate_email</i><span>{t('settings.enable_mention_autocomplete')}</span></div>
+                      <div class="mizuna-setting-desc">{t('settings.enable_mention_autocomplete_desc')}</div>
                     </div>
                     <div class="mizuna-seg-pills">
                       <button
@@ -993,7 +993,7 @@ export function SettingsView() {
                           }}
                         >
                           <i>clear</i>
-                          <span>リセット</span>
+                          <span>{t('settings.reset')}</span>
                         </button>
                       </Show>
                     </div>
@@ -1104,7 +1104,7 @@ export function SettingsView() {
                           }}
                         >
                           <i>clear</i>
-                          <span>リセット</span>
+                          <span>{t('settings.reset')}</span>
                         </button>
                       </Show>
                     </div>
@@ -1146,7 +1146,7 @@ export function SettingsView() {
                       <div class="mizuna-setting-info">
                         <div class="mizuna-setting-title">
                           <i aria-hidden="true">image</i>
-                          <span>画像の自動圧縮（WebP変換）</span>
+                          <span>{t('settings.image_auto_compress')}</span>
                         </div>
                         <div class="mizuna-setting-desc">
                           アップロード前に画像をWebPへ変換して容量を削減します
@@ -1201,7 +1201,7 @@ export function SettingsView() {
                       <div class="mizuna-setting-info">
                         <div class="mizuna-setting-title">
                           <i aria-hidden="true">movie</i>
-                          <span>動画の自動圧縮</span>
+                          <span>{t('settings.video_auto_compress')}</span>
                         </div>
                         <div class="mizuna-setting-desc">
                           アップロード前に動画を再圧縮して容量を削減します
@@ -1447,7 +1447,7 @@ export function SettingsView() {
                         <div class="mizuna-setting-info">
                           <div class="mizuna-setting-title">
                             <i aria-hidden="true">color_lens</i>
-                            <span>テーマカラーを自分で選ぶ</span>
+                            <span>{t('settings.custom_theme_color_label')}</span>
                           </div>
                           <p class="mizuna-setting-desc">
                             {isPerAccount()
@@ -1463,7 +1463,7 @@ export function SettingsView() {
                             class={`mizuna-seg-pill ${!isPerAccount() ? 'is-active' : ''}`}
                             onClick={() => updateSettings({ theme_color_scope: 'global' })}
                           >
-                            <span>全部共通</span>
+                            <span>{t('settings.theme_scope_global')}</span>
                           </button>
                           <button
                             type="button"
@@ -1471,7 +1471,7 @@ export function SettingsView() {
                             class={`mizuna-seg-pill ${isPerAccount() ? 'is-active' : ''}`}
                             onClick={() => updateSettings({ theme_color_scope: 'per_account' })}
                           >
-                            <span>アカウントごと</span>
+                            <span>{t('settings.theme_scope_per_account')}</span>
                           </button>
                         </div>
 
@@ -1529,7 +1529,7 @@ export function SettingsView() {
                     <div class="mizuna-setting-info">
                       <div class="mizuna-setting-title">
                         <i aria-hidden="true">accessibility_new</i>
-                        <span>色覚サポート（表示プリセット）</span>
+                        <span>{t('settings.color_vision_label')}</span>
                       </div>
                       <p class="mizuna-setting-desc">
                         アイコンから抽出したテーマカラーはそのまま活かしながら、見分けやすい配色とコントラストに調整します。
@@ -1554,7 +1554,7 @@ export function SettingsView() {
                         }`}
                         onClick={() => updateSettings({ color_vision_preset: 'red_green' })}
                       >
-                        <span>赤・緑を区別</span>
+                        <span>{t('settings.color_vision_red_green')}</span>
                       </button>
                       <button
                         type="button"
@@ -1564,7 +1564,7 @@ export function SettingsView() {
                         }`}
                         onClick={() => updateSettings({ color_vision_preset: 'blue_yellow' })}
                       >
-                        <span>青・黄を区別</span>
+                        <span>{t('settings.color_vision_blue_yellow')}</span>
                       </button>
                       <button
                         type="button"
@@ -1574,7 +1574,7 @@ export function SettingsView() {
                         }`}
                         onClick={() => updateSettings({ color_vision_preset: 'high_contrast' })}
                       >
-                        <span>くっきり表示</span>
+                        <span>{t('settings.color_vision_high_contrast')}</span>
                       </button>
                     </div>
                   </div>
@@ -1702,8 +1702,8 @@ export function SettingsView() {
                 <Show when={showImportAccounts()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title"><i aria-hidden="true">person_add</i><span>アカウントデータのインポート</span></div>
-                      <div class="mizuna-setting-desc">エクスポートしたアカウントの JSON ファイルを読み込み、アカウントを復元・追加します</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">person_add</i><span>{t('settings.import_accounts')}</span></div>
+                      <div class="mizuna-setting-desc">{t('settings.import_accounts_desc')}</div>
                     </div>
                     <input
                       ref={accountFileInputRef}

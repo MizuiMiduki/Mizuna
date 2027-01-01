@@ -463,7 +463,7 @@ function FooterNavContent() {
                 <span class="mizuna-m3e-indicator">
                   <i>cloud</i>
                 </span>
-                <span class="mizuna-m3e-label">ドライブ</span>
+                <span class="mizuna-m3e-label">{t('dock.drive')}</span>
               </button>
             </HoldHoverTip>
           </Show>

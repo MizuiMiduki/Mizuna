@@ -176,26 +176,53 @@ function getDmDateKey(iso: string): string {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
-function formatDmDateDivider(iso: string): string {
+const LOCALE_MAP: Record<string, string> = {
+  ja_jp: 'ja-JP',
+  en_us: 'en-US',
+  ru_ru: 'ru-RU',
+  ko_kr: 'ko-KR',
+  zh_cn: 'zh-CN',
+  zh_tw: 'zh-TW',
+  de_de: 'de-DE',
+  fr_fr: 'fr-FR',
+  es_es: 'es-ES',
+  pt_br: 'pt-BR',
+};
+
+function formatDmDateDivider(iso: string, lang?: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  if (!lang || lang === 'ja_jp') {
+    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  }
+  return d.toLocaleDateString(LOCALE_MAP[lang] || 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
-function formatDmListTimestamp(iso: string, now: Date = new Date()): string {
+function formatDmListTimestamp(iso: string, lang?: string, now: Date = new Date()): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
+  const locale = lang ? (LOCALE_MAP[lang] || 'en-US') : undefined;
   if (
     d.getFullYear() === now.getFullYear() &&
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate()
   ) {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  }
+  if (!lang || lang === 'ja_jp') {
+    if (d.getFullYear() === now.getFullYear()) {
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+    return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
   }
   if (d.getFullYear() === now.getFullYear()) {
-    return `${d.getMonth() + 1}/${d.getDate()}`;
+    return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
   }
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+  return d.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 export function DmView() {
@@ -207,6 +234,7 @@ export function DmView() {
     isReauthenticating,
     pushModalBackHandler,
     setHasUnreadDm,
+    t,
   } = useApp();
 
   let containerRef: HTMLDivElement | undefined;
@@ -933,7 +961,7 @@ export function DmView() {
         <div class="mizuna-dm-auth-banner" role="alert">
           <div class="mizuna-dm-auth-banner-text">
             <i>lock</i>
-            <span>Bluesky の DM には新しい権限（transition:chat.bsky）が必要です。</span>
+            <span>{t('dm.bsky_reauth_required')}</span>
           </div>
           <button
             type="button"
@@ -946,7 +974,7 @@ export function DmView() {
             }}
           >
             <i>key</i>
-            <span>再認証</span>
+            <span>{t('dm.reauth_btn')}</span>
           </button>
         </div>
       </Show>
@@ -960,7 +988,7 @@ export function DmView() {
              ========================================= */
           <div class="mizuna-dm-list-screen">
             <div class="mizuna-section-header mizuna-dm-header">
-              <h2 class="mizuna-section-title">トーク</h2>
+              <h2 class="mizuna-section-title">{t('dm.title')}</h2>
               <button
                 type="button"
                 id="dm_refresh_btn"
@@ -984,7 +1012,7 @@ export function DmView() {
                 id="dm_recipient_search_input"
                 type="text"
                 class="mizuna-gdrive-search-input"
-                placeholder="ユーザーを検索してトークを開始..."
+                placeholder={t('dm.search_placeholder')}
                 value={searchQuery()}
                 onInput={(e) => handleSearchInput(e.currentTarget.value)}
                 aria-label="DM 宛先検索"
@@ -1014,7 +1042,7 @@ export function DmView() {
                 when={searchResults().length > 0}
                 fallback={
                   <Show when={!isSearching() && !searchError()}>
-                    <p class="mizuna-dm-search-status">一致するユーザーが見つかりませんでした</p>
+                    <p class="mizuna-dm-search-status">{t('dm.search_no_users')}</p>
                   </Show>
                 }
               >
@@ -1054,9 +1082,9 @@ export function DmView() {
                     <div class="mizuna-dm-empty-icon">
                       <i>forum</i>
                     </div>
-                    <p class="mizuna-dm-empty-title">トークを始めましょう</p>
+                    <p class="mizuna-dm-empty-title">{t('dm.empty_title')}</p>
                     <p class="mizuna-dm-empty-desc">
-                      上の検索欄からユーザーを選ぶと、LINE や Messenger のようなチャット画面で DM をやり取りできます。
+                      {t('dm.empty_desc')}
                     </p>
                   </div>
                 }
@@ -1087,7 +1115,7 @@ export function DmView() {
                                 <Show when={lastMsg()}>
                                   {(m) => (
                                     <span class="mizuna-dm-row-time">
-                                      {formatDmListTimestamp(m().createdAt)}
+                                      {formatDmListTimestamp(m().createdAt, settings().language)}
                                     </span>
                                   )}
                                 </Show>
@@ -1132,13 +1160,13 @@ export function DmView() {
                         fallback={
                           <>
                             <div class="mizuna-spinner small" />
-                            <span>読み込み中...</span>
+                            <span>{t('common.loading')}</span>
                           </>
                         }
                       >
                         <>
                           <i>history</i>
-                          <span>過去のトークを読み込む</span>
+                          <span>{t('dm.load_more_convos')}</span>
                         </>
                       </Show>
                     </button>
@@ -1242,7 +1270,7 @@ export function DmView() {
                       fallback={
                         <>
                           <div class="mizuna-spinner small" />
-                          <span>過去のメッセージを読み込み中...</span>
+                          <span>{t('dm.loading_older')}</span>
                         </>
                       }
                     >
@@ -1253,7 +1281,7 @@ export function DmView() {
                         onClick={() => void loadOlderMessages()}
                       >
                         <i>history</i>
-                        <span>過去のメッセージを読み込む</span>
+                        <span>{t('dm.load_older')}</span>
                       </button>
                     </Show>
                   </div>
@@ -1271,7 +1299,7 @@ export function DmView() {
                         <>
                           <Show when={showDateDivider()}>
                             <div class="mizuna-dm-date-divider">
-                              <span>{formatDmDateDivider(msg.createdAt)}</span>
+                              <span>{formatDmDateDivider(msg.createdAt, settings().language)}</span>
                             </div>
                           </Show>
                           <div class={`mizuna-dm-bubble-row ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
@@ -1421,7 +1449,7 @@ export function DmView() {
                 id="dm_message_input"
                 class="mizuna-dm-textarea"
                 rows={1}
-                placeholder="メッセージ"
+                placeholder={t('dm.message_placeholder')}
                 value={messageText()}
                 onInput={(e) => {
                   const el = e.currentTarget;
