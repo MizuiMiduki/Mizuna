@@ -190,24 +190,39 @@ export async function searchDmRecipients(
     });
 }
 
+export interface DmConversationsPage {
+  conversations: DmThreadConversation[];
+  cursor?: string;
+  hasMore: boolean;
+}
+
 /**
- * 新着 DM 会話一覧を取得する（Misskey / Mastodon / Bluesky）
+ * 受信した新着DM・会話一覧をページング取得する（Bluesky / Mastodon / Misskey 対応）
  */
-export async function fetchIncomingDmConversations(
-  account: AccountRecord
-): Promise<DmThreadConversation[]> {
+export async function fetchIncomingDmConversationsPage(
+  account: AccountRecord,
+  options?: { limit?: number; cursor?: string }
+): Promise<DmConversationsPage> {
+  const limit = options?.limit ?? DM_PAGE_SIZE;
+
   if (isBlueskyAccount(account)) {
     const myDid = account.did || account.username;
-    const res = await fetchBlueskyWithAuth(account, '/xrpc/chat.bsky.convo.listConvos?limit=20', {
-      method: 'GET',
-      headers: {
-        'Atproto-Proxy': BSKY_CHAT_PROXY,
-      },
-    });
+    const cursorParam = options?.cursor ? `&cursor=${encodeURIComponent(options.cursor)}` : '';
+    const res = await fetchBlueskyWithAuth(
+      account,
+      `/xrpc/chat.bsky.convo.listConvos?limit=${limit}${cursorParam}`,
+      {
+        method: 'GET',
+        headers: {
+          'Atproto-Proxy': BSKY_CHAT_PROXY,
+        },
+      }
+    );
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
     const data = (await res.json()) as {
+      cursor?: string;
       convos?: Array<{
         id: string;
         unreadCount?: number;
@@ -257,12 +272,17 @@ export async function fetchIncomingDmConversations(
         unread: (c.unreadCount ?? 0) > 0,
       });
     }
-    return convos;
+    return {
+      conversations: convos,
+      cursor: data.cursor,
+      hasMore: Boolean(data.cursor && convos.length > 0),
+    };
   }
 
   if (isMastodonAccount(account)) {
     const serviceUrl = buildMastodonServiceUrl(account.address);
-    const res = await fetch(`${serviceUrl}/api/v1/conversations?limit=30`, {
+    const maxIdParam = options?.cursor ? `&max_id=${encodeURIComponent(options.cursor)}` : '';
+    const res = await fetch(`${serviceUrl}/api/v1/conversations?limit=${limit}${maxIdParam}`, {
       headers: {
         Authorization: `Bearer ${account.token}`,
       },
@@ -294,9 +314,10 @@ export async function fetchIncomingDmConversations(
       } | null;
     }>;
 
+    const rawList = Array.isArray(list) ? list : [];
     const myAcctLower = account.username.toLowerCase();
     const convos: DmThreadConversation[] = [];
-    for (const item of Array.isArray(list) ? list : []) {
+    for (const item of rawList) {
       const other = item.accounts?.[0];
       if (!other) continue;
       const acctVal = other.acct || other.username || other.id || '';
@@ -339,12 +360,20 @@ export async function fetchIncomingDmConversations(
         unread: Boolean(item.unread),
       });
     }
-    return convos;
+    const lastId = rawList[rawList.length - 1]?.id;
+    return {
+      conversations: convos,
+      cursor: lastId,
+      hasMore: Boolean(lastId && rawList.length >= limit),
+    };
   }
 
   // Misskey: /api/notes/mentions から visibility === 'specified' を抽出
   const myId = await fetchMyUserId(account);
-  const mentions = await fetchUserMentions(account, { limit: DM_PAGE_SIZE });
+  const mentions = await fetchUserMentions(account, {
+    limit,
+    untilId: options?.cursor,
+  });
   const dmNotes = mentions.filter((n) => n.visibility === 'specified');
 
   const grouped = new Map<string, DmThreadConversation>();
@@ -393,10 +422,25 @@ export async function fetchIncomingDmConversations(
     }
   }
 
-  return Array.from(grouped.values()).map((c) => ({
-    ...c,
-    messages: c.messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-  }));
+  const lastMentionId = mentions[mentions.length - 1]?.id;
+  return {
+    conversations: Array.from(grouped.values()).map((c) => ({
+      ...c,
+      messages: c.messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    })),
+    cursor: lastMentionId,
+    hasMore: Boolean(lastMentionId && mentions.length >= limit),
+  };
+}
+
+/**
+ * 新着 DM 会話一覧を取得する（Misskey / Mastodon / Bluesky）
+ */
+export async function fetchIncomingDmConversations(
+  account: AccountRecord
+): Promise<DmThreadConversation[]> {
+  const page = await fetchIncomingDmConversationsPage(account, { limit: DM_PAGE_SIZE });
+  return page.conversations;
 }
 
 interface MisskeyDmCursorState {
@@ -548,7 +592,7 @@ export async function fetchDmRoomMessagesPage(
   // Misskey: 相手からのメンション (/api/notes/mentions) と自分の送信DM (/api/users/notes) の両方を順に取得
   const cursorState = parseMisskeyDmCursor(options?.cursor);
   const collected = new Map<string, DmThreadMessage>();
-  const maxRounds = 3;
+  const maxRounds = 2;
 
   for (let round = 0; round < maxRounds; round++) {
     if (cursorState.mentionsDone && cursorState.sentDone) break;

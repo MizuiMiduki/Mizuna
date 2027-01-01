@@ -4,7 +4,7 @@ import { sendBlueskyDirectMessage } from '../services/blueskyApi';
 import {
   DM_PAGE_SIZE,
   fetchDmRoomMessagesPage,
-  fetchIncomingDmConversations,
+  fetchIncomingDmConversationsPage,
   searchDmRecipients,
   stripSelfMentionsFromDmText,
   type DmMediaItem,
@@ -200,6 +200,9 @@ export function DmView() {
   const [isSearching, setIsSearching] = createSignal(false);
   const [searchError, setSearchError] = createSignal<string | null>(null);
   const [isLoadingInbox, setIsLoadingInbox] = createSignal(false);
+  const [listCursor, setListCursor] = createSignal<string | undefined>(undefined);
+  const [hasMoreList, setHasMoreList] = createSignal(false);
+  const [isLoadingMoreList, setIsLoadingMoreList] = createSignal(false);
   const [visibleCount, setVisibleCount] = createSignal(DM_PAGE_SIZE);
   const [olderCursor, setOlderCursor] = createSignal<string | undefined>(undefined);
   const [hasMoreOlder, setHasMoreOlder] = createSignal(false);
@@ -301,10 +304,12 @@ export function DmView() {
 
     setIsLoadingInbox(true);
     try {
-      const incoming = await fetchIncomingDmConversations(acc);
+      const page = await fetchIncomingDmConversationsPage(acc, { limit: DM_PAGE_SIZE });
       if (currentUser()?.id !== acc.id) return;
+      setListCursor(page.cursor);
+      setHasMoreList(page.hasMore);
       setConversations((prev) => {
-        const merged = mergeConversations(prev, incoming);
+        const merged = mergeConversations(prev, page.conversations);
         saveAccountConversations(acc.id, merged);
         return merged;
       });
@@ -318,12 +323,42 @@ export function DmView() {
     }
   };
 
+  const loadMoreConversations = async () => {
+    const acc = currentUser();
+    const cursor = listCursor();
+    if (!acc || !cursor || !hasMoreList() || isLoadingMoreList()) return;
+    setIsLoadingMoreList(true);
+    try {
+      const page = await fetchIncomingDmConversationsPage(acc, {
+        limit: DM_PAGE_SIZE,
+        cursor,
+      });
+      if (currentUser()?.id !== acc.id) return;
+      setListCursor(page.cursor);
+      setHasMoreList(page.hasMore);
+      if (page.conversations.length > 0) {
+        setConversations((prev) => {
+          const merged = mergeConversations(prev, page.conversations);
+          saveAccountConversations(acc.id, merged);
+          return merged;
+        });
+      }
+    } catch {
+      showToast('過去のトークの読み込みに失敗しました', 'error');
+    } finally {
+      setIsLoadingMoreList(false);
+    }
+  };
+
   // アカウント切替時はそのアカウントのトーク履歴・ピン留めを読み込み、新着DMを自動取得
   createEffect(
     () => currentUser()?.id,
     (accId) => {
       setConversations(loadAccountConversations(accId));
       setPinnedPartnerIds(loadPinnedPartnerIds(accId));
+      setListCursor(undefined);
+      setHasMoreList(false);
+      setIsLoadingMoreList(false);
       setActivePartner(null);
       setSearchQuery('');
       setSearchResults([]);
@@ -979,6 +1014,32 @@ export function DmView() {
                     )}
                   </For>
                 </div>
+                <Show when={hasMoreList()}>
+                  <div class="mizuna-dm-older-status">
+                    <button
+                      type="button"
+                      id="dm_load_more_convos_btn"
+                      class="mizuna-dm-load-older-btn"
+                      disabled={isLoadingMoreList()}
+                      onClick={() => void loadMoreConversations()}
+                    >
+                      <Show
+                        when={!isLoadingMoreList()}
+                        fallback={
+                          <>
+                            <div class="mizuna-spinner small" />
+                            <span>読み込み中...</span>
+                          </>
+                        }
+                      >
+                        <>
+                          <i>history</i>
+                          <span>過去のトークを読み込む</span>
+                        </>
+                      </Show>
+                    </button>
+                  </div>
+                </Show>
               </Show>
             </Show>
 
@@ -1058,6 +1119,32 @@ export function DmView() {
                     }}
                   </For>
                 </div>
+                <Show when={hasMoreList()}>
+                  <div class="mizuna-dm-older-status">
+                    <button
+                      type="button"
+                      id="dm_load_more_convos_btn"
+                      class="mizuna-dm-load-older-btn"
+                      disabled={isLoadingMoreList()}
+                      onClick={() => void loadMoreConversations()}
+                    >
+                      <Show
+                        when={!isLoadingMoreList()}
+                        fallback={
+                          <>
+                            <div class="mizuna-spinner small" />
+                            <span>読み込み中...</span>
+                          </>
+                        }
+                      >
+                        <>
+                          <i>history</i>
+                          <span>過去のトークを読み込む</span>
+                        </>
+                      </Show>
+                    </button>
+                  </div>
+                </Show>
               </Show>
             </Show>
           </div>
@@ -1238,6 +1325,32 @@ export function DmView() {
                     )}
                   </For>
                 </div>
+                <Show when={hasMoreList()}>
+                  <div class="mizuna-dm-older-status">
+                    <button
+                      type="button"
+                      id="dm_load_more_convos_btn"
+                      class="mizuna-dm-load-older-btn"
+                      disabled={isLoadingMoreList()}
+                      onClick={() => void loadMoreConversations()}
+                    >
+                      <Show
+                        when={!isLoadingMoreList()}
+                        fallback={
+                          <>
+                            <div class="mizuna-spinner small" />
+                            <span>読み込み中...</span>
+                          </>
+                        }
+                      >
+                        <>
+                          <i>history</i>
+                          <span>過去のトークを読み込む</span>
+                        </>
+                      </Show>
+                    </button>
+                  </div>
+                </Show>
               </Show>
               <div ref={threadEndRef} />
             </div>

@@ -12,6 +12,7 @@ import {
   DM_PAGE_SIZE,
   fetchDmRoomMessagesPage,
   fetchIncomingDmConversations,
+  fetchIncomingDmConversationsPage,
   stripSelfMentionsFromDmText,
 } from '../src/services/dmService';
 import { hasBlueskyChatPermission } from '../src/utils/version';
@@ -676,6 +677,67 @@ describe('DM Feature (v6.9.0)', () => {
     await vi.waitFor(() => {
       expect(container.querySelector('#dm_icon .mizuna-dock-unread-badge')).toBeNull();
     });
+
+    fetchSpy.mockRestore();
+  });
+
+  it('fetchIncomingDmConversationsPage paginates conversations with cursor for Mastodon', async () => {
+    const mastoAcc = {
+      id: 21,
+      platform: 'mastodon' as const,
+      name: 'Me',
+      username: 'me',
+      address: 'mastodon.social',
+      token: 'tok',
+      avatarurl: '',
+      add_mizuna_versinon: '6.10.0',
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('max_id=c2')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'c1',
+            unread: false,
+            accounts: [{ id: 'u1', username: 'alice', acct: 'alice', display_name: 'Alice' }],
+            last_status: {
+              id: 's1',
+              created_at: '2026-12-31T10:00:00.000Z',
+              content: '<p>hi</p>',
+              account: { username: 'alice' },
+            },
+          },
+          {
+            id: 'c2',
+            unread: false,
+            accounts: [{ id: 'u2', username: 'bob', acct: 'bob', display_name: 'Bob' }],
+            last_status: {
+              id: 's2',
+              created_at: '2026-12-31T09:00:00.000Z',
+              content: '<p>yo</p>',
+              account: { username: 'bob' },
+            },
+          },
+        ]),
+        { status: 200 }
+      );
+    });
+
+    const page1 = await fetchIncomingDmConversationsPage(mastoAcc, { limit: 2 });
+    expect(page1.conversations).toHaveLength(2);
+    expect(page1.cursor).toBe('c2');
+    expect(page1.hasMore).toBe(true);
+
+    const page2 = await fetchIncomingDmConversationsPage(mastoAcc, {
+      limit: 2,
+      cursor: page1.cursor,
+    });
+    expect(page2.conversations).toHaveLength(0);
+    expect(page2.hasMore).toBe(false);
 
     fetchSpy.mockRestore();
   });
