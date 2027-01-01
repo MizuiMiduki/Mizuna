@@ -196,3 +196,74 @@ export function animatePop(element: HTMLElement | undefined | null, scale = 0.92
     }
   );
 }
+
+/**
+ * リフレッシュアイコンの滑らかな回転・減速着地アニメーションコントローラを生成する
+ */
+export function createRefreshSpinController() {
+  let spinAnim: Animation | null = null;
+  let settleAnim: Animation | null = null;
+  let startAngle = 0;
+
+  return {
+    update(iconEl: HTMLElement | undefined | null, loading: boolean) {
+      if (!iconEl) return;
+
+      if (loading) {
+        if (settleAnim) {
+          settleAnim.cancel();
+          settleAnim = null;
+        }
+        if (spinAnim) {
+          spinAnim.cancel();
+        }
+        spinAnim = safeAnimate(
+          iconEl,
+          [
+            { transform: `rotate(${startAngle}deg)` },
+            { transform: `rotate(${startAngle + 360}deg)` },
+          ],
+          {
+            duration: 850,
+            iterations: Infinity,
+            easing: 'linear',
+          }
+        );
+      } else if (spinAnim) {
+        const progress = (Number(spinAnim.currentTime) || 0) % 850;
+        const currentRot = (startAngle + (progress / 850) * 360) % 360;
+        spinAnim.cancel();
+        spinAnim = null;
+
+        const nextTarget = Math.ceil(currentRot / 360) * 360;
+        const finalTarget = nextTarget - currentRot < 70 ? nextTarget + 360 : nextTarget;
+
+        settleAnim = safeAnimate(
+          iconEl,
+          [
+            { transform: `rotate(${currentRot}deg)` },
+            { transform: `rotate(${finalTarget}deg)` },
+          ],
+          {
+            duration: 450,
+            easing: EASING.outQuad,
+            fill: 'forwards',
+          }
+        );
+        if (settleAnim) {
+          settleAnim.onfinish = () => {
+            iconEl.style.transform = 'rotate(0deg)';
+            startAngle = 0;
+            settleAnim = null;
+          };
+        }
+      }
+    },
+    cancel() {
+      spinAnim?.cancel();
+      spinAnim = null;
+      settleAnim?.cancel();
+      settleAnim = null;
+    },
+  };
+}

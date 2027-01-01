@@ -15,7 +15,7 @@ import {
 import { createMastodonStatus } from '../services/mastodonApi';
 import { createMisskeyNote, uploadImagesToDrive, type MisskeyFile } from '../services/misskeyApi';
 import { useApp } from '../store/appStore';
-import { animateViewEnter } from '../utils/animation';
+import { animateViewEnter, createRefreshSpinController } from '../utils/animation';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { lazyView } from '../utils/lazyView';
 import { isSafeHttpUrl } from '../utils/mfm';
@@ -186,7 +186,12 @@ export function DmView() {
   let threadEndRef: HTMLDivElement | undefined;
   let fileInputRef: HTMLInputElement | undefined;
   let messageInputRef: HTMLTextAreaElement | undefined;
+  let listRefreshIconRef: HTMLElement | undefined;
+  let roomRefreshIconRef: HTMLElement | undefined;
+  const listRefreshSpin = createRefreshSpinController();
+  const roomRefreshSpin = createRefreshSpinController();
   let searchTimer: number | undefined;
+  let prefetchToken = 0;
 
   const [conversations, setConversations] = createSignal<DmThreadConversation[]>([]);
   const [pinnedPartnerIds, setPinnedPartnerIds] = createSignal<string[]>([]);
@@ -280,6 +285,9 @@ export function DmView() {
     if (meta) {
       meta.setAttribute('content', 'width=device-width, initial-scale=1.0, interactive-widget=overlays-content');
     }
+    prefetchToken += 1;
+    listRefreshSpin.cancel();
+    roomRefreshSpin.cancel();
     revokeAttachmentUrls();
   });
 
@@ -288,20 +296,64 @@ export function DmView() {
     return Boolean(acc && isBlueskyAccount(acc) && !hasBlueskyChatPermission(acc.add_mizuna_versinon));
   });
 
+  const prefetchConversationsFromTop = async (
+    acc: NonNullable<ReturnType<typeof currentUser>>,
+    orderedList: DmThreadConversation[],
+    token: number
+  ) => {
+    for (const convo of orderedList) {
+      if (token !== prefetchToken || currentUser()?.id !== acc.id) return;
+      try {
+        const page = await fetchDmRoomMessagesPage(acc, convo, { limit: DM_PAGE_SIZE });
+        if (token !== prefetchToken || currentUser()?.id !== acc.id) return;
+        if (page.messages.length === 0) continue;
+        setConversations((prev) => {
+          const next = prev.map((c) => {
+            if (c.partner.id !== convo.partner.id) return c;
+            const mergedMsgs = mergeMessages(c.messages, page.messages);
+            const latestCreatedAt = mergedMsgs[mergedMsgs.length - 1]?.createdAt;
+            const nextUpdatedAt =
+              latestCreatedAt && latestCreatedAt > c.updatedAt ? latestCreatedAt : c.updatedAt;
+            return {
+              ...c,
+              messages: mergedMsgs,
+              updatedAt: nextUpdatedAt,
+            };
+          });
+          saveAccountConversations(acc.id, next);
+          return next;
+        });
+      } catch {
+        // バックグラウンド先読みの個別失敗は無視して次の会話へ進む
+      }
+    }
+  };
+
   const loadIncomingDms = async (silent = false) => {
     const acc = currentUser();
     if (!acc || isLoadingInbox()) return;
     if (isBlueskyAccount(acc) && !hasBlueskyChatPermission(acc.add_mizuna_versinon)) return;
 
+    const token = ++prefetchToken;
     setIsLoadingInbox(true);
     try {
       const incoming = await fetchIncomingDmConversations(acc);
       if (currentUser()?.id !== acc.id) return;
+      let nextList: DmThreadConversation[] = [];
       setConversations((prev) => {
         const merged = mergeConversations(prev, incoming);
         saveAccountConversations(acc.id, merged);
+        nextList = merged;
         return merged;
       });
+      const pinnedSet = new Set(pinnedPartnerIds());
+      const ordered = [
+        ...nextList.filter((c) => pinnedSet.has(c.partner.id)),
+        ...nextList.filter((c) => !pinnedSet.has(c.partner.id)),
+      ];
+      if (ordered.length > 0) {
+        void prefetchConversationsFromTop(acc, ordered, token);
+      }
     } catch (err) {
       console.warn('Failed to fetch incoming DMs:', err);
       if (!silent) {
@@ -316,6 +368,7 @@ export function DmView() {
   createEffect(
     () => currentUser()?.id,
     (accId) => {
+      prefetchToken += 1;
       setConversations(loadAccountConversations(accId));
       setPinnedPartnerIds(loadPinnedPartnerIds(accId));
       setActivePartner(null);
@@ -335,6 +388,15 @@ export function DmView() {
     () => conversations().some((c) => Boolean(c.unread)),
     (hasUnread) => {
       setHasUnreadDm(hasUnread);
+    }
+  );
+
+  // 投稿履歴と同じ滑らかな回転・減速着地アニメーションをリロードボタンへ適用
+  createEffect(
+    () => isLoadingInbox(),
+    (loading) => {
+      listRefreshSpin.update(listRefreshIconRef, loading);
+      roomRefreshSpin.update(roomRefreshIconRef, loading);
     }
   );
 
@@ -891,8 +953,9 @@ export function DmView() {
                 disabled={isLoadingInbox()}
                 aria-label="新着 DM を取得"
                 title="新着 DM を取得"
+                aria-busy={isLoadingInbox() ? 'true' : 'false'}
               >
-                <i class={isLoadingInbox() ? 'is-spinning' : ''}>refresh</i>
+                <i ref={listRefreshIconRef} aria-hidden="true">refresh</i>
               </button>
             </div>
 
@@ -1093,12 +1156,14 @@ export function DmView() {
               <button
                 type="button"
                 id="dm_room_refresh_btn"
-                class="mizuna-dm-back-btn"
+                class="mizuna-tool-icon-btn"
                 aria-label="トークを更新"
+                title="トークを更新"
+                aria-busy={isLoadingInbox() ? 'true' : 'false'}
                 disabled={isLoadingInbox()}
                 onClick={() => void refreshActiveRoom()}
               >
-                <i class={isLoadingInbox() ? 'is-spinning' : ''}>refresh</i>
+                <i ref={roomRefreshIconRef} aria-hidden="true">refresh</i>
               </button>
             </div>
 

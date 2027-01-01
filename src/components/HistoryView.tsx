@@ -39,7 +39,7 @@ import {
   isVideoMimeType,
 } from '../utils/fileType';
 import { useApp } from '../store/appStore';
-import { animateViewEnter, EASING, safeAnimate } from '../utils/animation';
+import { animateViewEnter, createRefreshSpinController, EASING, safeAnimate } from '../utils/animation';
 import {
   type HistoryTab,
   type RepliesState,
@@ -92,9 +92,7 @@ export function HistoryView() {
 
   let containerRef: HTMLDivElement | undefined;
   let refreshIconRef: HTMLElement | undefined;
-  let spinAnim: Animation | null = null;
-  let settleAnim: Animation | null = null;
-  let startAngle = 0;
+  const refreshSpin = createRefreshSpinController();
 
   const isHistorySupported = createMemo(
     () =>
@@ -544,8 +542,7 @@ export function HistoryView() {
   onSettled(() => {
     animateViewEnter(containerRef);
     return () => {
-      spinAnim?.cancel();
-      settleAnim?.cancel();
+      refreshSpin.cancel();
     };
   });
 
@@ -553,62 +550,7 @@ export function HistoryView() {
   createEffect(
     () => isLoading(),
     (loading) => {
-      if (!refreshIconRef) return;
-
-      if (loading) {
-        if (settleAnim) {
-          settleAnim.cancel();
-          settleAnim = null;
-        }
-        if (spinAnim) {
-          spinAnim.cancel();
-        }
-        spinAnim = safeAnimate(
-          refreshIconRef,
-          [
-            { transform: `rotate(${startAngle}deg)` },
-            { transform: `rotate(${startAngle + 360}deg)` },
-          ],
-          {
-            duration: 850,
-            iterations: Infinity,
-            easing: 'linear',
-          }
-        );
-      } else {
-        if (spinAnim) {
-          const progress = (Number(spinAnim.currentTime) || 0) % 850;
-          const currentRot = (startAngle + (progress / 850) * 360) % 360;
-          spinAnim.cancel();
-          spinAnim = null;
-
-          const nextTarget = Math.ceil(currentRot / 360) * 360;
-          // 残り角度が少なすぎる場合はもう1周回して自然に減速させる
-          const finalTarget = (nextTarget - currentRot < 70) ? nextTarget + 360 : nextTarget;
-
-          settleAnim = safeAnimate(
-            refreshIconRef,
-            [
-              { transform: `rotate(${currentRot}deg)` },
-              { transform: `rotate(${finalTarget}deg)` },
-            ],
-            {
-              duration: 450,
-              easing: EASING.outQuad,
-              fill: 'forwards',
-            }
-          );
-          if (settleAnim) {
-            settleAnim.onfinish = () => {
-              if (refreshIconRef) {
-                refreshIconRef.style.transform = 'rotate(0deg)';
-              }
-              startAngle = 0;
-              settleAnim = null;
-            };
-          }
-        }
-      }
+      refreshSpin.update(refreshIconRef, loading);
     }
   );
 
