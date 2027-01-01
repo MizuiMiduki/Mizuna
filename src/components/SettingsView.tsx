@@ -66,6 +66,7 @@ export function SettingsView() {
     currentUser,
     settings,
     updateSettings,
+    updateAccountThemeColor,
     isSyncingAccounts,
     syncAllAccounts,
     exportAccounts,
@@ -379,6 +380,7 @@ export function SettingsView() {
   const showUiMode = () => matches(t('settings.group_appearance'), t('settings.ui_mode'), t('settings.ui_mode_desc'), t('settings.ui_mode_normal'), t('settings.ui_mode_large'), t('settings.ui_mode_medium'), t('settings.ui_mode_small'), t('settings.ui_mode_simple'), '表示サイズ', 'サイズ', 'scale', 'ui mode');
   const showColorMode = () => matches(t('settings.group_appearance'), t('settings.color_mode'), t('settings.color_light'), t('settings.color_auto'), t('settings.color_dark'), 'ダークモード', 'dark mode', 'ライト', 'ダーク', 'テーマ', 'theme');
   const showPickTheme = () => matches(t('settings.group_appearance'), t('settings.pick_theme_color'), 'テーマカラー', 'theme color', '抽出');
+  const showColorVision = () => matches(t('settings.group_appearance'), '色覚サポート', '表示プリセット', '色覚', '色盲', 'カラーユニバーサル', 'ハイコントラスト', '赤・緑', '青・黄', 'color vision', 'accessibility', 'contrast');
   const showHideAvatar = () => matches(t('settings.group_appearance'), t('settings.hide_avatar'), 'アイコン', 'アバター', 'avatar');
   const showGroupAppearance = () => showUiMode() || showColorMode() || showPickTheme() || showHideAvatar();
 
@@ -533,12 +535,12 @@ export function SettingsView() {
 
       <div class="mizuna-settings-toolbar">
         <div class="mizuna-settings-search-wrap">
-          <div class="mizuna-settings-search-bar">
-            <i class="mizuna-search-icon">search</i>
+          <div class="mizuna-gdrive-search-pill">
+            <i class="mizuna-gdrive-search-icon" aria-hidden="true">search</i>
             <input
               type="text"
               id="settings_search_input"
-              class="mizuna-settings-search-input"
+              class="mizuna-gdrive-search-input"
               value={searchQuery()}
               onInput={(e) => setSearchQuery(e.currentTarget.value)}
               placeholder={t('settings.search_placeholder') || '設定を検索...'}
@@ -547,7 +549,7 @@ export function SettingsView() {
             <Show when={searchQuery().trim().length > 0}>
               <button
                 type="button"
-                class="mizuna-search-clear-btn"
+                class="mizuna-gdrive-icon-circle"
                 onClick={() => setSearchQuery('')}
                 title={t('settings.search_clear') || 'クリア'}
                 aria-label={t('settings.search_clear') || 'クリア'}
@@ -567,7 +569,7 @@ export function SettingsView() {
               onClick={() => setActiveCategory('menu')}
             >
               <i aria-hidden="true">arrow_back</i>
-              <span>設定トップ</span>
+              <span>{t('settings.top_label')}</span>
             </button>
             <span class="mizuna-settings-subnav-title">{currentCategoryMeta()?.label}</span>
           </div>
@@ -709,7 +711,7 @@ export function SettingsView() {
                         }}
                       >
                         <i>restart_alt</i>
-                        <span>初期設定に戻す</span>
+                        <span>{t('settings.reset_default')}</span>
                       </button>
                     </div>
                   </div>
@@ -751,8 +753,8 @@ export function SettingsView() {
                 <Show when={showEnableMentionAutocomplete()}>
                   <div class="mizuna-setting-row" id="setting_enable_mention_autocomplete">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title"><i aria-hidden="true">alternate_email</i><span>@メンション候補の自動取得</span></div>
-                      <div class="mizuna-setting-desc">入力欄で @ を入力したときにユーザー候補を検索して表示します。通信量が増加します。</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">alternate_email</i><span>{t('settings.enable_mention_autocomplete')}</span></div>
+                      <div class="mizuna-setting-desc">{t('settings.enable_mention_autocomplete_desc')}</div>
                     </div>
                     <div class="mizuna-seg-pills">
                       <button
@@ -991,7 +993,7 @@ export function SettingsView() {
                           }}
                         >
                           <i>clear</i>
-                          <span>リセット</span>
+                          <span>{t('settings.reset')}</span>
                         </button>
                       </Show>
                     </div>
@@ -1102,7 +1104,7 @@ export function SettingsView() {
                           }}
                         >
                           <i>clear</i>
-                          <span>リセット</span>
+                          <span>{t('settings.reset')}</span>
                         </button>
                       </Show>
                     </div>
@@ -1144,7 +1146,7 @@ export function SettingsView() {
                       <div class="mizuna-setting-info">
                         <div class="mizuna-setting-title">
                           <i aria-hidden="true">image</i>
-                          <span>画像の自動圧縮（WebP変換）</span>
+                          <span>{t('settings.image_auto_compress')}</span>
                         </div>
                         <div class="mizuna-setting-desc">
                           アップロード前に画像をWebPへ変換して容量を削減します
@@ -1199,7 +1201,7 @@ export function SettingsView() {
                       <div class="mizuna-setting-info">
                         <div class="mizuna-setting-title">
                           <i aria-hidden="true">movie</i>
-                          <span>動画の自動圧縮</span>
+                          <span>{t('settings.video_auto_compress')}</span>
                         </div>
                         <div class="mizuna-setting-desc">
                           アップロード前に動画を再圧縮して容量を削減します
@@ -1398,6 +1400,184 @@ export function SettingsView() {
                       </button>
                     </div>
                   </div>
+
+                  {/* 手動テーマカラー選択（全部共通 / アカウントごと） */}
+                  {(() => {
+                    const isPerAccount = () => settings().theme_color_scope === 'per_account';
+                    const activeColor = () => {
+                      const acc = currentUser();
+                      if (isPerAccount() && acc?.themeColor) return acc.themeColor;
+                      return settings().custom_theme_color || '#2b8cbe';
+                    };
+                    const applyPickedColor = async (hex: string) => {
+                      const acc = currentUser();
+                      if (isPerAccount() && acc?.id !== undefined) {
+                        await updateAccountThemeColor(acc.id, hex);
+                        if (settings().is_pick_theme_color) {
+                          await updateSettings({ is_pick_theme_color: false });
+                        }
+                      } else {
+                        await updateSettings({
+                          custom_theme_color: hex,
+                          is_pick_theme_color: false,
+                        });
+                      }
+                    };
+                    const resetPickedColor = async () => {
+                      const acc = currentUser();
+                      if (isPerAccount() && acc?.id !== undefined) {
+                        await updateAccountThemeColor(acc.id, '');
+                      } else {
+                        await updateSettings({ custom_theme_color: '' });
+                      }
+                    };
+                    const presetSwatches = [
+                      { label: 'ミズナブルー', hex: '#2b8cbe' },
+                      { label: 'ロイヤルブルー', hex: '#1976d2' },
+                      { label: 'パープル', hex: '#7b1fa2' },
+                      { label: 'ローズ', hex: '#c2185b' },
+                      { label: 'オレンジ', hex: '#e65100' },
+                      { label: 'フォレスト', hex: '#2e7d32' },
+                      { label: 'ティール', hex: '#00838f' },
+                      { label: 'スレート', hex: '#455a64' },
+                    ];
+
+                    return (
+                      <div class="mizuna-setting-col">
+                        <div class="mizuna-setting-info">
+                          <div class="mizuna-setting-title">
+                            <i aria-hidden="true">color_lens</i>
+                            <span>{t('settings.custom_theme_color_label')}</span>
+                          </div>
+                          <p class="mizuna-setting-desc">
+                            {isPerAccount()
+                              ? `選択中のアカウント（${currentUser()?.name || '未選択'}）ごとに好きな色を設定できます。`
+                              : 'すべてのアカウントに共通のテーマカラーを設定できます。'}
+                          </p>
+                        </div>
+
+                        <div class="mizuna-seg-pills">
+                          <button
+                            type="button"
+                            id="theme_scope_global"
+                            class={`mizuna-seg-pill ${!isPerAccount() ? 'is-active' : ''}`}
+                            onClick={() => updateSettings({ theme_color_scope: 'global' })}
+                          >
+                            <span>{t('settings.theme_scope_global')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            id="theme_scope_per_account"
+                            class={`mizuna-seg-pill ${isPerAccount() ? 'is-active' : ''}`}
+                            onClick={() => updateSettings({ theme_color_scope: 'per_account' })}
+                          >
+                            <span>{t('settings.theme_scope_per_account')}</span>
+                          </button>
+                        </div>
+
+                        <div class="mizuna-theme-picker-bar">
+                          <div class="mizuna-theme-swatches" role="group" aria-label="テーマカラー候補">
+                            <For each={presetSwatches}>
+                              {(swatch) => (
+                                <button
+                                  type="button"
+                                  class={`mizuna-theme-swatch ${
+                                    activeColor().toLowerCase() === swatch.hex.toLowerCase() &&
+                                    !settings().is_pick_theme_color
+                                      ? 'is-active'
+                                      : ''
+                                  }`}
+                                  style={{ background: swatch.hex }}
+                                  title={swatch.label}
+                                  aria-label={swatch.label}
+                                  onClick={() => void applyPickedColor(swatch.hex)}
+                                />
+                              )}
+                            </For>
+                            <label
+                              class="mizuna-theme-color-input-wrap"
+                              title="自由な色を選ぶ"
+                            >
+                              <input
+                                id="custom_theme_color_picker"
+                                type="color"
+                                class="mizuna-theme-color-input"
+                                value={activeColor()}
+                                onInput={(e) => void applyPickedColor(e.currentTarget.value)}
+                                aria-label="自由なテーマカラーを選択"
+                              />
+                              <i>colorize</i>
+                            </label>
+                          </div>
+                          <button
+                            type="button"
+                            id="reset_custom_theme_color_btn"
+                            class="mizuna-btn mizuna-btn-outline mizuna-btn-sm"
+                            onClick={() => void resetPickedColor()}
+                          >
+                            初期色に戻す
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </Show>
+
+                {/* 色覚サポート・視認性プリセット */}
+                <Show when={showColorVision()}>
+                  <div class="mizuna-setting-col">
+                    <div class="mizuna-setting-info">
+                      <div class="mizuna-setting-title">
+                        <i aria-hidden="true">accessibility_new</i>
+                        <span>{t('settings.color_vision_label')}</span>
+                      </div>
+                      <p class="mizuna-setting-desc">
+                        アイコンから抽出したテーマカラーはそのまま活かしながら、見分けやすい配色とコントラストに調整します。
+                      </p>
+                    </div>
+                    <div class="mizuna-seg-pills is-wrap">
+                      <button
+                        type="button"
+                        id="color_vision_none"
+                        class={`mizuna-seg-pill ${
+                          (settings().color_vision_preset ?? 'none') === 'none' ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ color_vision_preset: 'none' })}
+                      >
+                        <span>オフ</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="color_vision_red_green"
+                        class={`mizuna-seg-pill ${
+                          settings().color_vision_preset === 'red_green' ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ color_vision_preset: 'red_green' })}
+                      >
+                        <span>{t('settings.color_vision_red_green')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="color_vision_blue_yellow"
+                        class={`mizuna-seg-pill ${
+                          settings().color_vision_preset === 'blue_yellow' ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ color_vision_preset: 'blue_yellow' })}
+                      >
+                        <span>{t('settings.color_vision_blue_yellow')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="color_vision_high_contrast"
+                        class={`mizuna-seg-pill ${
+                          settings().color_vision_preset === 'high_contrast' ? 'is-active' : ''
+                        }`}
+                        onClick={() => updateSettings({ color_vision_preset: 'high_contrast' })}
+                      >
+                        <span>{t('settings.color_vision_high_contrast')}</span>
+                      </button>
+                    </div>
+                  </div>
                 </Show>
 
                 {/* アイコン非表示 */}
@@ -1522,8 +1702,8 @@ export function SettingsView() {
                 <Show when={showImportAccounts()}>
                   <div class="mizuna-setting-row">
                     <div class="mizuna-setting-info">
-                      <div class="mizuna-setting-title"><i aria-hidden="true">person_add</i><span>アカウントデータのインポート</span></div>
-                      <div class="mizuna-setting-desc">エクスポートしたアカウントの JSON ファイルを読み込み、アカウントを復元・追加します</div>
+                      <div class="mizuna-setting-title"><i aria-hidden="true">person_add</i><span>{t('settings.import_accounts')}</span></div>
+                      <div class="mizuna-setting-desc">{t('settings.import_accounts_desc')}</div>
                     </div>
                     <input
                       ref={accountFileInputRef}

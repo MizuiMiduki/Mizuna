@@ -187,7 +187,9 @@ html.mizuna-newyear .mizuna-floating-dock {
 }
 
 .mizuna-dock-nav {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
@@ -200,14 +202,15 @@ html.mizuna-newyear .mizuna-floating-dock {
   align-items: center;
   justify-content: center;
   gap: 2px;
+  width: 100% !important;
   min-width: 72px !important;
   max-width: 96px !important;
-  padding: 0 14px !important;
-  flex-shrink: 0;
+  padding: 0 12px !important;
   box-sizing: border-box !important;
 }
 
 .mizuna-m3e-indicator {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -215,6 +218,18 @@ html.mizuna-newyear .mizuna-floating-dock {
   height: 26px;
   background: transparent !important;
   box-shadow: none !important;
+}
+
+.mizuna-dock-unread-badge {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--error, #d93025);
+  border: 1.5px solid var(--surface-container-high);
+  pointer-events: none;
 }
 
 .mizuna-m3e-indicator i {
@@ -263,8 +278,9 @@ html.mizuna-newyear .mizuna-floating-dock {
   }
 
   .mizuna-m3e-item {
-    min-width: 54px !important;
-    padding: 0 8px !important;
+    min-width: 56px !important;
+    max-width: none !important;
+    padding: 0 6px !important;
   }
 }
 
@@ -341,10 +357,9 @@ html.ui-size-large .mizuna-m3e-label {
   }
 
   html.ui-size-large .mizuna-m3e-item {
-    flex: 0 1 auto !important;
     min-width: 56px !important;
     max-width: none !important;
-    padding: 0 6px !important;
+    padding: 0 4px !important;
   }
 
   html.ui-size-large .mizuna-m3e-label {
@@ -2109,5 +2124,120 @@ html.mizuna-dm-room-open .mizuna-dm-composer {
   html.mizuna-dm-room-open .mizuna-dm-room {
     border-radius: 24px !important;
   }
+}
+
+/* =========================================
+   色覚サポート・視認性向上プリセット
+   ※ アイコン抽出 / 手動選択された --primary カラーは維持しつつ、
+      ステータス色・境界線・文字コントラスト・選択表示を強化
+   ========================================= */
+
+/* 1. 赤・緑が見分けにくい方向け (P型・D型配慮 / Okabe-Ito 準拠) */
+html.cv-preset-red-green.light {
+  --error: #D55E00;
+  --on-error: #ffffff;
+  --error-container: #FFE5D1;
+  --on-error-container: #5C2600;
+  --mizuna-danger: #D55E00;
+  --mizuna-success: #0072B2;
+  --on-surface: #10151B;
+  --on-surface-variant: #37414E;
+  --outline: #5B6675;
+  --outline-variant: #8D97A5;
+}
+
+html.cv-preset-red-green.dark {
+  --error: #FF8F40;
+  --on-error: #1C0D00;
+  --error-container: #632B00;
+  --on-error-container: #FFDCC2;
+  --mizuna-danger: #FF8F40;
+  --mizuna-success: #56B4E9;
+  --on-surface: #F5F7FA;
+  --on-surface-variant: #CBD3DE;
+  --outline: #98A3B3;
+  --outline-variant: #6B7685;
+}
+
+/* 2. 青・黄が見分けにくい方向け (T型配慮) */
+html.cv-preset-blue-yellow.light {
+  --error: #C2185B;
+  --on-error: #ffffff;
+  --error-container: #FFD9E4;
+  --on-error-container: #540024;
+  --mizuna-danger: #C2185B;
+  --mizuna-success: #00796B;
+  --on-surface: #10151B;
+  --on-surface-variant: #37414E;
+  --outline: #5B6675;
+  --outline-variant: #8D97A5;
+}
+
+html.cv-preset-blue-yellow.dark {
+  --error: #FF6090;
+  --on-error: #200010;
+  --error-container: #6B0030;
+  --on-error-container: #FFD9E4;
+  --mizuna-danger: #FF6090;
+  --mizuna-success: #4DB6AC;
+  --on-surface: #F5F7FA;
+  --on-surface-variant: #CBD3DE;
+  --outline: #98A3B3;
+  --outline-variant: #6B7685;
+}
+
+/* 3. くっきり表示（ハイコントラスト） */
+html.cv-preset-high-contrast.light {
+  --on-surface: #090D12;
+  --on-surface-variant: #252E38;
+  --outline: #3E4854;
+  --outline-variant: #687382;
+}
+
+html.cv-preset-high-contrast.dark {
+  --on-surface: #FFFFFF;
+  --on-surface-variant: #DDE4EC;
+  --outline: #B8C2CE;
+  --outline-variant: #8C98A8;
+}
+
+/* プリセット有効時の共通視認性補強（色だけでなく枠線・太さ・下線で判別可能にする） */
+html.cv-preset-red-green .mizuna-seg-pill.is-active,
+html.cv-preset-blue-yellow .mizuna-seg-pill.is-active,
+html.cv-preset-high-contrast .mizuna-seg-pill.is-active,
+html.cv-preset-red-green .mizuna-m3e-item.is-active,
+html.cv-preset-blue-yellow .mizuna-m3e-item.is-active,
+html.cv-preset-high-contrast .mizuna-m3e-item.is-active {
+  box-shadow: inset 0 0 0 2px currentColor !important;
+  font-weight: 800;
+}
+
+html.cv-preset-red-green .mizuna-setting-card,
+html.cv-preset-blue-yellow .mizuna-setting-card,
+html.cv-preset-high-contrast .mizuna-setting-card,
+html.cv-preset-red-green .mizuna-history-card,
+html.cv-preset-blue-yellow .mizuna-history-card,
+html.cv-preset-high-contrast .mizuna-history-card,
+html.cv-preset-red-green .mizuna-dm-convo-row,
+html.cv-preset-blue-yellow .mizuna-dm-convo-row,
+html.cv-preset-high-contrast .mizuna-dm-convo-row {
+  border-color: var(--outline-variant) !important;
+}
+
+html.cv-preset-red-green .mizuna-toast-progress-bar.is-success,
+html.cv-preset-blue-yellow .mizuna-toast-progress-bar.is-success {
+  background: var(--mizuna-success);
+}
+
+html.cv-preset-red-green .mizuna-toast-progress-bar.is-error,
+html.cv-preset-blue-yellow .mizuna-toast-progress-bar.is-error {
+  background: var(--mizuna-danger);
+}
+
+html.cv-preset-red-green a,
+html.cv-preset-blue-yellow a,
+html.cv-preset-high-contrast a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 

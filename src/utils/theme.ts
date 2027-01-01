@@ -1,5 +1,5 @@
 import materialDynamicColors from 'material-dynamic-colors';
-import { type SettingRecord, updateSettingDb } from '../db/database';
+import { type ColorVisionPreset, type SettingRecord, updateSettingDb } from '../db/database';
 import { normalizeMisskeyAvatarUrl } from './image';
 import { safeLocalStorage } from './storage';
 import { setBoundedMapEntry } from './cache';
@@ -7,6 +7,8 @@ import { setBoundedMapEntry } from './cache';
 const DEFAULT_MIZUNA_HEX = '#2b8cbe';
 export const NEW_YEAR_MIZUNA_HEX = '#c9171e';
 const PALETTE_CACHE_STORAGE_KEY = 'mizuna_avatar_palette_cache_v1';
+const THEME_TOKENS_CACHE_KEY = 'mizuna_theme_tokens_v1';
+const COLOR_VISION_CACHE_KEY = 'mizuna_cv_preset_v1';
 
 /**
  * 日本時間（Asia/Tokyo）で三が日（1月1日〜1月3日）かどうかを判定する
@@ -46,6 +48,7 @@ let currentDynamicTheme: any = null;
 function applyDynamicColorTokens(tokens: Record<string, any>): void {
   if (typeof document === 'undefined') return;
   const target = document.documentElement;
+  const cachedTokens: Record<string, string> = {};
   for (const [key, value] of Object.entries(tokens)) {
     if (typeof value === 'string') {
       let kebab = kebabKeyCache.get(key);
@@ -53,8 +56,15 @@ function applyDynamicColorTokens(tokens: Record<string, any>): void {
         kebab = key.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2').toLowerCase();
         setBoundedMapEntry(kebabKeyCache, key, kebab, 128);
       }
-      target.style.setProperty(`--${kebab}`, value);
+      const cssVar = `--${kebab}`;
+      target.style.setProperty(cssVar, value);
+      cachedTokens[cssVar] = value;
     }
+  }
+  try {
+    safeLocalStorage.setItem(THEME_TOKENS_CACHE_KEY, JSON.stringify(cachedTokens));
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -311,14 +321,38 @@ async function extractPaletteClientOnly(
   return null;
 }
 
+const COLOR_VISION_CLASSES = [
+  'cv-preset-red-green',
+  'cv-preset-blue-yellow',
+  'cv-preset-high-contrast',
+] as const;
+
+/**
+ * 色覚サポート・視認性プリセットのクラスを DOM (html / body) へ適用する
+ */
+export function applyColorVisionPresetClass(preset?: ColorVisionPreset): void {
+  if (typeof document === 'undefined') return;
+  const normalized = preset ?? 'none';
+  safeLocalStorage.setItem(COLOR_VISION_CACHE_KEY, normalized);
+  const targets = [document.documentElement, document.body];
+  for (const el of targets) {
+    el.classList.remove(...COLOR_VISION_CLASSES);
+    if (normalized === 'red_green') el.classList.add('cv-preset-red-green');
+    else if (normalized === 'blue_yellow') el.classList.add('cv-preset-blue-yellow');
+    else if (normalized === 'high_contrast') el.classList.add('cv-preset-high-contrast');
+  }
+}
+
 /**
  * 設定と現在のアカウントアイコンに基づいてライト/ダークモードおよびMaterial 3テーマカラーCSS変数を適用する
  */
 export async function applyThemeAndMode(
   settings: SettingRecord,
   avatarUrl?: string,
-  serverAddress?: string
+  serverAddress?: string,
+  accountThemeColor?: string
 ): Promise<[string | null, string | null, string | null]> {
+  applyColorVisionPresetClass(settings.color_vision_preset);
   // 1. ダークモード判定 (1: 無効(light), 2: 端末設定(auto), 3: 有効(dark))
   const prefersDark =
     typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -327,6 +361,7 @@ export async function applyThemeAndMode(
     settings.is_darkmode === 3 || (settings.is_darkmode === 2 && prefersDark);
 
   const activeMode: 'light' | 'dark' = isDark ? 'dark' : 'light';
+  safeLocalStorage.setItem('mizuna_theme_mode_v1', activeMode);
 
   const isNewYear = isNewYearSanganichiJst();
   const defaultThemeHex = isNewYear ? NEW_YEAR_MIZUNA_HEX : DEFAULT_MIZUNA_HEX;
@@ -341,20 +376,29 @@ export async function applyThemeAndMode(
   }
 
   // 2. テーマカラーの適用
-  let themeHex = defaultThemeHex;
+  const rawManualColor =
+    settings.theme_color_scope === 'per_account'
+      ? (accountThemeColor?.trim() || settings.custom_theme_color?.trim() || '')
+      : (settings.custom_theme_color?.trim() || '');
+  const manualHex = /^#[0-9a-fA-F]{6}$/.test(rawManualColor) ? rawManualColor : '';
+
+  let themeHex = manualHex || defaultThemeHex;
   let updatedLatestColors: [string | null, string | null, string | null] =
     settings.latest_theme_color ?? ['lightblue', 'black', 'black'];
 
-  if (!settings.is_visible_icon || !settings.is_pick_theme_color) {
-    themeHex = defaultThemeHex;
+  if (!settings.is_pick_theme_color || !settings.is_visible_icon) {
+    themeHex = manualHex || defaultThemeHex;
     if (typeof document !== 'undefined') {
-      document.documentElement.style.setProperty('--main_color', isDark ? 'darkblue' : 'lightblue');
+      document.documentElement.style.setProperty(
+        '--main_color',
+        manualHex || (isDark ? 'darkblue' : 'lightblue')
+      );
       document.documentElement.style.setProperty('--background_color', isDark ? '#101418' : '#f8fafe');
       document.documentElement.style.setProperty('--text_color', isDark ? '#e0e3e8' : '#181c20');
       document.documentElement.style.setProperty('--button_text_color', isDark ? '#ffffff' : '#181c20');
     }
 
-    if (!settings.is_visible_icon) {
+    if (!settings.is_visible_icon && !manualHex) {
       updatedLatestColors = ['lightblue', 'black', 'black'];
       await updateSettingDb({ latest_theme_color: updatedLatestColors });
     }

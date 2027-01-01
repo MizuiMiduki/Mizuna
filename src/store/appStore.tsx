@@ -206,6 +206,8 @@ interface AppContextValue {
   currentUser: Accessor<AccountRecord | null>;
   currentView: Accessor<ViewType>;
   setCurrentView: (view: ViewType) => void;
+  hasUnreadDm: Accessor<boolean>;
+  setHasUnreadDm: (unread: boolean) => void;
   forceSetCurrentView: (view: ViewType) => void;
 
   // ノート下書き状態（画面切り替え時も保持）
@@ -294,6 +296,7 @@ interface AppContextValue {
   deleteSelectedAccounts: (accountIds: number[]) => Promise<void>;
   reorderAccounts: (newOrderedIds: number[]) => Promise<void>;
   updateSettings: (changes: Partial<SettingRecord>) => Promise<void>;
+  updateAccountThemeColor: (accountId: number, themeColor?: string) => Promise<void>;
   isSyncingAccounts: Accessor<boolean>;
   syncAllAccounts: () => Promise<void>;
   syncCurrentAccount: () => Promise<void>;
@@ -389,6 +392,19 @@ export function AppProvider(props: { children: JSX.Element }) {
   const [accounts, setAccounts] = createSignal<AccountRecord[]>([]);
   const [currentUser, setCurrentUser] = createSignal<AccountRecord | null>(null);
   const [currentView, setCurrentViewSignal] = createSignal<ViewType>(getSavedView() ?? 'note');
+  const [hasUnreadDm, setHasUnreadDm] = createSignal(false);
+
+  const readDmUnreadFromStorage = (accountId?: number): boolean => {
+    if (accountId === undefined) return false;
+    try {
+      const raw = safeLocalStorage.getItem(`mizuna_dm_convos_v1_${accountId}`);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.some((c: any) => Boolean(c?.unread));
+    } catch {
+      return false;
+    }
+  };
   const [blueskyLabels, setBlueskyLabels] = createSignal<BlueskySelfLabel[]>([]);
   const [pendingOpenDraftsModal, setPendingOpenDraftsModal] = createSignal(false);
 
@@ -958,6 +974,7 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     if (sortedAccounts.length === 0) {
       setCurrentUser(null);
+      setHasUnreadDm(false);
       await applyThemeAndMode(settings(), undefined);
       return [];
     }
@@ -966,17 +983,20 @@ export function AppProvider(props: { children: JSX.Element }) {
     const matched = sortedAccounts.find((a) => a.id === selectedId);
     if (matched) {
       setCurrentUser(matched);
-      await applyThemeAndMode(settings(), matched.avatarurl, matched.address);
+      setHasUnreadDm(readDmUnreadFromStorage(matched.id));
+      await applyThemeAndMode(settings(), matched.avatarurl, matched.address, matched.themeColor);
     } else {
       const firstAccount = sortedAccounts[0];
       if (firstAccount && firstAccount.id !== undefined) {
         await updateSettingDb({ select_user: firstAccount.id });
         setSettings((prev) => ({ ...prev, select_user: firstAccount.id! }));
         setCurrentUser(firstAccount);
+        setHasUnreadDm(readDmUnreadFromStorage(firstAccount.id));
         await applyThemeAndMode(
           { ...settings(), select_user: firstAccount.id },
           firstAccount.avatarurl,
-          firstAccount.address
+          firstAccount.address,
+          firstAccount.themeColor
         );
       }
     }
@@ -1245,7 +1265,12 @@ export function AppProvider(props: { children: JSX.Element }) {
         : null;
     const handleSchemeChange = () => {
       if (settings().is_darkmode === 2) {
-        applyThemeAndMode(settings(), currentUser()?.avatarurl, currentUser()?.address);
+        applyThemeAndMode(
+          settings(),
+          currentUser()?.avatarurl,
+          currentUser()?.address,
+          currentUser()?.themeColor
+        );
       }
     };
     mediaQuery?.addEventListener?.('change', handleSchemeChange);
@@ -2678,8 +2703,9 @@ export function AppProvider(props: { children: JSX.Element }) {
 
     const target = accounts().find((a) => a.id === accountId) ?? null;
     setCurrentUser(target);
+    setHasUnreadDm(readDmUnreadFromStorage(target?.id));
     setSelectedChannel(null);
-    await applyThemeAndMode(nextSettings, target?.avatarurl, target?.address);
+    await applyThemeAndMode(nextSettings, target?.avatarurl, target?.address, target?.themeColor);
     if (!silent) {
       showToast('アカウントを切り替えました', 'success');
     }
@@ -2737,14 +2763,36 @@ export function AppProvider(props: { children: JSX.Element }) {
     if (
       changes.is_darkmode !== undefined ||
       changes.is_pick_theme_color !== undefined ||
-      changes.is_visible_icon !== undefined
+      changes.is_visible_icon !== undefined ||
+      changes.color_vision_preset !== undefined ||
+      changes.theme_color_scope !== undefined ||
+      changes.custom_theme_color !== undefined
     ) {
       const latestColors = await applyThemeAndMode(
         updated,
         currentUser()?.avatarurl,
-        currentUser()?.address
+        currentUser()?.address,
+        currentUser()?.themeColor
       );
       setSettings((prev) => ({ ...prev, latest_theme_color: latestColors }));
+    }
+  };
+
+  const updateAccountThemeColor = async (accountId: number, themeColor?: string) => {
+    const cleanColor = themeColor && /^#[0-9a-fA-F]{6}$/.test(themeColor) ? themeColor : '';
+    await db.account.update(accountId, { themeColor: cleanColor });
+    setAccounts((prev) =>
+      prev.map((a) => (a.id === accountId ? { ...a, themeColor: cleanColor } : a))
+    );
+    if (currentUser()?.id === accountId) {
+      const nextCurrent = currentUser() ? { ...currentUser()!, themeColor: cleanColor } : null;
+      setCurrentUser(nextCurrent);
+      await applyThemeAndMode(
+        settings(),
+        nextCurrent?.avatarurl,
+        nextCurrent?.address,
+        nextCurrent?.themeColor
+      );
     }
   };
 
@@ -2829,7 +2877,7 @@ export function AppProvider(props: { children: JSX.Element }) {
           if (fresh) {
             setCurrentUser(fresh);
             if (settings().is_pick_theme_color) {
-              await applyThemeAndMode(settings(), fresh.avatarurl, fresh.address);
+              await applyThemeAndMode(settings(), fresh.avatarurl, fresh.address, fresh.themeColor);
             }
           }
         }
@@ -2999,6 +3047,7 @@ export function AppProvider(props: { children: JSX.Element }) {
       ui_mode: current.ui_mode,
       is_darkmode: current.is_darkmode,
       is_pick_theme_color: current.is_pick_theme_color,
+      color_vision_preset: current.color_vision_preset ?? 'none',
       latest_theme_color: current.latest_theme_color,
       is_check_releasenote: current.is_check_releasenote,
       language: current.language,
@@ -3080,6 +3129,14 @@ export function AppProvider(props: { children: JSX.Element }) {
               }
               if (typeof parsed.is_pick_theme_color === 'boolean') {
                 changes.is_pick_theme_color = parsed.is_pick_theme_color;
+              }
+              if (
+                typeof parsed.color_vision_preset === 'string' &&
+                ['none', 'red_green', 'blue_yellow', 'high_contrast'].includes(
+                  parsed.color_vision_preset
+                )
+              ) {
+                changes.color_vision_preset = parsed.color_vision_preset as any;
               }
               if (Array.isArray(parsed.latest_theme_color) && parsed.latest_theme_color.length === 3) {
                 changes.latest_theme_color = parsed.latest_theme_color;
@@ -3336,6 +3393,8 @@ export function AppProvider(props: { children: JSX.Element }) {
     currentUser,
     currentView,
     setCurrentView,
+    hasUnreadDm,
+    setHasUnreadDm,
     forceSetCurrentView: setCurrentViewInternal,
     noteText,
     setNoteText,
@@ -3411,6 +3470,7 @@ export function AppProvider(props: { children: JSX.Element }) {
     deleteSelectedAccounts,
     reorderAccounts,
     updateSettings,
+    updateAccountThemeColor,
     isSyncingAccounts,
     syncAllAccounts,
     syncCurrentAccount,

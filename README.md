@@ -1,3 +1,5 @@
+[English](README.en.md) | [日本語](README.md)
+
 # Mizunaとは
 
 SNS投稿時に無駄な通信を行わず通信量を削減したい方向けの送信専用クライアントです

@@ -8,7 +8,7 @@ const BASE_DOCK_VIEWS: ViewType[] = ['accounts', 'note', 'history', 'dm'];
 const MISSKEY_DOCK_VIEWS: ViewType[] = ['accounts', 'drive', 'note', 'history', 'dm'];
 
 function FooterNavContent() {
-  const { accounts, currentUser, settings, currentView, setCurrentView, t } = useApp();
+  const { accounts, currentUser, settings, currentView, setCurrentView, hasUnreadDm, t } = useApp();
 
   let dockRef: HTMLDivElement | undefined;
   let avatarBtnRef: HTMLButtonElement | undefined;
@@ -463,7 +463,7 @@ function FooterNavContent() {
                 <span class="mizuna-m3e-indicator">
                   <i>cloud</i>
                 </span>
-                <span class="mizuna-m3e-label">ドライブ</span>
+                <span class="mizuna-m3e-label">{t('dock.drive')}</span>
               </button>
             </HoldHoverTip>
           </Show>
@@ -507,6 +507,9 @@ function FooterNavContent() {
             >
               <span class="mizuna-m3e-indicator">
                 <i>mail</i>
+                <Show when={hasUnreadDm()}>
+                  <span class="mizuna-dock-unread-badge" aria-label="未読の DM あり" />
+                </Show>
               </span>
               <span class="mizuna-m3e-label">DM</span>
             </button>

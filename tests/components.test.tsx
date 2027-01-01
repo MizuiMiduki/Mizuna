@@ -657,7 +657,7 @@ describe('UI Components', () => {
       expect(exportButtons.length).toBeGreaterThanOrEqual(2);
       expect(document.querySelector('.export_settings_data')).toBeInTheDocument();
       expect(document.querySelector('.import_settings_data')).toBeInTheDocument();
-      expect(screen.getByText('アカウントデータのインポート')).toBeInTheDocument();
+      expect(screen.getByText(/Import Account Data|アカウントデータのインポート/)).toBeInTheDocument();
       expect(document.querySelector('.import_account_data')).toBeInTheDocument();
       expect(document.getElementById('import_account_input')).toBeInTheDocument();
     });

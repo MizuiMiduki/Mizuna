@@ -2864,6 +2864,79 @@ body.dark .mizuna-custom-css-warnings {
   gap: 3px;
 }
 
+.mizuna-dm-convo-item {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--surface-container-low);
+  overflow: hidden;
+  transition: background-color 0.14s ease;
+}
+
+.mizuna-dm-convo-item:first-child {
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+}
+
+.mizuna-dm-convo-item:last-child {
+  border-bottom-left-radius: 22px;
+  border-bottom-right-radius: 22px;
+}
+
+.mizuna-dm-convo-item:only-child {
+  border-radius: 22px;
+}
+
+.mizuna-dm-convo-item:hover {
+  background: var(--surface-container);
+}
+
+.mizuna-dm-convo-item .mizuna-dm-convo-row {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+.mizuna-dm-convo-item .mizuna-dm-convo-row:hover {
+  background: transparent;
+}
+
+.mizuna-dm-pin-btn {
+  width: 38px;
+  height: 38px;
+  margin-right: 6px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  opacity: 0.55;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.mizuna-dm-pin-btn:hover {
+  opacity: 0.9;
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+}
+
+.mizuna-dm-pin-btn.is-pinned {
+  opacity: 1;
+  color: var(--primary);
+}
+
+.mizuna-dm-pin-btn i {
+  font-size: 19px;
+}
+
+.mizuna-dm-pin-btn.is-pinned i {
+  font-variation-settings: 'FILL' 1, 'wght' 600;
+}
+
 .mizuna-dm-convo-row {
   display: flex;
   align-items: center;
@@ -3118,6 +3191,25 @@ body.dark .mizuna-custom-css-warnings {
   color: var(--on-surface-variant);
 }
 
+.mizuna-dm-date-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.mizuna-dm-date-divider > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+  background: color-mix(in srgb, var(--surface-container-high) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+}
+
 .mizuna-dm-load-older-btn {
   display: inline-flex;
   align-items: center;
@@ -3301,6 +3393,70 @@ body.dark .mizuna-custom-css-warnings {
 
 .mizuna-dm-attach-btn i {
   font-size: 20px;
+}
+
+/* 設定画面：テーマカラーピッカー＆スウォッチ */
+.mizuna-theme-picker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.mizuna-theme-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mizuna-theme-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--on-surface) 18%, transparent);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mizuna-theme-swatch.is-active {
+  transform: scale(1.12);
+  border-color: var(--on-surface);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--on-surface);
+}
+
+.mizuna-theme-color-input-wrap {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px dashed var(--outline);
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.mizuna-theme-color-input-wrap i {
+  font-size: 16px;
+  pointer-events: none;
+}
+
+.mizuna-theme-color-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  border: none;
+  padding: 0;
 }
 
 .mizuna-dm-composer {

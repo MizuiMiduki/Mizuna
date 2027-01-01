@@ -236,7 +236,7 @@ export function AboutView() {
         <div class="mizuna-meta-row">
           <span class="mizuna-meta-label">License / Copyright</span>
           <span class="mizuna-meta-val">
-            MIT License · ©<span id="Copyright_year">{currentYear}</span> Mizui Miduki
+            AGPL-3.0 License · ©<span id="Copyright_year">{currentYear}</span> Mizui Miduki
           </span>
         </div>
         <div class="mizuna-row-divider" />

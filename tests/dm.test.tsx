@@ -3,6 +3,7 @@ import { render, fireEvent } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 import { AppProvider, useApp } from '../src/store/appStore';
 import { DmView } from '../src/components/DmView';
+import { FooterNav } from '../src/components/FooterNav';
 import { db, DEFAULT_USER_SETTINGS } from '../src/db/database';
 import { createMisskeyNote } from '../src/services/misskeyApi';
 import { createMastodonStatus } from '../src/services/mastodonApi';
@@ -11,6 +12,7 @@ import {
   DM_PAGE_SIZE,
   fetchDmRoomMessagesPage,
   fetchIncomingDmConversations,
+  fetchIncomingDmConversationsPage,
   stripSelfMentionsFromDmText,
 } from '../src/services/dmService';
 import { hasBlueskyChatPermission } from '../src/utils/version';
@@ -427,7 +429,7 @@ describe('DM Feature (v6.9.0)', () => {
     await db.setting.update(1, { select_user: accId as number });
 
     const page1Notes = Array.from({ length: DM_PAGE_SIZE }, (_, idx) => {
-      const n = 20 - idx; // n=20..6 (newest 15)
+      const n = DM_PAGE_SIZE + 5 - idx; // newest DM_PAGE_SIZE (above older 5..1)
       return {
         id: `mk_note_${n}`,
         createdAt: `2026-12-31T00:${String(n).padStart(2, '0')}:00.000Z`,
@@ -507,7 +509,7 @@ describe('DM Feature (v6.9.0)', () => {
     await fireEvent.scroll(canvas);
 
     await vi.waitFor(() => {
-      expect(container.querySelectorAll('.mizuna-dm-bubble-row')).toHaveLength(20);
+      expect(container.querySelectorAll('.mizuna-dm-bubble-row')).toHaveLength(DM_PAGE_SIZE + 5);
     });
     expect(requestedUntilIds).toContain('mk_note_6');
     expect(container.textContent).toContain('メッセージ 1');
@@ -531,6 +533,214 @@ describe('DM Feature (v6.9.0)', () => {
     expect(page.messages).toHaveLength(DM_PAGE_SIZE);
     expect(page.hasMore).toBe(true);
     expect(JSON.parse(page.cursor || '{}').mentionsUntilId).toBe('mk_note_6');
+
+    fetchSpy.mockRestore();
+  });
+
+  it('DmView shows custom emoji picker button only when is_enable_custom_emoji is enabled', async () => {
+    const accId = await db.account.add({
+      token: 'tok_dm_emoji',
+      name: 'DM Emoji',
+      username: 'emoji_me',
+      address: 'misskey.dmemoji.test',
+      avatarurl: '',
+      add_mizuna_versinon: '6.10.0',
+    });
+    await db.setting.update(1, { select_user: accId as number, is_enable_custom_emoji: true });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.endsWith('/api/users/search')) {
+        return new Response(
+          JSON.stringify([{ id: 'u_bob', username: 'bob', host: null, name: 'Bob', avatarUrl: '' }]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    let ctxRef: ReturnType<typeof useApp> | undefined;
+    function Probe() {
+      ctxRef = useApp();
+      return null;
+    }
+
+    const { container } = render(() => (
+      <AppProvider>
+        <Probe />
+        <DmView />
+      </AppProvider>
+    ));
+
+    await vi.waitFor(() => {
+      expect(ctxRef?.isInitializing()).toBe(false);
+    });
+
+    await fireEvent.input(container.querySelector('#dm_recipient_search_input') as HTMLInputElement, {
+      target: { value: 'bob' },
+    });
+    await vi.waitFor(() => {
+      expect(container.querySelector('.mizuna-dm-search-item')).not.toBeNull();
+    });
+    await fireEvent.click(container.querySelector('.mizuna-dm-search-item') as HTMLButtonElement);
+    flush();
+
+    expect(container.querySelector('#dm_emoji_btn')).not.toBeNull();
+
+    await ctxRef?.updateSettings({ is_enable_custom_emoji: false });
+    flush();
+    expect(container.querySelector('#dm_emoji_btn')).toBeNull();
+
+    fetchSpy.mockRestore();
+  });
+
+  it('DmView pins conversations to top and syncs unread badge with FooterNav', async () => {
+    const accId = await db.account.add({
+      token: 'tok_dm_pin',
+      name: 'DM Pin',
+      username: 'pin_me',
+      address: 'misskey.dmpin.test',
+      avatarurl: '',
+      add_mizuna_versinon: '6.10.0',
+    });
+    await db.setting.update(1, { select_user: accId as number });
+
+    window.localStorage.setItem(
+      `mizuna_dm_convos_v1_${accId}`,
+      JSON.stringify([
+        {
+          partner: { id: 'u_newer', username: 'newer', acct: '@newer', name: 'Newer User' },
+          messages: [
+            { id: 'm1', text: '最新メッセージ', createdAt: '2026-12-31T02:00:00.000Z', isMine: false },
+          ],
+          updatedAt: '2026-12-31T02:00:00.000Z',
+          unread: false,
+        },
+        {
+          partner: { id: 'u_older', username: 'older', acct: '@older', name: 'Older User' },
+          messages: [
+            { id: 'm2', text: '未読メッセージ', createdAt: '2026-12-31T01:00:00.000Z', isMine: false },
+          ],
+          updatedAt: '2026-12-31T01:00:00.000Z',
+          unread: true,
+        },
+      ])
+    );
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    let ctxRef: ReturnType<typeof useApp> | undefined;
+    function Probe() {
+      ctxRef = useApp();
+      return null;
+    }
+
+    const { container } = render(() => (
+      <AppProvider>
+        <Probe />
+        <DmView />
+        <FooterNav />
+      </AppProvider>
+    ));
+
+    await vi.waitFor(() => {
+      expect(ctxRef?.isInitializing()).toBe(false);
+      expect(container.querySelectorAll('.mizuna-dm-convo-item')).toHaveLength(2);
+    });
+
+    // 未読があるため下部メニューに未読ドットが表示されている
+    expect(container.querySelector('#dm_icon .mizuna-dock-unread-badge')).not.toBeNull();
+
+    // 初期順は Newer User -> Older User
+    const rowsBefore = Array.from(container.querySelectorAll('.mizuna-dm-row-name')).map(
+      (el) => el.textContent
+    );
+    expect(rowsBefore).toEqual(['Newer User', 'Older User']);
+
+    // Older User をピン留めすると先頭に移動する
+    const pinButtons = container.querySelectorAll('.mizuna-dm-pin-btn');
+    await fireEvent.click(pinButtons[1] as HTMLButtonElement);
+    flush();
+
+    const rowsAfterPin = Array.from(container.querySelectorAll('.mizuna-dm-row-name')).map(
+      (el) => el.textContent
+    );
+    expect(rowsAfterPin).toEqual(['Older User', 'Newer User']);
+
+    // Older User のトークを開くと未読が解除され、下部メニューの未読ドットも消える
+    const firstRowBtn = container.querySelectorAll('.mizuna-dm-convo-row')[0] as HTMLButtonElement;
+    await fireEvent.click(firstRowBtn);
+    flush();
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('#dm_icon .mizuna-dock-unread-badge')).toBeNull();
+      expect(container.querySelector('.mizuna-dm-date-divider')?.textContent).toMatch(
+        /\d{4}年\d{1,2}月\d{1,2}日/
+      );
+    });
+
+    fetchSpy.mockRestore();
+  });
+
+  it('fetchIncomingDmConversationsPage paginates conversations with cursor for Mastodon', async () => {
+    const mastoAcc = {
+      id: 21,
+      platform: 'mastodon' as const,
+      name: 'Me',
+      username: 'me',
+      address: 'mastodon.social',
+      token: 'tok',
+      avatarurl: '',
+      add_mizuna_versinon: '6.10.0',
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('max_id=c2')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'c1',
+            unread: false,
+            accounts: [{ id: 'u1', username: 'alice', acct: 'alice', display_name: 'Alice' }],
+            last_status: {
+              id: 's1',
+              created_at: '2026-12-31T10:00:00.000Z',
+              content: '<p>hi</p>',
+              account: { username: 'alice' },
+            },
+          },
+          {
+            id: 'c2',
+            unread: false,
+            accounts: [{ id: 'u2', username: 'bob', acct: 'bob', display_name: 'Bob' }],
+            last_status: {
+              id: 's2',
+              created_at: '2026-12-31T09:00:00.000Z',
+              content: '<p>yo</p>',
+              account: { username: 'bob' },
+            },
+          },
+        ]),
+        { status: 200 }
+      );
+    });
+
+    const page1 = await fetchIncomingDmConversationsPage(mastoAcc, { limit: 2 });
+    expect(page1.conversations).toHaveLength(2);
+    expect(page1.cursor).toBe('c2');
+    expect(page1.hasMore).toBe(true);
+
+    const page2 = await fetchIncomingDmConversationsPage(mastoAcc, {
+      limit: 2,
+      cursor: page1.cursor,
+    });
+    expect(page2.conversations).toHaveLength(0);
+    expect(page2.hasMore).toBe(false);
 
     fetchSpy.mockRestore();
   });

@@ -11,6 +11,7 @@ import { installGlobalButtonClickGuard } from './utils/clickGuard';
 import { lazyView } from './utils/lazyView';
 
 import { EASING, safeAnimate } from './utils/animation';
+import { applyColorVisionPresetClass } from './utils/theme';
 
 const AboutView = lazyView(() => import('./components/AboutView'), 'AboutView');
 const AccountView = lazyView(() => import('./components/AccountView'), 'AccountView');
@@ -144,6 +145,13 @@ function MainContent() {
   );
 
   createEffect(
+    () => settings().color_vision_preset,
+    (preset) => {
+      applyColorVisionPresetClass(preset);
+    }
+  );
+
+  createEffect(
     () => settings().language,
     (lang) => {
       if (typeof document !== 'undefined') {
@@ -176,7 +184,9 @@ function MainContent() {
 
   return (
     <div class={appShellClasses()}>
-      <Header />
+      <Show when={!isInitializing()}>
+        <Header />
+      </Show>
 
       <main ref={mainContainerRef} class="main_column mizuna-main-container">
         <Show

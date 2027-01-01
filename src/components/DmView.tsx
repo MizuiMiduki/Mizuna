@@ -4,7 +4,7 @@ import { sendBlueskyDirectMessage } from '../services/blueskyApi';
 import {
   DM_PAGE_SIZE,
   fetchDmRoomMessagesPage,
-  fetchIncomingDmConversations,
+  fetchIncomingDmConversationsPage,
   searchDmRecipients,
   stripSelfMentionsFromDmText,
   type DmMediaItem,
@@ -15,7 +15,7 @@ import {
 import { createMastodonStatus } from '../services/mastodonApi';
 import { createMisskeyNote, uploadImagesToDrive, type MisskeyFile } from '../services/misskeyApi';
 import { useApp } from '../store/appStore';
-import { animateViewEnter } from '../utils/animation';
+import { animateViewEnter, createRefreshSpinController } from '../utils/animation';
 import { getDisplayAvatarUrl } from '../utils/image';
 import { lazyView } from '../utils/lazyView';
 import { isSafeHttpUrl } from '../utils/mfm';
@@ -26,6 +26,10 @@ import { hasBlueskyChatPermission } from '../utils/version';
 const DriveImagePickerModal = lazyView(
   () => import('./DriveImagePickerModal'),
   'DriveImagePickerModal'
+);
+const CustomEmojiPickerModal = lazyView(
+  () => import('./CustomEmojiPickerModal'),
+  'CustomEmojiPickerModal'
 );
 
 interface DmPendingAttachment {
@@ -39,6 +43,28 @@ interface DmPendingAttachment {
 }
 
 const DM_STORAGE_PREFIX = 'mizuna_dm_convos_v1_';
+const DM_PINNED_STORAGE_PREFIX = 'mizuna_dm_pinned_v1_';
+
+function loadPinnedPartnerIds(accountId?: number): string[] {
+  if (accountId === undefined) return [];
+  try {
+    const raw = safeLocalStorage.getItem(`${DM_PINNED_STORAGE_PREFIX}${accountId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePinnedPartnerIds(accountId: number | undefined, ids: string[]): void {
+  if (accountId === undefined) return;
+  try {
+    safeLocalStorage.setItem(`${DM_PINNED_STORAGE_PREFIX}${accountId}`, JSON.stringify(ids));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function loadAccountConversations(accountId?: number): DmThreadConversation[] {
   if (accountId === undefined) return [];
@@ -65,7 +91,7 @@ function loadAccountConversations(accountId?: number): DmThreadConversation[] {
 function saveAccountConversations(accountId: number | undefined, list: DmThreadConversation[]): void {
   if (accountId === undefined) return;
   try {
-    safeLocalStorage.setItem(`${DM_STORAGE_PREFIX}${accountId}`, JSON.stringify(list.slice(0, 30)));
+    safeLocalStorage.setItem(`${DM_STORAGE_PREFIX}${accountId}`, JSON.stringify(list.slice(0, 50)));
   } catch {
     // ignore storage quota errors
   }
@@ -144,6 +170,61 @@ function renderDmTextWithLinks(text: string) {
   return <>{parts}</>;
 }
 
+function getDmDateKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+const LOCALE_MAP: Record<string, string> = {
+  ja_jp: 'ja-JP',
+  en_us: 'en-US',
+  ru_ru: 'ru-RU',
+  ko_kr: 'ko-KR',
+  zh_cn: 'zh-CN',
+  zh_tw: 'zh-TW',
+  de_de: 'de-DE',
+  fr_fr: 'fr-FR',
+  es_es: 'es-ES',
+  pt_br: 'pt-BR',
+};
+
+function formatDmDateDivider(iso: string, lang?: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  if (!lang || lang === 'ja_jp') {
+    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  }
+  return d.toLocaleDateString(LOCALE_MAP[lang] || 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function formatDmListTimestamp(iso: string, lang?: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const locale = lang ? (LOCALE_MAP[lang] || 'en-US') : undefined;
+  if (
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  ) {
+    return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  }
+  if (!lang || lang === 'ja_jp') {
+    if (d.getFullYear() === now.getFullYear()) {
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+    return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+  }
+  if (d.getFullYear() === now.getFullYear()) {
+    return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+  }
+  return d.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
 export function DmView() {
   const {
     currentUser,
@@ -152,21 +233,32 @@ export function DmView() {
     reauthenticateAccount,
     isReauthenticating,
     pushModalBackHandler,
+    setHasUnreadDm,
+    t,
   } = useApp();
 
   let containerRef: HTMLDivElement | undefined;
   let roomCanvasRef: HTMLDivElement | undefined;
   let threadEndRef: HTMLDivElement | undefined;
   let fileInputRef: HTMLInputElement | undefined;
+  let messageInputRef: HTMLTextAreaElement | undefined;
+  let listRefreshIconRef: HTMLElement | undefined;
+  let roomRefreshIconRef: HTMLElement | undefined;
+  const listRefreshSpin = createRefreshSpinController();
+  const roomRefreshSpin = createRefreshSpinController();
   let searchTimer: number | undefined;
 
   const [conversations, setConversations] = createSignal<DmThreadConversation[]>([]);
+  const [pinnedPartnerIds, setPinnedPartnerIds] = createSignal<string[]>([]);
   const [activePartner, setActivePartner] = createSignal<DmRecipient | null>(null);
   const [searchQuery, setSearchQuery] = createSignal('');
   const [searchResults, setSearchResults] = createSignal<DmRecipient[]>([]);
   const [isSearching, setIsSearching] = createSignal(false);
   const [searchError, setSearchError] = createSignal<string | null>(null);
   const [isLoadingInbox, setIsLoadingInbox] = createSignal(false);
+  const [listCursor, setListCursor] = createSignal<string | undefined>(undefined);
+  const [hasMoreList, setHasMoreList] = createSignal(false);
+  const [isLoadingMoreList, setIsLoadingMoreList] = createSignal(false);
   const [visibleCount, setVisibleCount] = createSignal(DM_PAGE_SIZE);
   const [olderCursor, setOlderCursor] = createSignal<string | undefined>(undefined);
   const [hasMoreOlder, setHasMoreOlder] = createSignal(false);
@@ -174,6 +266,7 @@ export function DmView() {
   const [messageText, setMessageText] = createSignal('');
   const [attachedFiles, setAttachedFiles] = createSignal<DmPendingAttachment[]>([]);
   const [isDrivePickerOpen, setIsDrivePickerOpen] = createSignal(false);
+  const [isCustomEmojiPickerOpen, setIsCustomEmojiPickerOpen] = createSignal(false);
   const [isSending, setIsSending] = createSignal(false);
   const [keyboardRoomHeight, setKeyboardRoomHeight] = createSignal<number | null>(null);
   let baseViewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
@@ -250,6 +343,8 @@ export function DmView() {
     if (meta) {
       meta.setAttribute('content', 'width=device-width, initial-scale=1.0, interactive-widget=overlays-content');
     }
+    listRefreshSpin.cancel();
+    roomRefreshSpin.cancel();
     revokeAttachmentUrls();
   });
 
@@ -265,10 +360,12 @@ export function DmView() {
 
     setIsLoadingInbox(true);
     try {
-      const incoming = await fetchIncomingDmConversations(acc);
+      const page = await fetchIncomingDmConversationsPage(acc, { limit: DM_PAGE_SIZE });
       if (currentUser()?.id !== acc.id) return;
+      setListCursor(page.cursor);
+      setHasMoreList(page.hasMore);
       setConversations((prev) => {
-        const merged = mergeConversations(prev, incoming);
+        const merged = mergeConversations(prev, page.conversations);
         saveAccountConversations(acc.id, merged);
         return merged;
       });
@@ -282,11 +379,42 @@ export function DmView() {
     }
   };
 
-  // アカウント切替時はそのアカウントのトーク履歴を読み込み、新着DMを自動取得
+  const loadMoreConversations = async () => {
+    const acc = currentUser();
+    const cursor = listCursor();
+    if (!acc || !cursor || !hasMoreList() || isLoadingMoreList()) return;
+    setIsLoadingMoreList(true);
+    try {
+      const page = await fetchIncomingDmConversationsPage(acc, {
+        limit: DM_PAGE_SIZE,
+        cursor,
+      });
+      if (currentUser()?.id !== acc.id) return;
+      setListCursor(page.cursor);
+      setHasMoreList(page.hasMore);
+      if (page.conversations.length > 0) {
+        setConversations((prev) => {
+          const merged = mergeConversations(prev, page.conversations);
+          saveAccountConversations(acc.id, merged);
+          return merged;
+        });
+      }
+    } catch {
+      showToast('過去のトークの読み込みに失敗しました', 'error');
+    } finally {
+      setIsLoadingMoreList(false);
+    }
+  };
+
+  // アカウント切替時はそのアカウントのトーク履歴・ピン留めを読み込み、新着DMを自動取得
   createEffect(
     () => currentUser()?.id,
     (accId) => {
       setConversations(loadAccountConversations(accId));
+      setPinnedPartnerIds(loadPinnedPartnerIds(accId));
+      setListCursor(undefined);
+      setHasMoreList(false);
+      setIsLoadingMoreList(false);
       setActivePartner(null);
       setSearchQuery('');
       setSearchResults([]);
@@ -298,6 +426,50 @@ export function DmView() {
       }
     }
   );
+
+  // 会話一覧の未読状態を下部メニューの DM 未読バッジへ同期
+  createEffect(
+    () => conversations().some((c) => Boolean(c.unread)),
+    (hasUnread) => {
+      setHasUnreadDm(hasUnread);
+    }
+  );
+
+  // 投稿履歴と同じ滑らかな回転・減速着地アニメーションをリロードボタンへ適用
+  createEffect(
+    () => isLoadingInbox(),
+    (loading) => {
+      listRefreshSpin.update(listRefreshIconRef, loading);
+      roomRefreshSpin.update(roomRefreshIconRef, loading);
+    }
+  );
+
+  const sortedConversations = createMemo(() => {
+    const pinnedSet = new Set(pinnedPartnerIds());
+    const list = conversations();
+    const pinned: DmThreadConversation[] = [];
+    const regular: DmThreadConversation[] = [];
+    for (const c of list) {
+      if (pinnedSet.has(c.partner.id)) {
+        pinned.push(c);
+      } else {
+        regular.push(c);
+      }
+    }
+    return [...pinned, ...regular];
+  });
+
+  const isPartnerPinned = (partnerId: string) => pinnedPartnerIds().includes(partnerId);
+
+  const togglePinPartner = (partnerId: string) => {
+    const acc = currentUser();
+    const current = pinnedPartnerIds();
+    const next = current.includes(partnerId)
+      ? current.filter((id) => id !== partnerId)
+      : [partnerId, ...current];
+    setPinnedPartnerIds(next);
+    savePinnedPartnerIds(acc?.id, next);
+  };
 
   // Android 戻るボタン対応：トークルームからトーク一覧へ戻る + 下部ドック非表示制御 + viewport切替
   createEffect(
@@ -515,6 +687,15 @@ export function DmView() {
 
     const acc = currentUser();
     const convo = conversations().find((c) => c.partner.id === partner.id);
+    if (acc && convo?.unread) {
+      setConversations((prev) => {
+        const next = prev.map((c) =>
+          c.partner.id === partner.id ? { ...c, unread: false } : c
+        );
+        saveAccountConversations(acc.id, next);
+        return next;
+      });
+    }
     setHasMoreOlder(Boolean(acc && !isMastodonAccount(acc)));
     scrollThreadToBottom(true);
 
@@ -624,6 +805,30 @@ export function DmView() {
       URL.revokeObjectURL(target.previewUrl);
     }
     setAttachedFiles(current.filter((_, i) => i !== index));
+  };
+
+  const handleSelectCustomEmoji = (emojiName: string) => {
+    const snippet = `:${emojiName}: `;
+    const el = messageInputRef;
+    const current = messageText();
+    if (el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const nextText = `${current.slice(0, start)}${snippet}${current.slice(end)}`;
+      setMessageText(nextText);
+      requestAnimationFrame(() => {
+        if (!messageInputRef) return;
+        const pos = start + snippet.length;
+        messageInputRef.focus();
+        messageInputRef.setSelectionRange(pos, pos);
+        messageInputRef.style.height = '24px';
+        const nextHeight = Math.min(96, Math.max(24, messageInputRef.scrollHeight));
+        messageInputRef.style.height = `${nextHeight}px`;
+        messageInputRef.style.overflowY = messageInputRef.scrollHeight > 96 ? 'auto' : 'hidden';
+      });
+    } else {
+      setMessageText(`${current}${snippet}`);
+    }
   };
 
   const handleSend = async (e?: Event) => {
@@ -756,7 +961,7 @@ export function DmView() {
         <div class="mizuna-dm-auth-banner" role="alert">
           <div class="mizuna-dm-auth-banner-text">
             <i>lock</i>
-            <span>Bluesky の DM には新しい権限（transition:chat.bsky）が必要です。</span>
+            <span>{t('dm.bsky_reauth_required')}</span>
           </div>
           <button
             type="button"
@@ -769,7 +974,7 @@ export function DmView() {
             }}
           >
             <i>key</i>
-            <span>再認証</span>
+            <span>{t('dm.reauth_btn')}</span>
           </button>
         </div>
       </Show>
@@ -783,7 +988,7 @@ export function DmView() {
              ========================================= */
           <div class="mizuna-dm-list-screen">
             <div class="mizuna-section-header mizuna-dm-header">
-              <h2 class="mizuna-section-title">トーク</h2>
+              <h2 class="mizuna-section-title">{t('dm.title')}</h2>
               <button
                 type="button"
                 id="dm_refresh_btn"
@@ -792,27 +997,38 @@ export function DmView() {
                 disabled={isLoadingInbox()}
                 aria-label="新着 DM を取得"
                 title="新着 DM を取得"
+                aria-busy={isLoadingInbox() ? 'true' : 'false'}
               >
-                <i class={isLoadingInbox() ? 'is-spinning' : ''}>refresh</i>
+                <i ref={listRefreshIconRef} aria-hidden="true">refresh</i>
               </button>
             </div>
 
-            {/* M3E ピル型検索バー */}
-            <div class="mizuna-dm-search-pill">
-              <i class="mizuna-dm-search-icon" aria-hidden="true">
+            {/* ドライブと統一されたピル型検索バー */}
+            <div class="mizuna-gdrive-search-pill">
+              <i class="mizuna-gdrive-search-icon" aria-hidden="true">
                 search
               </i>
               <input
                 id="dm_recipient_search_input"
                 type="text"
-                class="mizuna-dm-search-input"
-                placeholder="ユーザーを検索してトークを開始..."
+                class="mizuna-gdrive-search-input"
+                placeholder={t('dm.search_placeholder')}
                 value={searchQuery()}
                 onInput={(e) => handleSearchInput(e.currentTarget.value)}
                 aria-label="DM 宛先検索"
               />
               <Show when={isSearching()}>
                 <div class="mizuna-spinner small" />
+              </Show>
+              <Show when={searchQuery().length > 0 && !isSearching()}>
+                <button
+                  type="button"
+                  class="mizuna-gdrive-icon-circle"
+                  aria-label="検索をクリア"
+                  onClick={() => handleSearchInput('')}
+                >
+                  <i>close</i>
+                </button>
               </Show>
             </div>
 
@@ -826,7 +1042,7 @@ export function DmView() {
                 when={searchResults().length > 0}
                 fallback={
                   <Show when={!isSearching() && !searchError()}>
-                    <p class="mizuna-dm-search-status">一致するユーザーが見つかりませんでした</p>
+                    <p class="mizuna-dm-search-status">{t('dm.search_no_users')}</p>
                   </Show>
                 }
               >
@@ -866,63 +1082,96 @@ export function DmView() {
                     <div class="mizuna-dm-empty-icon">
                       <i>forum</i>
                     </div>
-                    <p class="mizuna-dm-empty-title">トークを始めましょう</p>
+                    <p class="mizuna-dm-empty-title">{t('dm.empty_title')}</p>
                     <p class="mizuna-dm-empty-desc">
-                      上の検索欄からユーザーを選ぶと、LINE や Messenger のようなチャット画面で DM をやり取りできます。
+                      {t('dm.empty_desc')}
                     </p>
                   </div>
                 }
               >
                 <div class="mizuna-dm-connected-list">
-                  <For each={conversations()}>
+                  <For each={sortedConversations()}>
                     {(convo) => {
                       const lastMsg = () => convo.messages[convo.messages.length - 1];
+                      const pinned = () => isPartnerPinned(convo.partner.id);
                       return (
-                        <button
-                          type="button"
-                          class="mizuna-dm-convo-row"
-                          onClick={() => openChatRoom(convo.partner)}
-                        >
-                          <img
-                            src={getDisplayAvatarUrl(
-                              convo.partner.avatarUrl,
-                              settings().is_visible_icon
-                            )}
-                            alt=""
-                            class="mizuna-dm-row-avatar"
-                          />
-                          <div class="mizuna-dm-row-body">
-                            <div class="mizuna-dm-row-top">
-                              <span class="mizuna-dm-row-name">{convo.partner.name}</span>
-                              <Show when={lastMsg()}>
-                                {(m) => (
-                                  <span class="mizuna-dm-row-time">
-                                    {new Date(m().createdAt).toLocaleTimeString([], {
-                                      hour: '2-digit',
-                                      minute: '2-digit',
-                                    })}
-                                  </span>
-                                )}
-                              </Show>
+                        <div class={`mizuna-dm-convo-item ${pinned() ? 'is-pinned' : ''}`}>
+                          <button
+                            type="button"
+                            class="mizuna-dm-convo-row"
+                            onClick={() => openChatRoom(convo.partner)}
+                          >
+                            <img
+                              src={getDisplayAvatarUrl(
+                                convo.partner.avatarUrl,
+                                settings().is_visible_icon
+                              )}
+                              alt=""
+                              class="mizuna-dm-row-avatar"
+                            />
+                            <div class="mizuna-dm-row-body">
+                              <div class="mizuna-dm-row-top">
+                                <span class="mizuna-dm-row-name">{convo.partner.name}</span>
+                                <Show when={lastMsg()}>
+                                  {(m) => (
+                                    <span class="mizuna-dm-row-time">
+                                      {formatDmListTimestamp(m().createdAt, settings().language)}
+                                    </span>
+                                  )}
+                                </Show>
+                              </div>
+                              <span class="mizuna-dm-row-sub">
+                                {lastMsg()
+                                  ? stripSelfMentionsFromDmText(lastMsg()!.text, currentUser()) ||
+                                    (lastMsg()!.media?.length ? '（画像・ファイル）' : '')
+                                  : convo.partner.acct}
+                              </span>
                             </div>
-                            <span class="mizuna-dm-row-sub">
-                              {lastMsg()
-                                ? stripSelfMentionsFromDmText(lastMsg()!.text, currentUser()) ||
-                                  (lastMsg()!.media?.length ? '（画像・ファイル）' : '')
-                                : convo.partner.acct}
-                            </span>
-                          </div>
-                          <Show when={convo.unread}>
-                            <span class="mizuna-dm-unread-dot" aria-label="未読" />
-                          </Show>
-                          <i class="mizuna-dm-row-chevron" aria-hidden="true">
-                            chevron_right
-                          </i>
-                        </button>
+                            <Show when={convo.unread}>
+                              <span class="mizuna-dm-unread-dot" aria-label="未読" />
+                            </Show>
+                          </button>
+                          <button
+                            type="button"
+                            class={`mizuna-dm-pin-btn ${pinned() ? 'is-pinned' : ''}`}
+                            aria-label={pinned() ? 'ピン留めを解除' : 'トークをピン留め'}
+                            title={pinned() ? 'ピン留めを解除' : 'トークをピン留め'}
+                            aria-pressed={pinned() ? 'true' : 'false'}
+                            onClick={() => togglePinPartner(convo.partner.id)}
+                          >
+                            <i>push_pin</i>
+                          </button>
+                        </div>
                       );
                     }}
                   </For>
                 </div>
+                <Show when={hasMoreList()}>
+                  <div class="mizuna-dm-older-status">
+                    <button
+                      type="button"
+                      id="dm_load_more_convos_btn"
+                      class="mizuna-dm-load-older-btn"
+                      disabled={isLoadingMoreList()}
+                      onClick={() => void loadMoreConversations()}
+                    >
+                      <Show
+                        when={!isLoadingMoreList()}
+                        fallback={
+                          <>
+                            <div class="mizuna-spinner small" />
+                            <span>{t('common.loading')}</span>
+                          </>
+                        }
+                      >
+                        <>
+                          <i>history</i>
+                          <span>{t('dm.load_more_convos')}</span>
+                        </>
+                      </Show>
+                    </button>
+                  </div>
+                </Show>
               </Show>
             </Show>
           </div>
@@ -962,13 +1211,26 @@ export function DmView() {
               </div>
               <button
                 type="button"
+                id="dm_room_pin_btn"
+                class={`mizuna-dm-pin-btn ${isPartnerPinned(partner.id) ? 'is-pinned' : ''}`}
+                aria-label={isPartnerPinned(partner.id) ? 'ピン留めを解除' : 'トークをピン留め'}
+                title={isPartnerPinned(partner.id) ? 'ピン留めを解除' : 'トークをピン留め'}
+                aria-pressed={isPartnerPinned(partner.id) ? 'true' : 'false'}
+                onClick={() => togglePinPartner(partner.id)}
+              >
+                <i>push_pin</i>
+              </button>
+              <button
+                type="button"
                 id="dm_room_refresh_btn"
-                class="mizuna-dm-back-btn"
+                class="mizuna-tool-icon-btn"
                 aria-label="トークを更新"
+                title="トークを更新"
+                aria-busy={isLoadingInbox() ? 'true' : 'false'}
                 disabled={isLoadingInbox()}
                 onClick={() => void refreshActiveRoom()}
               >
-                <i class={isLoadingInbox() ? 'is-spinning' : ''}>refresh</i>
+                <i ref={roomRefreshIconRef} aria-hidden="true">refresh</i>
               </button>
             </div>
 
@@ -1008,7 +1270,7 @@ export function DmView() {
                       fallback={
                         <>
                           <div class="mizuna-spinner small" />
-                          <span>過去のメッセージを読み込み中...</span>
+                          <span>{t('dm.loading_older')}</span>
                         </>
                       }
                     >
@@ -1019,15 +1281,28 @@ export function DmView() {
                         onClick={() => void loadOlderMessages()}
                       >
                         <i>history</i>
-                        <span>過去のメッセージを読み込む</span>
+                        <span>{t('dm.load_older')}</span>
                       </button>
                     </Show>
                   </div>
                 </Show>
                 <div class="mizuna-dm-bubble-list">
                   <For each={displayedMessages()}>
-                    {(msg) => (
-                      <div class={`mizuna-dm-bubble-row ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
+                    {(msg, index) => {
+                      const showDateDivider = () => {
+                        const i = index();
+                        if (i === 0) return true;
+                        const prevMsg = displayedMessages()[i - 1];
+                        return !prevMsg || getDmDateKey(prevMsg.createdAt) !== getDmDateKey(msg.createdAt);
+                      };
+                      return (
+                        <>
+                          <Show when={showDateDivider()}>
+                            <div class="mizuna-dm-date-divider">
+                              <span>{formatDmDateDivider(msg.createdAt, settings().language)}</span>
+                            </div>
+                          </Show>
+                          <div class={`mizuna-dm-bubble-row ${msg.isMine ? 'is-mine' : 'is-theirs'}`}>
                         <Show when={msg.isMine}>
                           <span class="mizuna-dm-bubble-time">
                             {new Date(msg.createdAt).toLocaleTimeString([], {
@@ -1087,7 +1362,9 @@ export function DmView() {
                           </span>
                         </Show>
                       </div>
-                    )}
+                        </>
+                      );
+                    }}
                   </For>
                 </div>
               </Show>
@@ -1154,11 +1431,25 @@ export function DmView() {
                   <i>image</i>
                 </button>
               </Show>
+              <Show when={!isBlueskyAccount(currentUser()) && settings().is_enable_custom_emoji}>
+                <button
+                  type="button"
+                  id="dm_emoji_btn"
+                  class="mizuna-dm-attach-btn"
+                  aria-label="カスタム絵文字を挿入"
+                  title="カスタム絵文字を挿入"
+                  disabled={isSending()}
+                  onClick={() => setIsCustomEmojiPickerOpen(true)}
+                >
+                  <i>add_reaction</i>
+                </button>
+              </Show>
               <textarea
+                ref={messageInputRef}
                 id="dm_message_input"
                 class="mizuna-dm-textarea"
                 rows={1}
-                placeholder="メッセージ"
+                placeholder={t('dm.message_placeholder')}
                 value={messageText()}
                 onInput={(e) => {
                   const el = e.currentTarget;
@@ -1216,6 +1507,13 @@ export function DmView() {
               attachedDriveIds={attachedFiles()
                 .map((a) => a.driveFile?.id)
                 .filter((id): id is string => Boolean(id))}
+            />
+
+            {/* カスタム絵文字ピッカーモーダル */}
+            <CustomEmojiPickerModal
+              isOpen={isCustomEmojiPickerOpen()}
+              onClose={() => setIsCustomEmojiPickerOpen(false)}
+              onSelectEmoji={handleSelectCustomEmoji}
             />
           </div>
         )}
